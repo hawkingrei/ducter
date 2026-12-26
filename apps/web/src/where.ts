@@ -59,6 +59,8 @@ export function whereReason(w: WhereWhy | undefined): string {
     case "room":
       // D538: heavy work, and the other computer hasn't the memory free for it now.
       return t("where.reason.room", w.other ?? "");
+    case "disk": // D1174
+      return t("where.reason.disk", w.other ?? "");
     case "changes_here":
       return t("where.reason.changes", dev);
     case "agent_here":

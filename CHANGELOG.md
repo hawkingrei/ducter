@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.297 - 2026-12-27
+
+<!-- whats-new
+zh: 每台电脑的硬盘由 Ducter 自己看着，快满时先清掉用不上的
+en: Ducter keeps room on every computer's disk, clearing what tasks left behind
+-->
+
+**Room on every computer's disk**
+- Ducter keeps about a tenth of each computer's disk free. When one runs low, it clears old builds and copies within a
+  minute, and new tasks go to another computer that can do them.
+- Copies a task cloned for itself go once untouched: after a day when everything in them is on the remote, after three
+  when there is work in them. That work is saved for 30 days and put back if the task goes on.
+- A task whose own files grow large is told so, and clears what it no longer needs.
+- If a disk is still nearly full after that, your partner tells you once, with what is left and how much is from tasks.
+
+**Agents**
+- A task handed to another agent because the usage limit ran out now carries on by itself. It used to stop there and
+  wait for you, and its page said you had moved it. (Thanks to kikko-me)
+- After an agent is updated, on any computer, its idle sessions start again on the new version. They used to keep running the
+  old one, and could fail. (Thanks to kikko-me)
+
+**Words**
+- The read a result gets before it reaches you is now called an independent check.
+
 ## 0.1.296 - 2026-12-26
 
 <!-- whats-new

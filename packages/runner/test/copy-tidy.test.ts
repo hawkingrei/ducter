@@ -1,6 +1,6 @@
 // D1140: a task's own copies go by their own age, and nothing is lost: real git in a scratch folder.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { restoreCopies, savedCopies, tidyCopies } from "../src/copy-tidy.ts";
@@ -70,6 +70,28 @@ test("a clean copy goes after a day, one with work in it after three, saved firs
   expect(["a.txt", "new file.txt", ".env"].map((f) => readFileSync(join(work, f), "utf8"))).toEqual(["changed\n", "untracked\n", "KEY=x\n"]);
   expect(existsSync(join(work, "target"))).toBe(false);
   expect((await restoreCopies(data, "t1")).back).toEqual([]); // there again: left alone
+});
+
+test("a copy emptied of its files is saved as their names, not their text again, and comes back emptied (D1174)", async () => {
+  const seed = join(d, "seed");
+  for (let i = 0; i < 40; i++) writeFileSync(join(seed, `big ${i}.txt`), `${i}\n`.repeat(20_000));
+  g(seed, "add", ".");
+  g(seed, "commit", "-qm", "big");
+  g(seed, "push", "-q", origin, "main");
+  const at = clone("t1", "emptied");
+  for (let i = 0; i < 40; i++) rmSync(join(at, `big ${i}.txt`));
+  g(at, "rm", "-q", "a.txt");
+  mkdirSync(join(at, "a.txt")); // a new folder where a file was
+  writeFileSync(join(at, "a.txt/in.txt"), "new\n");
+  g(at, "add", "a.txt");
+  const was = g(at, "status", "--porcelain", "-z", "--no-renames").split("\0").map((l) => l.slice(3)).sort();
+  expect((await go(73)).gone.map((c) => c.path)).toEqual([at]);
+  const size = (dir: string): number => readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.name === "copies.git" ? 0 : e.isDirectory() ? size(join(dir, e.name)) : statSync(join(dir, e.name)).size), 0);
+  expect(size(join(data, "saved-work"))).toBeLessThan(20_000);
+  expect((await restoreCopies(data, "t1")).back.map((s) => s.path)).toEqual([at]);
+  g(at, "add", "-A");
+  expect(g(at, "status", "--porcelain", "-z", "--no-renames").split("\0").map((l) => l.slice(3)).sort()).toEqual(was);
+  expect(readFileSync(join(at, "a.txt/in.txt"), "utf8")).toBe("new\n");
 });
 
 test("in use, a busy task, halfway through a merge, or a computer that can't tell: it stays", async () => {

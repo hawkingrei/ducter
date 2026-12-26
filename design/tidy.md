@@ -198,8 +198,22 @@ doesn't count as elsewhere: its commits are saved.
 task hears that, which clean ones went and from where to clone them, and where the work is if one couldn't be put back.
 A copy made again meanwhile is left alone.
 
-**On trust, first:** until `DUCTER_TIDY_COPIES=on`, the hourly sweep only writes in the home's log what would go and what
-stays and why. `off` stops both.
+**On since D1174.** `DUCTER_TIDY_COPIES=plan` only writes in the home's log what would go and what stays and why; `off`
+stops both. A file the copy had deleted is saved as its name (`deleted.txt`), never as its text.
 
 *Not taken:* a size to set per computer. It asks the person to choose a number for something they never made, and full is
 the only size that matters.
+
+## 11. The disk itself (D1174, 2026-12-27)
+
+Every rule above clears one kind of thing by its age. This one answers for the disk: on every computer that runs tasks
+a tenth of it stays free, 10 GB at least and 100 GB at most (`diskKeep`, one line for every part that asks).
+
+| When | What happens |
+|---|---|
+| A computer falls under its room (its own reading, every 15 s; looked at every minute) | Builds idle an hour go, then copies idle six hours, the longest untouched first, until there is half as much again. At most every half hour |
+| A task still going has 20 GB or more in its scratch (5 GB on a low disk; measured four times a day and at a clear-out) | It hears so before its next words, with its six biggest files, and clears what it doesn't need. Again only when it is half as big again |
+| A task finished three days ago has files of 50 MB or more, as old, named in none of its reports | Counted in the home's log. Nothing is removed (`todo.md`) |
+| A task is to be placed | A low computer comes after the others, under what the work needs and what the person said |
+| A clear-out has been, and under 10 GB is left | The partner says it once: which computer, what is left, what of it is from tasks. Again only after there was room |
+| Under 2 GB | A start clears first, else says the disk is full (D1111) |

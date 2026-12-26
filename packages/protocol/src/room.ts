@@ -11,3 +11,11 @@ export function roomFor(c: { mem?: { total: number; free: number }; heavyNow?: n
   if (!c.mem) return true;
   return c.mem.free >= HEAVY_FREE && (c.heavyNow ?? 0) < heavySlots(c.mem.total);
 }
+
+const GiB = 2 ** 30;
+/** D1174: the room every computer that runs tasks keeps on Ducter's disk: a tenth of it, 10 GB at least, 100 GB at most. */
+export const diskKeep = (total: number) => Math.max(10 * GiB, Math.min(100 * GiB, total * 0.1));
+/** Under that room (the disk unknown: no opinion, no). */
+export const diskLow = (r?: { diskFree?: number; diskTotal?: number }): boolean => r?.diskFree !== undefined && r.diskFree < diskKeep(r.diskTotal ?? 0);
+/** So little left that the person hears of it, once everything Ducter may clear is gone. */
+export const diskShort = (r?: { diskFree?: number; diskTotal?: number }): boolean => r?.diskFree !== undefined && r.diskFree < Math.min(10 * GiB, diskKeep(r.diskTotal ?? 0) / 2);

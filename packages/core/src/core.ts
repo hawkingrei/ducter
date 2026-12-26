@@ -3621,6 +3621,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     frozen: () => frozen,
   };
   // D514: what holds a task's working copy beyond its own state, for the runner's tidy.
+  api.talkLang = langNow;
   api.deviceLook = (id) => (id === "local" ? homeLook : workers.online().find((w) => w.deviceId === id)?.hello?.resources);
   api.tidyHold = (taskId) =>
     holdOf(taskId, {

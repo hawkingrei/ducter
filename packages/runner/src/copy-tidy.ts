@@ -11,11 +11,12 @@
 // and one git, or this computer, can't tell about. Nothing is deleted that wasn't saved or isn't elsewhere.
 //
 // Saved work is one bare repository per computer (`<data>/saved-work/copies.git`, so ten copies of one
-// project cost one) with refs/keep/<id>/…, and `<data>/saved-work/<id>/`: copy.json, changes.diff, files.tgz.
+// project cost one) with refs/keep/<id>/…, and `<data>/saved-work/<id>/`: copy.json, changes.diff, deleted.txt, files.tgz.
 import { chmod, lstat, mkdir, readFile, readdir, readlink, realpath, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { ducterFolder, worktreesRoots } from "@ducter/protocol/src/ducter-folder.ts";
+import { diskKeep } from "@ducter/protocol/src/room.ts";
 
 const HOUR = 3600_000;
 export const COPY_CLEAN_MS = 24 * HOUR;
@@ -282,7 +283,12 @@ async function save(dataDir: string, c: Facts, now: number): Promise<boolean> {
     const got = await sh(["git", "--git-dir", bare, "rev-parse", "-q", "--verify", `refs/keep/${id}/HEAD`]);
     if (got.out.trim() !== tip) return false;
   }
-  const diff = await sh(["git", "-C", c.path, "diff", ...(tip ? ["HEAD"] : ["--cached"]), "--binary", "--no-ext-diff", "--no-textconv", `--output=${join(tmp, "changes.diff")}`], { ms: 5 * 60_000 });
+  // D1174: a deleted file is kept by its name. As a patch each one is its whole text again: a copy emptied of its
+  // 35,000 files (six on haswell) would take more room saved than it gave back.
+  const gone = tip ? await sh(["git", "-C", c.path, "diff", "HEAD", "--name-only", "--no-renames", "--diff-filter=D", "-z"], { ms: 5 * 60_000 }) : undefined;
+  if (gone && !gone.ok) return false;
+  if (gone?.out) await writeFile(join(tmp, "deleted.txt"), gone.out);
+  const diff = await sh(["git", "-C", c.path, "diff", ...(tip ? ["HEAD", "--no-renames", "--diff-filter=d"] : ["--cached"]), "--binary", "--no-ext-diff", "--no-textconv", `--output=${join(tmp, "changes.diff")}`], { ms: 5 * 60_000 });
   if (!diff.ok) return false;
   if (!((await stat(join(tmp, "changes.diff")).catch(() => undefined))?.size)) await rm(join(tmp, "changes.diff"), { force: true });
   if (c.loose.length) {
@@ -454,6 +460,8 @@ export async function restoreCopies(dataDir: string, task: string): Promise<Copi
       else if (ok) ok = (await git(tmp, ["checkout", "-q", "--detach", s.tip], 5 * 60_000)).ok;
     }
     if (ok && s.url) ok = (await git(tmp, ["remote", "add", "origin", s.url])).ok;
+    // First what was deleted: a new file may stand where one was.
+    if (ok) for (const f of (await readFile(join(dir, "deleted.txt"), "utf8").catch(() => "")).split("\0")) if (f && within(resolve(tmp, f), tmp)) await rm(resolve(tmp, f), { force: true });
     if (ok && (await stat(join(dir, "changes.diff")).catch(() => undefined))) ok = (await git(tmp, ["apply", "--binary", "--whitespace=nowarn", join(dir, "changes.diff")], 5 * 60_000)).ok;
     if (ok && (await stat(join(dir, "files.tgz")).catch(() => undefined))) ok = (await sh(["tar", "-C", tmp, "-xzf", join(dir, "files.tgz")], { ms: 5 * 60_000 })).ok;
     if (ok) ok = await rename(tmp, s.path).then(() => true, () => false);
@@ -468,7 +476,7 @@ export async function roomWanted(dir: string): Promise<number> {
   const s = await statfs(dir).catch(() => undefined);
   if (!s) return 0;
   const total = s.blocks * s.bsize;
-  const low = Math.max(10 * 1024 ** 3, Math.min(100 * 1024 ** 3, total * 0.1));
+  const low = diskKeep(total);
   const free = s.bavail * s.bsize;
   return free < low ? low * 1.5 - free : 0;
 }

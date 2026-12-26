@@ -971,7 +971,8 @@ ever sees the line on a task.
   name, the kernel's out-of-memory stops in the service's own cgroup (Linux), and whether it sleeps
   (`alwaysOn`). A worker sends its look on its heartbeat (the ping) and in its hello; the home looks at
   itself. `DeviceView.resources`, the partner's `[devices]` line (`memory 7.6 GB (1.0 GB free now, no
-  room for heavy work), 4 cores, 2 out-of-memory stops in the last day`).
+  room for heavy work), 4 cores, 2 out-of-memory stops in the last day`). A disk under its room (D1174: a
+  tenth of it) reads `disk nearly full (8 GB free)`, and that computer ranks after the others that can do it.
 - **Said by the person: a computer rule.** `RuleView.where` (harness ""): prefer (多放) or avoid (少放)
   one computer for heavy work, web work, or all work (kinds or words may narrow it). Household
   knowledge every partner shares, in the person's words; never a persona's identity (system.md,
