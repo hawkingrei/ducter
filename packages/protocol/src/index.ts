@@ -1033,10 +1033,16 @@ export interface Bodies {
     maxTries: number; // default 20
     state: "on" | "met" | "stopped";
     stop?: "met" | "max" | "no_progress" | "oscillation" | "user" | "task_finished";
+    /**
+     * D1175: said to the partner while the loop runs (its tries' reports are otherwise held back):
+     * asks: the last report asked for something to be passed on or done by someone else; waits:
+     * nothing left can move here, so no try is sent until something comes; stuck: `n` tries closed no part.
+     */
+    tell?: { kind: "asks" | "waits" | "stuck"; report: string; parts?: GoalPart[]; n?: number };
   };
   // One try's verdict, after the task's turn ended with a report.
   // progress: how much of a countable goal holds after the try (4 of 6 checks pass), when known.
-  until_try: { taskId: string; n: number; verdict: "met" | "better" | "same" | "worse" | "unknown"; summary: string; by: "check" | "judge"; tokens?: number; progress?: Progress };
+  until_try: { taskId: string; n: number; verdict: "met" | "better" | "same" | "worse" | "unknown"; summary: string; by: "check" | "judge"; tokens?: number; progress?: Progress; /** D1175: the goal's parts after this try, the same list from try to try. */ parts?: GoalPart[]; /** D1175: no next try was sent: all that is left waits on others. */ rests?: true };
   // D114: a routine (例行). One snapshot per change; the latest wins.
   routine: RoutineBody;
   // D427: a task that keeps going in rounds (it rests on its own wait between them). Ducter keeps
@@ -1049,6 +1055,8 @@ export interface Bodies {
   // per step (given, taken, done, returned, declined, unclaimed), on stream channel; the latest per
   // handoffId wins, and a second hand-off of the same item merges into the open one.
   handoff: import("./handoff.ts").HandoffBody;
+  /** D1175: files on their way to a task (task:<id>), a snapshot per change. */
+  bring: import("./bring-files.ts").BringDelivery;
   // D519: one round of a Keep in one line to the person, the cheap model's reading of its report,
   // recorded once on stream keep:<keepId> (principle 21); failed: the round's work failed, and a
   // reader that cannot answer never writes it. fails: how many tries the one failure took.
@@ -2117,6 +2125,17 @@ export interface RoutineView extends RoutineBody {
 }
 
 /** How much of a counted goal holds: checks that pass, or items a judge counted (done of total). */
+/**
+ * D1175: one part of a judged goal. The judge splits the person's condition once and marks the same
+ * list after each try: open (this task can work on it), waiting (it moves only when `on` does
+ * something), done. What a round achieved is a part closed, not a sentence that sounds better.
+ */
+export interface GoalPart {
+  what: string;
+  state: "done" | "open" | "waiting";
+  on?: string;
+}
+
 export interface Progress {
   done: number;
   total: number;
@@ -2131,6 +2150,9 @@ export interface UntilView {
   stop?: Bodies["until"]["stop"];
   check?: CheckSpec;
   tries: { n: number; verdict: Bodies["until_try"]["verdict"]; summary: string; by: "check" | "judge"; at: string; progress?: Progress }[];
+  /** D1175: a judged goal's parts after the latest try; `rests`: all that is left waits on others. */
+  parts?: GoalPart[];
+  rests?: true;
   tokens?: number;
 }
 

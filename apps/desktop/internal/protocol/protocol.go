@@ -958,6 +958,17 @@ type Until struct {
 	Stop      string     `json:"stop,omitempty"`
 	Check     *CheckSpec `json:"check,omitempty"`
 	Tries     []UntilTry `json:"tries"`
+	// Parts (D1175) are a judged goal's parts after the latest try; Rests is
+	// set while all that is left waits on others.
+	Parts []GoalPart `json:"parts,omitempty"`
+	Rests bool       `json:"rests,omitempty"`
+}
+
+// GoalPart is one thing a judged goal needs (D1175).
+type GoalPart struct {
+	What  string `json:"what"`
+	State string `json:"state"` // done | open | waiting
+	On    string `json:"on,omitempty"`
 }
 
 type UntilTry struct {

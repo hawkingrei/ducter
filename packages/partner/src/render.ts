@@ -836,6 +836,16 @@ export function renderTrigger(e: LogEvent, ctx: RenderCtx): string {
       const b = e.body as Bodies["until"];
       const title = ctx.taskTitle(b.taskId);
       const task = `task ${b.taskId}${title ? ` "${title}"` : ""}`;
+      // D1175: while the loop runs its tries' reports are held back; these are what the partner must hear.
+      if (b.state === "on" && b.tell) {
+        const parts = (b.tell.parts ?? []).filter((p) => p.state !== "done").map((p) => `- ${p.what}: ${p.state === "waiting" ? `waits on ${p.on ?? "someone else"}` : "open"}`).join("\n");
+        const what = {
+          asks: "its last report asks for something to be passed on or done by someone else. See to that now: carry it out, or give it to the task that can",
+          waits: "nothing left can move in this task; each part waits on someone else, so Ducter sends no more tries until something comes. Get what it waits for moving where that is yours to do",
+          stuck: `${b.tell.n} tries closed no part of the goal. Look at what it is doing: give it a different way in, hand a part to another task, or, when only the user can settle it, ask them once`,
+        }[b.tell.kind];
+        return `[keep going: needs you] ${task}, toward "${b.condition}": ${what}. The loop goes on; tell the user only what needs them.\nLast report: ${b.tell.report}${parts ? `\nStill to do:\n${parts}` : ""}`;
+      }
       if (b.state === "met") return `[keep going: done] ${task}: "${b.condition}" holds now. Say the outcome once, in the user's terms.`;
       const why = { max: "it used all its tries", no_progress: "3 tries made no progress", oscillation: "it is going in circles", task_finished: "the task ended", user: "the user stopped it", met: "" }[b.stop ?? "max"];
       return `[keep going: stopped] ${task}: "${b.condition}" still isn't true; ${why}. It now needs the user: say so in one line.`;

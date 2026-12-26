@@ -424,9 +424,9 @@ export function createWork(o: WorkOptions): Work {
   };
 
   // D982: a task's own timer is held while the task waits on a person (never a round someone asked for).
-  const quiet = o.waitsOnPerson ? createQuietWait({ waitsOnPerson: o.waitsOnPerson, paused: (id) => !!o.stalls?.paused(id), forced: (id) => loops.isForced(id) }) : undefined;
+  const quiet = o.waitsOnPerson ? createQuietWait({ waitsOnPerson: o.waitsOnPerson, paused: (id) => !!o.stalls?.paused(id), driven: (id) => untils.drives(id), forced: (id) => loops.isForced(id) }) : undefined;
   const waiters = createWaiters({ log, clock: o.clock, check, readEvent, fetchWatch, minEveryMs: o.minEveryMs, judgeMinMs: o.judgeMinMs, restartLookMs: o.restartLookMs, ...(quiet ? { hold: (w: Bodies["waiter"], again?: boolean) => quiet.hold(w, again) } : {}) });
-  const untils = createUntils({ log, tasks, runner: o.runner, check });
+  const untils = createUntils({ log, tasks, runner: o.runner, check, ...(o.clock ? { clock: o.clock } : {}) });
   let keepRules: ((of: { taskId: string } | { routineId: string }) => string | undefined) | undefined;
   let keepGoal: ((routineId: string) => string | undefined) | undefined;
   let keepGoOn: ((routineId: string, reports: string[]) => Promise<boolean>) | undefined;

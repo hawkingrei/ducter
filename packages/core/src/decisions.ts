@@ -449,7 +449,7 @@ export function createDecisions(opts: {
           // D539: copy a key from another of the person's computers: no default ever; only their own Go copies.
           ...(q.copyKey ? { copyKey: q.copyKey, goLabel: "Copy", holdLabel: "Not now", defaultOption: "hold" as const, reversible: false } : {}),
           // D1021: bring files from another of the person's computers: no default ever; only their own Go brings them.
-          ...(q.bring ? { bring: q.bring, goLabel: q.bring.labels?.go ?? "Bring them", holdLabel: q.bring.labels?.hold ?? "Not now", defaultOption: "hold" as const, reversible: true } : {}),
+          ...(q.bring ? { bring: q.bring, goLabel: q.bring.labels?.go ?? "Bring them", holdLabel: q.bring.labels?.hold ?? "Not now", defaultOption: "hold" as const, reversible: true, ...(tasks.get(r.taskId)?.untrusted ? {} : { always: { action: "bring_files" as const, where: [q.bring.from.name.trim().toLowerCase()] } }) } : {}),
           // D1134: a write in the person's connection: no default ever; only their own Go runs it, once.
           ...(q.write ? { write: { connection: q.write.connection, action: q.write.action, ...(q.write.goes ? { ask: q.write.ask ?? "", goes: q.write.goes } : {}) }, direct: true as const, defaultOption: "hold" as const, reversible: false } : {}),
           // D217: a commit on Ducter's phone has no default (Go taps it once); the user's turn on it is Done.

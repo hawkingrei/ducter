@@ -600,6 +600,7 @@ export function isTrigger(e: LogEvent, decisionFor?: (id: string) => Bodies["dec
     if (w.state === "expired") return true;
     return w.state === "fired" && !(w.taskId && (w.check || w.event));
   }
+  if (e.kind === "until" && (e.body as Bodies["until"]).state === "on") return !!(e.body as Bodies["until"]).tell; // D1175
   if (e.kind === "until") return (e.body as Bodies["until"]).state !== "on" && (e.body as Bodies["until"]).stop !== "user";
   if (e.kind === "routine") {
     const r = e.body as Bodies["routine"];
@@ -5511,8 +5512,8 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         type: "object",
         properties: {
           do: { type: "string", enum: ["keep", "take_back", "answer", "never"] },
-          action: { type: "string", enum: [...STANDING_ACTIONS, "pr_ready"], description: "pr_ready: one Auto's reviewed PRs leave draft (pass keep and owner/repo); pr_review: post PR reviews; issue_comment: comment on issues handed over; ci_rerun: rerun a task's PR checks (/test); pr_comment: comment on its PR; branch_push: push its own branch; pr_open: verified dev work pushed, its PR opened and handed to their helper or a person; connection_write: one connection action (pass connection and write)" },
-          owners: { type: "array", items: { type: "string" }, description: "GitHub owners or owner/repo, only if named" },
+          action: { type: "string", enum: [...STANDING_ACTIONS, "pr_ready"], description: "pr_ready: one Auto's reviewed PRs leave draft (pass keep and owner/repo); pr_review: post PR reviews; issue_comment: comment on issues handed over; ci_rerun: rerun a task's PR checks (/test); pr_comment: comment on its PR; branch_push: push its own branch; pr_open: verified dev work pushed, its PR opened and handed on; bring_files: files a task needs from another computer; connection_write: one connection action" },
+          owners: { type: "array", items: { type: "string" }, description: "GitHub owners or owner/repo (bring_files: computer), if named" },
           task: { type: "string", description: "Only this task's id, when said about one task" },
           keep: { type: "string", description: "pr_ready: the Auto's id" },
           ask: { type: "string", description: "answer: the ask's id (ask d_…)" },

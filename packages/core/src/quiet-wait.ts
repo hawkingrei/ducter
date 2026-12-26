@@ -12,6 +12,9 @@
 // and every 120 after that, until the wait on the person ends. A wait on a machine (a check, an
 // event, a judge: CI, a build, a merge) is never a timer and keeps its rhythm; so does a round
 // someone asked for, and a wait for a quota to reset.
+//
+// D1175: the same while a try of the task's goal is under way (until.ts): the goal opens its turns, and
+// a timer beside it only opened a second one (research/327: 50 timer rounds among 78 tries).
 import type { Bodies } from "@ducter/protocol";
 import { kindOf } from "./waiters.ts";
 
@@ -29,6 +32,8 @@ export function createQuietWait(o: {
   waitsOnPerson: (taskId: string) => boolean;
   /** D1164: paused after stopping again and again without a report: not even the safety wakes. */
   paused?: (taskId: string) => boolean;
+  /** D1175: a try of its goal is under way (until.ts). */
+  driven?: (taskId: string) => boolean;
   /** A wake someone asked for (Run now, a retry): never held. */
   forced?: (waiterId: string) => boolean;
 }): QuietWait {
@@ -38,6 +43,7 @@ export function createQuietWait(o: {
     hold(w, again) {
       if (!w.taskId || kindOf(w) !== "timer" || w.wakes !== "task" || w.limit || o.forced?.(w.waiterId)) return undefined;
       if (o.paused?.(w.taskId)) return MIN; // looked at again a minute on, for as long as it is
+      if (o.driven?.(w.taskId)) return 5 * MIN; // the same, for as long as the goal opens its turns
       if (again) return undefined;
       if (!o.waitsOnPerson(w.taskId)) {
         steps.delete(w.taskId);

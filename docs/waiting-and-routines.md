@@ -139,8 +139,10 @@ waits for the next morning.
 Ducter starts a task and keeps at it, one try after another. In **Tasks** the task shows how
 close it is: when the goal is a set of checks, a row of little lights that turn green as they
 pass ("4 of 6 lights on", and which try it's on), or as the things to fix get fixed ("12 of 16 done");
-otherwise it says how the latest try went. It stops when it works, after 20 tries, or when a
-few tries in a row make no progress; then it tells you. **Stop** is on the task's page.
+otherwise it says how the latest try went. Open the task to see what the goal needs, part by part.
+It stops when it works, after 20 tries, or when a
+few tries in a row make no progress; then it tells you. When everything left waits on someone else, it
+rests, says what it waits for, and goes on when that comes. **Stop** is on the task's page.
 
 ## "Every Monday …"
 

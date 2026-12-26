@@ -18,7 +18,7 @@
 // a restart; overdue timers fire at once, checks look again soon (staggered).
 import { endedUnmet, PARTNER_WAIT_UNTIL_MS, TASK_WAIT_UNTIL_MS, type Attention, type Bodies, type CheckSpec, type EventSpec, type LogEvent, type Origin, type WaiterView, type WatchBaseline, type WatchSpec } from "@ducter/protocol";
 import { describeChange, diffWatch, itemsFor, snapshot, validateWatch } from "@ducter/protocol/src/watch.ts";
-import type { WatchWindow } from "@ducter/protocol";
+import type { GoalPart, WatchWindow } from "@ducter/protocol";
 import { validateWindow, windowOpensIn } from "./schedule.ts";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { DEFAULT_EVERY_MS, MAX_BACKOFF_MS, MIN_EVERY_MS, validateCheck } from "@ducter/protocol/src/checks.ts";
@@ -39,7 +39,19 @@ const JUDGE_MIN_MS = 10 * 60_000;
 const JUDGE_DATA_MAX = 6000;
 
 /** A cheap model's yes/no over fetched data (core/src/judge.ts). */
-export type Judge = (q: { condition: string; question: string; data: string; previous?: string }) => Promise<{ met: boolean; reason: string; progress?: "better" | "same" | "worse"; done?: number; left?: number }>;
+export interface Verdict {
+  met: boolean;
+  reason: string;
+  progress?: "better" | "same" | "worse";
+  done?: number;
+  left?: number;
+  /** D1175: a goal's parts, when asked for. */
+  parts?: GoalPart[];
+  /** D1175: the report asks someone else to do or pass on something. */
+  asks?: boolean;
+}
+/** `parts` (D1175): a goal is judged part by part: [] the first time, then the same list again. */
+export type Judge = (q: { condition: string; question: string; data: string; previous?: string; parts?: GoalPart[] }) => Promise<Verdict>;
 
 export interface ArmInput {
   reason: string;

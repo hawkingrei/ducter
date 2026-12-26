@@ -107,7 +107,7 @@ export function Groove({ w }: { w: WaiterView }) {
 export function Goal({ u, big }: { u: UntilView; big?: boolean }) {
   const last = [...u.tries].reverse().find((x) => x.progress);
   const met = u.state === "met";
-  const n = u.tries.length + (u.state === "on" ? 1 : 0);
+  const n = nowTry(u);
   if (last?.progress && last.progress.total > 0) {
     const { total, unit } = last.progress;
     const done = met ? total : last.progress.done;
@@ -136,6 +136,9 @@ export function Goal({ u, big }: { u: UntilView; big?: boolean }) {
   );
 }
 
+/** The try it is on; resting (D1175), the last one it made. */
+const nowTry = (u: UntilView) => u.tries.length + (u.state === "on" && !u.rests ? 1 : 0);
+
 /** "6 盏灯里亮了 4 盏" / "4 of 6 lights on", or for items a judge counted "16 处里好了 12 处" / "12 of 16 done". */
 function countWords(done: number, total: number, unit?: "checks" | "items"): string {
   const key = unit === "items" ? "until.items" : "until.lights";
@@ -149,6 +152,29 @@ export function untilLine(u: UntilView): string {
   return "";
 }
 
+/** D1175: a judged goal in the opened task: its lights, each with the part it stands for. What a part waits
+ *  on is said here unless the task rests on it: then the line under its title says so already. */
+function Parts({ u, parts }: { u: UntilView; parts: NonNullable<UntilView["parts"]> }) {
+  const on = (p: (typeof parts)[number]) => u.state === "met" || p.state === "done";
+  return (
+    <div class="goal parts">
+      <Facts class="cap" items={[countWords(parts.filter(on).length, parts.length, "items"), t("until.n", nowTry(u))]} />
+      <ul>
+        {parts.map((p) => (
+          <li key={p.what} class={on(p) ? "on" : ""}>
+            <img src={`app/art/${on(p) ? "goal_light_on" : "goal_light_off"}.webp`} alt="" draggable={false} />
+            <span>
+              {p.what}
+              <span class="sr">{t(on(p) ? "until.part.done" : "until.part.left")}</span>
+              {!on(p) && p.on && u.state === "on" && !u.rests && <small>{t("until.part.waits", p.on)}</small>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** The keep-going loop in an opened task: the goal first, then each try in a quiet line; how it
  *  judges, folded. */
 export function TryStrip({ task }: { task: Task }) {
@@ -158,14 +184,14 @@ export function TryStrip({ task }: { task: Task }) {
   return (
     <section class="section">
       <h2 class="sec-title">{t("until.title", u.condition)}</h2>
-      <Goal u={u} big />
+      {u.parts && u.parts.length > 1 ? <Parts u={u} parts={u.parts} /> : <><Goal u={u} big />
       <ol class="tries">
         {u.tries.map((x) => (
           <li key={x.n}>
             <b>{t("until.n", x.n)}</b> {x.progress ? countWords(x.progress.done, x.progress.total, x.progress.unit) : x.summary}
           </li>
         ))}
-      </ol>
+      </ol></>}
       <div class="small">{t("until.rule", u.maxTries)}</div>
       <details class="how">
         <summary>{t("wait.how.title")}</summary>

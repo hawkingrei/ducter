@@ -145,6 +145,12 @@
 - **D1114, when that work isn't getting finished.** Every six finished rounds a model reads their reports:
   did anything reach the end the person asked for? If not, it says what holds it. After a card it isn't
   asked again for a day. One question of an Auto at a time.
+- **D1175, a task kept going until something holds** (`until.ts`). The judge splits the person's condition once into its
+  parts and marks each done, open or waiting on someone after every try; a part closed is progress. The next try names
+  the open part to do first, and after five that closed none says to stop polishing. When all that is left waits on
+  others, no try is sent: the task says what it waits for and looks again after 30, 60, then every 120 minutes. The
+  partner hears of a report that asks something of someone else, of a rest, and of ten tries that closed nothing. The
+  task's own timer holds while a try is under way.
 - **D1130, what it does about it.** The model reads the rules in force (its own, and those of the Auto it
   works for) and the person's own recent words, each with its time; the later one holds. Then, in this order:
   - *They already said it:* no card. Each round hears those words, with their time, until the next reading.

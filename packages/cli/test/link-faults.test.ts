@@ -30,7 +30,23 @@ const running = new Set<ReturnType<typeof Bun.spawn>>();
 /** A TCP proxy: `pass` · `cut` (closes what is open, refuses the next) · `stall` (open, but nothing arrives). */
 function cuttable(to: () => number) {
   let mode: "pass" | "cut" | "stall" = "pass";
-  type Side = { peer?: Socket<Side>; wait: Buffer[]; dead?: boolean };
+  let rate = 0; // bytes a second each way; 0: as fast as it goes
+  type Side = { peer?: Socket<Side>; wait: Buffer[]; dead?: boolean; slow?: Buffer[]; pump?: Timer };
+  /** A slow network with a deep buffer: everything is taken at once and leaves at `rate`. */
+  const pace = (s: Socket<Side>, b: Buffer) => {
+    (s.data.slow ??= []).push(b);
+    s.data.pump ??= setInterval(() => {
+      let left = rate ? rate / 20 : Number.MAX_SAFE_INTEGER;
+      while (left > 0 && s.data.slow!.length) {
+        const head = s.data.slow![0]!;
+        write(s, head.subarray(0, left));
+        if (head.length > left) s.data.slow![0] = head.subarray(left);
+        else s.data.slow!.shift();
+        left -= head.length;
+      }
+      if (!s.data.slow!.length) clearInterval(s.data.pump), (s.data.pump = undefined);
+    }, 50);
+  };
   const open = new Set<Socket<Side>>();
   const write = (s: Socket<Side>, b: Buffer) => {
     if (s.data.wait.length) return void s.data.wait.push(b);
@@ -44,12 +60,13 @@ function cuttable(to: () => number) {
   const handlers = {
     data(s: Socket<Side>, b: Buffer) {
       if (mode === "stall" || s.data.dead) return void (s.data.dead = true); // these bytes never arrive
-      if (s.data.peer) write(s.data.peer, Buffer.from(b));
+      if (s.data.peer) (rate || s.data.peer.data.slow?.length ? pace : write)(s.data.peer, Buffer.from(b));
       else s.data.wait.push(Buffer.from(b));
     },
     drain,
     close(s: Socket<Side>) {
       open.delete(s);
+      clearInterval(s.data.pump);
       if (!s.data.dead) s.data.peer?.end();
     },
     error() {},
@@ -82,6 +99,7 @@ function cuttable(to: () => number) {
       if (m === "cut") for (const s of open) s.terminate();
       if (m === "stall") for (const s of open) s.data.dead = true;
     },
+    rate: (bytesPerSecond: number) => void (rate = bytesPerSecond),
     stop: () => server.stop(true),
   };
 }
@@ -278,3 +296,27 @@ more("a task on the home itself, the process that keeps it is killed: what it ha
   expect(all.slice(0, again)).toEqual(upTo(again));
   expect(all.slice(again)).toEqual(upTo(60));
 }, 120_000);
+
+// D1175 (research/327): one answer over a slow uplink. Sent whole, 13 MB at 2 Mbit/s says nothing for
+// 53 s; both ends call a link dead after 45 s, so the file cut the link it was on, eight times in a row.
+more("a big file over a slow link: it arrives, on the link it started on", async () => {
+  const { workers } = (await (await fetch(`http://127.0.0.1:${port}/devices/online`)).json()) as { workers: { deviceId: string }[] };
+  const size = 10 * 1024 * 1024;
+  const path = join(dir, "worker/app.apk");
+  writeFileSync(path, crypto.getRandomValues(new Uint8Array(65536)).toHex().repeat(size / 131072));
+  await stop(home, "SIGTERM");
+  // The person's Go was taken before the home went away: it goes on with the delivery by itself.
+  const db = new Database(join(dir, "data", "ducter.db"));
+  const add = (kind: string, body: object) => db.query("INSERT INTO events (seq, ts, persona, stream, origin, kind, body) SELECT max(seq) + 1, ?, 'default', 'task:t1', 'system', ?, ? FROM events").run(new Date().toISOString(), kind, JSON.stringify(body));
+  add("task_open", { taskId: "t1", title: "Try the app", project: "", place: { kind: "none" }, harness: "claude-code", brief: "Try it." });
+  add("bring", { bringId: "br_1", taskId: "t1", state: "coming", got: [], since: new Date().toISOString(), ask: { from: { device: workers[0]!.deviceId, name: "far" }, to: { device: "local", name: "home" }, items: [{ name: "app.apk", path, kind: "file", bytes: size }] } });
+  db.close();
+  home = await startHome();
+  await until("the worker is back", online);
+  proxy.rate(250_000);
+  const drops = () => readdirSync(dir).filter((f) => f.startsWith("worker-")).map((f) => readFileSync(join(dir, f), "utf8")).join("").split("Lost the connection").length;
+  const before = drops();
+  const got = () => events().findLast((e) => e.kind === "bring")!.body.got as unknown[];
+  await until("the file is here", () => got().length === 1, 110_000);
+  expect(drops()).toBe(before);
+}, 180_000);

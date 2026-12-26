@@ -3,6 +3,7 @@
 // alias for the address). It dials OUT (no inbound port here), says which harnesses it has, and stays
 // connected. The main places tasks here over that socket; @ducter/runner's worker host runs
 // them on this disk with this machine's harnesses (design/system.md "Workers").
+import { createPartJoiner, createPartSender, PARTS } from "@ducter/protocol/src/frame-parts.ts";
 import { openLinkStore, type LinkStore } from "@ducter/protocol/src/link-store.ts";
 import { startMemoryWatch } from "@ducter/core/src/memory-watch.ts";
 import { refreshOnStart } from "@ducter/core/src/unit-refresh.ts";
@@ -628,7 +629,10 @@ async function stayConnected(
           } catch {}
         },
       });
-      const up = (x: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(x));
+      // D1175: a big frame goes in parts, so a file on a slow uplink never holds the pings back.
+      const out = createPartSender((text) => void (ws.readyState === WebSocket.OPEN && ws.send(text)));
+      const joiner = createPartJoiner((f) => void (ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(f))));
+      const up = (x: object) => out.say(x);
       const pinger = createPinger({
         clock: realClock,
         // D538: the computer's own look rides on the heartbeat (an older home ignores it).
@@ -646,12 +650,18 @@ async function stayConnected(
       });
       ws.onopen = () => {
         opened();
-        ws.send(JSON.stringify({ ...hello, link: runnerMod.LINK, held: [...new Set([...link.held(hold.held(host.held())), ...(holders?.held() ?? [])])] }));
+        ws.send(JSON.stringify({ ...hello, link: runnerMod.LINK, parts: PARTS, held: [...new Set([...link.held(hold.held(host.held())), ...(holders?.held() ?? [])])] }));
         pinger.start();
       };
       ws.onmessage = (m) => {
         pinger.heard();
-        const f = JSON.parse(String(m.data));
+        let f = JSON.parse(String(m.data));
+        if (f.t === "part_got") return out.got(f);
+        const part = joiner.take(f);
+        if (part.part) {
+          if (!part.whole) return;
+          f = JSON.parse(part.whole);
+        }
         if (holders?.heard(f) || link.heard(f)) return;
         // D1100 phase 2: a request about a session goes to the process that has it, under its own ledger.
         if (f.t === "req" && numbered && holders && !mine(f.args?.key) && holders.request(f)) return;
@@ -675,6 +685,7 @@ async function stayConnected(
         return host.handle(f);
       };
       const welcome = (f: any) => {
+        out.able(f.parts === PARTS);
         backoff = 1000;
         outage.up();
         if (Array.isArray(f.ways)) s.ways = f.ways;
@@ -704,6 +715,7 @@ async function stayConnected(
         (keepTimer as any).unref?.();
       };
       ws.onclose = async (e: { code?: number; reason?: string }) => {
+        out.stop();
         pinger.stop();
         opened();
         outage.closed(closeCause(e, ours));

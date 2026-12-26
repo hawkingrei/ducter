@@ -6147,6 +6147,36 @@ details.how summary {
   width: 32px;
   height: 38px;
 }
+/* D1175: a judged goal's parts, each beside its light. */
+.goal.parts ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.goal.parts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+.goal.parts li.on {
+  color: var(--ink-muted);
+}
+.goal.parts li img {
+  flex: none;
+  width: 20px;
+  height: 24px;
+  object-fit: contain;
+}
+.goal.parts small {
+  display: block;
+  font-size: var(--sm);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
 ol.tries {
   margin: 4px 0 0;
   padding-left: 0;
@@ -30836,5 +30866,5 @@ html.kb body { touch-action: none; }
 }
 .stopped-bar .why { flex: 1 1 240px; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .stopped-bar .do { display: flex; flex: none; flex-direction: row-reverse; align-items: center; gap: 4px; }
-/* #895: the websites a 1Password item names, under the words that say it fills only there. */
+/* issue 895: the websites a 1Password item names, under the words that say it fills only there. */
 .af-sites { display: flex; margin-top: 2px; color: var(--ink); overflow-wrap: anywhere; }

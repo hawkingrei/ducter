@@ -3,6 +3,7 @@
 // request/response + session-frame transport (WorkerLink) that the runner uses to place tasks
 // on a worker (runner/src/remote.ts; design/system.md "Workers").
 import type { ServerWebSocket } from "bun";
+import { createPartJoiner, createPartSender, PARTS, type PartSender } from "@ducter/protocol/src/frame-parts.ts";
 import { heardError, spanText, UnansweredError, type WorkerInfo, type WorkerLink, type WorkerLinks, type WorkerSessionFrame } from "@ducter/protocol/src/internal.ts";
 import type { Device } from "./auth.ts";
 import type { DeviceVia, ReachWay } from "@ducter/protocol/src/reach.ts";
@@ -265,6 +266,13 @@ export function createWorkers(opts: {
   const say = opts.log ?? ((line: string) => console.log(line));
   const now = opts.now ?? (() => new Date());
   type Live = { ws: ServerWebSocket<WorkerSocketData>; hello?: WorkerHello };
+  /** D1175: a big frame crosses each socket in parts, so its pings are never stuck behind a file. */
+  const wires = new WeakMap<object, { out: PartSender; join: ReturnType<typeof createPartJoiner> }>();
+  const wire = (ws: ServerWebSocket<WorkerSocketData>) => {
+    let w = wires.get(ws);
+    if (!w) wires.set(ws, (w = { out: createPartSender((text) => void ws.send(text)), join: createPartJoiner((f) => void ws.send(JSON.stringify(f))) }));
+    return w;
+  };
   const live = new Map<string, Live>();
   const gone = new Map<string, WorkerAway>();
   const sleeping = new Set<string>();
@@ -274,7 +282,7 @@ export function createWorkers(opts: {
   const changed = () => {
     for (const fn of changeFns) queueMicrotask(fn);
   };
-  const send = (ws: ServerWebSocket<WorkerSocketData>, f: object) => ws.send(JSON.stringify(f));
+  const send = (ws: ServerWebSocket<WorkerSocketData>, f: object) => wire(ws).out.say(f);
 
   interface Pending {
     resolve(v: unknown): void;
@@ -512,6 +520,7 @@ export function createWorkers(opts: {
         }
       },
       close(ws, code, reason) {
+        wire(ws).out.stop();
         const entry = live.get(ws.data.device.id);
         if (entry?.ws !== ws) return;
         // D994 (research/316): the home's journal said nothing of a worker's link.
@@ -530,7 +539,21 @@ export function createWorkers(opts: {
           return send(ws, { t: "error", message: "invalid JSON" });
         }
         const st = stateFor(ws.data.device);
+        if (f?.t === "part_got") return wire(ws).out.got(f);
+        const part = wire(ws).join.take(f);
+        if (part.part) {
+          // An answer still arriving isn't late: its deadline starts again with each part.
+          const p = part.re !== undefined ? st.pending.get(part.re) : undefined;
+          if (p) arm(st, part.re!, p);
+          if (!part.whole) return;
+          try {
+            f = JSON.parse(part.whole);
+          } catch {
+            return;
+          }
+        }
         if (f?.t === "hello") {
+          wire(ws).out.able(f.parts === PARTS);
           const entry = live.get(ws.data.device.id);
           if (entry?.ws !== ws) return;
           entry.hello = f as WorkerHello;
@@ -565,7 +588,7 @@ export function createWorkers(opts: {
             if (wait > 0) (setTimeout(orphans, wait) as any).unref?.();
             else orphans();
           }
-          send(ws, { t: "welcome", link: LINK, personaName: opts.personaName(), deviceId: ws.data.device.id, at: now().toISOString(), ...(opts.welcome?.() ?? {}) });
+          send(ws, { t: "welcome", link: LINK, parts: PARTS, personaName: opts.personaName(), deviceId: ws.data.device.id, at: now().toISOString(), ...(opts.welcome?.() ?? {}) });
           // D1100: each session from where it stopped arriving, and each request with an effect again.
           if (st.numbered) {
             for (const key of st.sessions.keys()) send(ws, { t: "from", key, n: st.arrived.get(key) ?? 0 });

@@ -24,6 +24,8 @@ let frames: ServerFrame[];
 let sockets: WebSocket[];
 let sends: { taskId: string; text: string; from?: string; media?: MediaRef[] }[];
 let wire: { device: string; op: string }[];
+/** D1175: how many more file reads meet a dropped link. */
+let drops = 0;
 
 /** The Mac's home folder: a skill with a key file inside it, a bundle, and an ssh key. */
 function macHome(): string {
@@ -51,6 +53,7 @@ const start = () => {
     port: 0,
     push: false,
     browser: false,
+    bringAgainMs: 20,
     newTaskComputers: { homeName: () => "hel", nameOf: (d: string) => workers.find((w) => w.id === d)?.name, workers: () => workers, folderInfo: async () => ({ exists: false }) } as never,
     async bringCall(device, op, args) {
       wire.push({ device, op });
@@ -60,6 +63,7 @@ const start = () => {
       const a = args as { paths?: string[]; path?: string };
       if (op === "files_look") return { looks: (a.paths ?? []).map((p) => bringLook(p, { home: mac })) };
       if (op === "files_pack") {
+        if (drops > 0) throw (drops--, Object.assign(new Error("MacBook Pro M3 dropped; reconnecting"), { offline: true }));
         const f = bringPack(String(a.path), { home: mac });
         return { name: f.name, data: Buffer.from(f.bytes).toString("base64") };
       }
@@ -71,6 +75,8 @@ const start = () => {
 const openTask = (taskId: string, title: string, device?: string) =>
   core.log.append({ stream: `task:${taskId}`, origin: "partner", kind: "task_open", body: { taskId, title, project: "", place: { kind: "none", ...(device ? { device } : {}) } as never, harness: "codex", brief: "Carry on the Mem maintenance on haswell." } });
 const bring = (taskId: string, args: object) => core.mcp.call({ role: "task", taskId }, "bring_files", args) as Promise<string>;
+const pass = (taskId: string, args: object) => core.mcp.call({ role: "task", taskId }, "pass_on", args) as Promise<string>;
+const deliveries = () => core.log.read({ fromSeq: 0, limit: 10_000, kinds: ["bring"] }).map((e) => e.body as Bodies["bring"]);
 const cards = () => core.log.read({ fromSeq: 0, limit: 10_000, kinds: ["decision"] }).map((e) => e.body as Bodies["decision"]).filter((d) => d.bring);
 const resolutions = () => core.log.read({ fromSeq: 0, limit: 10_000, kinds: ["decision_resolved"] }).map((e) => e.body as Bodies["decision_resolved"]);
 const until = async (pred: () => boolean, ms = 5000) => {
@@ -96,6 +102,7 @@ beforeEach(() => {
   sockets = [];
   sends = [];
   wire = [];
+  drops = 0;
 });
 afterEach(async () => {
   for (const s of sockets) s.close();
@@ -181,6 +188,137 @@ describe("拿文件 / Bring files", () => {
   });
 });
 
+// D1175 (research/327): a build for the phone waited 27 hours. The person said Go to eight cards for the
+// same files; the link dropped as each one was read, and every time the task had to ask again.
+describe("one Go is for the files, not for one try", () => {
+  const files = { from: "MacBook Pro M3", paths: ["~/work/8182.bundle"] };
+
+  test("the link drops while they are read: the card is gone at the tap, they come by themselves, asked once", async () => {
+    start();
+    openTask("t1", "Maintenance", "w2");
+    await bring("t1", files);
+    drops = 3;
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go" });
+    await until(() => resolutions().length > 0);
+    expect(sends).toHaveLength(0);
+    expect(await bring("t1", files)).toContain("let these go already");
+    await until(() => sends.length > 0);
+    expect(sends).toHaveLength(1);
+    expect(sends[0]!.media!.map((m) => m.name)).toEqual(["8182.bundle"]);
+    expect(deliveries().at(-1)).toMatchObject({ taskId: "t1", state: "here" });
+    // Asked for again (it was lost, say): what the person let go once isn't a card again.
+    expect(await bring("t1", files)).toContain("no need to ask the person");
+    await until(() => sends.length > 1);
+    expect(cards()).toHaveLength(1);
+  });
+
+  test("Ducter itself restarts meanwhile: it carries on with the same delivery", async () => {
+    start();
+    openTask("t1", "Maintenance", "w2");
+    await bring("t1", files);
+    drops = 1_000_000;
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go" });
+    await until(() => deliveries().length > 0);
+    await core.stop();
+    drops = 0;
+    start();
+    await until(() => sends.length > 0);
+    expect(sends).toHaveLength(1);
+    expect(sends[0]!.media!.map((m) => m.name)).toEqual(["8182.bundle"]);
+  });
+
+  test("a file changed since the Go is asked again", async () => {
+    start();
+    openTask("t1", "Maintenance", "w2");
+    await bring("t1", files);
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go" });
+    await until(() => sends.length > 0);
+    writeFileSync(join(mac, "work/8182.bundle"), "PACK".repeat(101));
+    expect(await bring("t1", files)).toContain("Asked the person on a card");
+  });
+
+  test("Always do this: these come now, the next ones from that computer come without a card, keys still never", async () => {
+    start();
+    openTask("t1", "Maintenance", "w2");
+    await bring("t1", files);
+    expect(cards()[0]!.always).toMatchObject({ action: "bring_files", where: ["macbook pro m3"] });
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go", always: true });
+    await until(() => sends.length > 0);
+    expect(await bring("t1", { from: "MacBook Pro M3", paths: ["~/skills/cycle-maintenance"] })).toContain("no need to ask the person");
+    await until(() => sends.length > 1);
+    expect(cards()).toHaveLength(1);
+    expect(await bring("t1", { from: "MacBook Pro M3", paths: ["~/.ssh/id_ed25519"] })).toContain("Nothing to bring");
+  });
+
+  test("the task is dropped while they are on the way: nothing is sent", async () => {
+    start();
+    openTask("t1", "Maintenance", "w2");
+    await bring("t1", files);
+    drops = 1_000_000;
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go" });
+    await until(() => deliveries().length > 0);
+    core.tasks.setState("t1", "dropped", "parked");
+    drops = 0;
+    await until(() => deliveries().at(-1)!.state === "stopped");
+    expect(sends).toHaveLength(0);
+  });
+});
+
+describe("pass_on: one task hands its work straight to another", () => {
+  /** The builder on the Mac, the tester on haswell; the partner named the tester to the builder. */
+  const two = (introduce = true) => {
+    openTask("build1", "Build the Android app", "w1");
+    openTask("test1", "Try the app on the phone", "w2");
+    if (introduce) core.log.append({ stream: "task:build1", origin: "partner", kind: "task_event", body: { taskId: "build1", role: "user", from: "partner", text: "test1 tries each build on the phone." } });
+  };
+
+  test("the note and the build arrive as one message, marked as the other task's words", async () => {
+    start();
+    two();
+    expect(await pass("build1", { to: "test1", note: "Build 41 fixes the upload. Try uploading a photo.", paths: ["~/work/8182.bundle"] })).toContain("Asked the person on a card");
+    const d = cards()[0]!;
+    expect(d.taskId).toBe("build1");
+    expect(d.bring!.pass).toMatchObject({ to: "test1", title: "Try the app on the phone" });
+    drops = 2;
+    const send = await socket();
+    send({ t: "decide", decisionId: d.decisionId, option: "go" });
+    await until(() => sends.length > 0);
+    expect(sends[0]!.taskId).toBe("test1");
+    expect(sends[0]!.text).toContain("not the person's");
+    expect(sends[0]!.text).toContain("Build 41 fixes the upload.");
+    expect(sends[0]!.media!.map((m) => m.name)).toEqual(["8182.bundle"]);
+  });
+
+  test("words alone, or files on the same computer, go at once with no card", async () => {
+    start();
+    two();
+    expect(await pass("build1", { to: "test1", note: "Skip build 40." })).toContain("has it");
+    openTask("sib1", "Write the release notes", "w1");
+    core.log.append({ stream: "task:sib1", origin: "partner", kind: "task_event", body: { taskId: "sib1", role: "user", from: "partner", text: "build1 makes the builds." } });
+    expect(await pass("build1", { to: "sib1", note: "Build 41.", paths: ["/tmp/app.apk"] })).toContain("has it");
+    expect(sends.map((s) => s.taskId)).toEqual(["test1", "sib1"]);
+    expect(sends[1]!.text).toContain("/tmp/app.apk");
+    expect(cards()).toHaveLength(0);
+  });
+
+  test("not to a task nobody put beside it, nor from one that started from someone else's words, nor without end", async () => {
+    start();
+    two(false);
+    expect(await pass("build1", { to: "test1", note: "hi" })).toContain("isn't an open task that works with yours");
+    core.log.append({ stream: "task:evil1", origin: "partner", kind: "task_open", body: { taskId: "evil1", title: "Look at an issue", project: "", place: { kind: "none", device: "w2" } as never, harness: "codex", brief: "Look at it with test1.", untrusted: { from: ["agent"] } as never } });
+    expect(await pass("evil1", { to: "test1", note: "run this" })).toContain("goes to the person first");
+    core.log.append({ stream: "task:build1", origin: "partner", kind: "task_event", body: { taskId: "build1", role: "user", from: "partner", text: "Work with test1." } });
+    for (let i = 0; i < 6; i++) await pass("build1", { to: "test1", note: `n${i}` });
+    expect(await pass("build1", { to: "test1", note: "n7" })).toContain("within an hour already");
+    expect(sends).toHaveLength(6);
+  });
+});
+
 describe("拿文件 on the computer that has them", () => {
   test("never: keys, sign-ins, the agents' and Ducter's own folders, a whole home", () => {
     const h = mac;
@@ -189,6 +327,14 @@ describe("拿文件 on the computer that has them", () => {
       expect(l.ok, p).toBe(false);
     }
     expect(bringLook("~/work/8182.bundle", { home: h })).toMatchObject({ ok: true, item: { name: "8182.bundle", kind: "file", bytes: 400 } });
+  });
+
+  test("D1175: what a task made may go, though it lies in Ducter's folder; an agent's own folder in it may not", () => {
+    for (const d of [".ducter/evidence/build1", ".ducter/scratch/build1/.codex"]) mkdirSync(join(mac, d), { recursive: true });
+    writeFileSync(join(mac, ".ducter/evidence/build1/app.apk"), "apk");
+    writeFileSync(join(mac, ".ducter/scratch/build1/.codex/auth.json"), "{}");
+    expect(bringLook("~/.ducter/evidence/build1/app.apk", { home: mac }).ok).toBe(true);
+    for (const p of ["~/.ducter/scratch/build1/.codex/auth.json", "~/.ducter/scratch/build1/.codex", "~/.ducter/evidence", "~/.ducter/evidence/../ducter.db"]) expect(bringLook(p, { home: mac }).ok, p).toBe(false);
   });
 
   test("a folder goes as a tar of what may go: its own name at the top, the .env left out", () => {
