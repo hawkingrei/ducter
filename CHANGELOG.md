@@ -7,10 +7,13 @@ zh: 任务做了什么，更多时候一句话说清
 en: What a task did is told in one plain line far more often
 -->
 
+**Everyday use**
 - A task's report is told in one plain line again. With Codex, two lines in three were thrown away and asked for again,
   and you saw the report's own words instead.
 - Ducter starts faster after an update when there is a lot of history, and the first look at past tasks no longer holds
   everything up.
+
+**Room on your computers**
 - When a disk runs low, working copies that agents cloned without the full files are cleared too, their work saved
   first. They always stayed before. Stashed changes come back in `git stash list`.
 
