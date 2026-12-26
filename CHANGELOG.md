@@ -11,6 +11,8 @@ en: What a task did is told in one plain line far more often
   and you saw the report's own words instead.
 - Ducter starts faster after an update when there is a lot of history, and the first look at past tasks no longer holds
   everything up.
+- When a disk runs low, working copies that agents cloned without the full files are cleared too, their work saved
+  first. They always stayed before. Stashed changes come back in `git stash list`.
 
 ## 0.1.298 - 2026-12-27
 

@@ -194,6 +194,10 @@ Everything is read again right before a copy goes, and a save that can't be chec
 ignored ones (an `.env`), readable by its owner only. Kept **30 days**. A remote that is a folder on the same disk
 doesn't count as elsewhere: its commits are saved.
 
+**A partial clone** (`--filter`, D1177) never had everything, so nothing can be fetched whole out of it. Its remote is
+asked what it has now; every commit after that goes into one small `work.bundle`, and the copy comes back as a partial
+clone with it. A remote that doesn't answer keeps the copy.
+
 **Carrying on** puts back every copy that held work, where it was: its branch, commits, stash, uncommitted files. The
 task hears that, which clean ones went and from where to clone them, and where the work is if one couldn't be put back.
 A copy made again meanwhile is left alone.

@@ -262,6 +262,30 @@ export const savedDir = (dataDir: string) => join(dataDir, "saved-work");
 const savedId = (c: { task: string; path: string }) => `${c.task}-${createHash("sha256").update(c.path).digest("hex").slice(0, 10)}`;
 
 /** Saves what is only in this copy, and checks it is there. False: nothing may go. */
+/** A clone made with --filter: git fetches the rest from its remote when it needs it. */
+async function partialClone(dir: string): Promise<boolean> {
+  return !!(await git(dir, ["config", "--get-regexp", "^remote\\..*\\.(promisor|partialclonefilter)$"])).out.trim();
+}
+
+/**
+ * D1176: a partial clone can't be fetched whole out of: it never had it all. What its remote has now (asked, never
+ * remembered: a merged branch is gone there) stays there; every commit after that goes into one bundle.
+ */
+async function savePartial(c: Facts, revs: string[], to: string): Promise<boolean> {
+  const listed = await git(c.path, ["ls-remote", "origin"], 2 * 60_000);
+  const mine = await git(c.path, ["rev-list", ...revs, "--remotes=origin"], 2 * 60_000);
+  if (!listed.ok || !mine.ok) return false;
+  const here = new Set(mine.out.split("\n").filter(Boolean));
+  const there = [...new Set(listed.out.split("\n").map((l) => l.split("\t")[0]!))].filter((x) => here.has(x));
+  if (!there.length) return false;
+  const not = there.map((x) => `^${x}`).join("\n");
+  const n = await git(c.path, ["rev-list", "--count", ...revs, "--stdin"], 2 * 60_000, not);
+  if (!n.ok) return false;
+  if (Number(n.out.trim()) === 0) return true;
+  const file = join(to, "work.bundle");
+  return (await git(c.path, ["bundle", "create", "-q", file, ...revs, "--stdin"], 10 * 60_000, not)).ok && (await git(c.path, ["bundle", "verify", "-q", file], 5 * 60_000)).ok;
+}
+
 async function save(dataDir: string, c: Facts, now: number): Promise<boolean> {
   const dir = savedDir(dataDir);
   const bare = join(dir, "copies.git");
@@ -275,8 +299,11 @@ async function save(dataDir: string, c: Facts, now: number): Promise<boolean> {
   const tip = (await git(c.path, ["rev-parse", "-q", "--verify", "HEAD"])).out.trim();
   const branch = (await git(c.path, ["symbolic-ref", "-q", "--short", "HEAD"])).out.trim();
   const url = (await git(c.path, ["remote", "get-url", "origin"])).out.trim();
-  if (tip) {
-    const stash = !c.linked && (await git(c.path, ["rev-parse", "-q", "--verify", "refs/stash"])).ok;
+  const stash = !!tip && !c.linked && (await git(c.path, ["rev-parse", "-q", "--verify", "refs/stash"])).ok;
+  const partial = !!tip && (await partialClone(c.path));
+  if (partial) {
+    if (!(await savePartial(c, ["HEAD", ...(c.linked ? [] : ["--branches"]), ...(stash ? ["refs/stash"] : [])], tmp))) return false;
+  } else if (tip) {
     const specs = [`+HEAD:refs/keep/${id}/HEAD`, ...(c.linked ? [] : [`+refs/heads/*:refs/keep/${id}/heads/*`]), ...(stash ? [`+refs/stash:refs/keep/${id}/stash`] : [])];
     const f = await sh(["git", "--git-dir", bare, "fetch", "-q", "--no-tags", "--update-shallow", "--no-auto-gc", "--no-write-fetch-head", c.path, ...specs], { ms: 15 * 60_000 });
     if (!f.ok) return false;
@@ -295,7 +322,8 @@ async function save(dataDir: string, c: Facts, now: number): Promise<boolean> {
     const t = await sh(["tar", "-C", c.path, "--null", "-T", "-", "-czf", join(tmp, "files.tgz")], { ms: 5 * 60_000, input: c.loose.join("\0") });
     if (!t.ok || !(await sh(["tar", "-tzf", join(tmp, "files.tgz")], { ms: 5 * 60_000 })).ok) return false;
   }
-  await writeFile(join(tmp, "copy.json"), JSON.stringify({ task: c.task, path: c.path, at: new Date(now).toISOString(), ...(url ? { url: url.replace(/^(https?:\/\/)[^/@]*@/, "$1") } : {}), ...(branch ? { branch } : {}), ...(tip ? { tip } : {}), commits: c.commits, files: c.files }));
+  const heads = partial && !c.linked ? Object.fromEntries((await git(c.path, ["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"])).out.split("\n").filter(Boolean).map((l) => l.split(" ") as [string, string])) : undefined;
+  await writeFile(join(tmp, "copy.json"), JSON.stringify({ ...(partial ? { partial, heads, ...(stash ? { stash: (await git(c.path, ["rev-parse", "refs/stash"])).out.trim() } : {}) } : {}), task: c.task, path: c.path, at: new Date(now).toISOString(), ...(url ? { url: url.replace(/^(https?:\/\/)[^/@]*@/, "$1") } : {}), ...(branch ? { branch } : {}), ...(tip ? { tip } : {}), commits: c.commits, files: c.files }));
   await rm(at, { recursive: true, force: true });
   await rename(tmp, at);
   return true;
@@ -322,6 +350,8 @@ async function sweepSaved(dataDir: string, now: number) {
   const dir = savedDir(dataDir);
   let went = 0;
   for (const id of await readdir(dir).catch(() => [] as string[])) {
+    // A save that didn't finish: its copy is still there.
+    if (id.endsWith(".new")) await rm(join(dir, id), { recursive: true, force: true });
     const j = JSON.parse(await readFile(join(dir, id, "copy.json"), "utf8").catch(() => "null")) as { at?: string } | null;
     if (!j?.at || now - Date.parse(j.at) < SAVED_KEEP_MS) continue;
     const bare = join(dir, "copies.git");
@@ -420,6 +450,10 @@ export interface SavedCopy {
   tip?: string;
   commits: number;
   files: number;
+  /** D1176: from a partial clone: its remote holds the rest, and these were its branches. */
+  partial?: boolean;
+  heads?: Record<string, string>;
+  stash?: string;
 }
 /** What was saved out of a task's copies here. */
 export async function savedCopies(dataDir: string, task: string): Promise<SavedCopy[]> {
@@ -437,6 +471,22 @@ export interface CopiesBack {
   failed: SavedCopy[];
   clean: SavedCopy[];
 }
+/** `git stash list` reads its own record, which a ref alone doesn't make. */
+const stashBack = async (dir: string, commit: string) => (await git(dir, ["stash", "store", "-m", "put back by Ducter", (await git(dir, ["rev-parse", commit])).out.trim()])).ok;
+/** D1176: a partial clone again, with the commits only the bundle has, and its branches where they were. */
+async function partialBack(s: SavedCopy, to: string, bundle: string): Promise<boolean> {
+  if (!s.url || !(await sh(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", s.url, to], { ms: 15 * 60_000 })).ok) return false;
+  if (await stat(bundle).catch(() => undefined)) {
+    // What its commits stand on may be on no branch any more, only in a pull request.
+    for (const [, sha] of (await git(to, ["bundle", "verify", bundle])).err.matchAll(/^(?:error: )?([0-9a-f]{40,64})\b/gm)) await git(to, ["fetch", "-q", "--no-tags", "origin", sha!], 5 * 60_000);
+    const listed = (await git(to, ["bundle", "list-heads", bundle])).out.split("\n").filter(Boolean).map((l) => l.split(" ")[1]!);
+    if (!(await git(to, ["fetch", "-q", "--no-tags", bundle, ...listed.map((r) => `+${r}:refs/ducter/saved/${r}`)], 5 * 60_000)).ok) return false;
+  }
+  // Asking for a commit it lacks makes git fetch it from the remote.
+  for (const [b, sha] of Object.entries(s.heads ?? {}))
+    if (!(await git(to, ["rev-parse", "-q", "--verify", `${sha}^{commit}`], 5 * 60_000)).ok || !(await git(to, ["update-ref", `refs/heads/${b}`, sha])).ok) return false;
+  return !s.stash || (await stashBack(to, s.stash));
+}
 /** Puts a task's copies that held work back where they were, before it goes on. A clean one it clones again itself. */
 export async function restoreCopies(dataDir: string, task: string): Promise<CopiesBack> {
   const res: CopiesBack = { back: [], failed: [], clean: [] };
@@ -452,14 +502,16 @@ export async function restoreCopies(dataDir: string, task: string): Promise<Copi
     const tmp = `${s.path}.ducter-back`;
     await rm(tmp, { recursive: true, force: true });
     await mkdir(dirname(tmp), { recursive: true });
-    let ok = (await sh(["git", "init", "-q", tmp])).ok;
+    let ok = s.partial ? await partialBack(s, tmp, join(dir, "work.bundle")) : (await sh(["git", "init", "-q", tmp])).ok;
     if (ok && s.tip) {
-      ok = (await git(tmp, ["fetch", "-q", "--no-tags", "--update-shallow", "--update-head-ok", bare, `+refs/keep/${id}/heads/*:refs/heads/*`, `+refs/keep/${id}/HEAD:refs/ducter/head`], 15 * 60_000)).ok;
-      if (ok && (await sh(["git", "--git-dir", bare, "rev-parse", "-q", "--verify", `refs/keep/${id}/stash`])).ok) ok = (await git(tmp, ["fetch", "-q", bare, `+refs/keep/${id}/stash:refs/stash`])).ok;
+      if (!s.partial) {
+        ok = (await git(tmp, ["fetch", "-q", "--no-tags", "--update-shallow", "--update-head-ok", bare, `+refs/keep/${id}/heads/*:refs/heads/*`, `+refs/keep/${id}/HEAD:refs/ducter/head`], 15 * 60_000)).ok;
+        if (ok && (await sh(["git", "--git-dir", bare, "rev-parse", "-q", "--verify", `refs/keep/${id}/stash`])).ok) ok = (await git(tmp, ["fetch", "-q", bare, `+refs/keep/${id}/stash:refs/ducter/stash`])).ok && (await stashBack(tmp, "refs/ducter/stash"));
+      }
       if (ok && s.branch) ok = (await git(tmp, ["update-ref", `refs/heads/${s.branch}`, s.tip])).ok && (await git(tmp, ["symbolic-ref", "HEAD", `refs/heads/${s.branch}`])).ok && (await git(tmp, ["reset", "-q", "--hard"], 5 * 60_000)).ok;
       else if (ok) ok = (await git(tmp, ["checkout", "-q", "--detach", s.tip], 5 * 60_000)).ok;
     }
-    if (ok && s.url) ok = (await git(tmp, ["remote", "add", "origin", s.url])).ok;
+    if (ok && s.url && !s.partial) ok = (await git(tmp, ["remote", "add", "origin", s.url])).ok;
     // First what was deleted: a new file may stand where one was.
     if (ok) for (const f of (await readFile(join(dir, "deleted.txt"), "utf8").catch(() => "")).split("\0")) if (f && within(resolve(tmp, f), tmp)) await rm(resolve(tmp, f), { force: true });
     if (ok && (await stat(join(dir, "changes.diff")).catch(() => undefined))) ok = (await git(tmp, ["apply", "--binary", "--whitespace=nowarn", join(dir, "changes.diff")], 5 * 60_000)).ok;
@@ -508,7 +560,7 @@ export function copiesNote(r: CopiesBack): string | undefined {
   const lines = [
     ...r.back.map((c) => `- ${c.path}: put back as it was${c.branch ? ` on ${c.branch}` : ""}, with its commits and uncommitted files; what a build or an install made is not there, so run it again, and its submodules are empty (git submodule update --init). Fetch before you compare with origin.`),
     ...r.clean.map((c) => `- ${c.path}: removed, with nothing in it that isn't on ${c.url ?? "its remote"}${c.branch ? ` (it was on ${c.branch}${c.tip ? ` at ${c.tip.slice(0, 12)}` : ""})` : ""}. Clone it again there if you need it, with its submodules if it has any.`),
-    ...r.failed.map((c) => `- ${c.path}: couldn't be put back. Its work is safe under refs/keep/ in the bare repository of this Ducter's data folder, saved-work/copies.git, with its uncommitted files beside it.`),
+    ...r.failed.map((c) => `- ${c.path}: couldn't be put back. Its work is safe in this Ducter's data folder, saved-work/${savedId(c)} (its uncommitted files${c.partial ? ", and its commits in work.bundle" : ""})${c.partial ? "" : ", its commits under refs/keep/ in saved-work/copies.git"}.`),
   ];
   return lines.length ? `While you were idle, Ducter tidied working copies you made in your scratch folder:\n${lines.join("\n")}` : undefined;
 }
