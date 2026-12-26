@@ -197,7 +197,7 @@ export function createLimitWaits(o: LimitDeps): LimitWaits {
     const to = await handTo(hit.taskId, hit.harness);
     // The person chose to hand off right away: no wait at all.
     if (to && o.settings?.get().limitHandoff) {
-      const r = await o.loadout!.switchTask(hit.taskId, to.harness, to.model, o.runner()).catch((err) => ({ ok: false, message: (err as Error).message }));
+      const r = await o.loadout!.switchTask(hit.taskId, to.harness, to.model, o.runner(), undefined, undefined, "limit").catch((err) => ({ ok: false, message: (err as Error).message }));
       if (r.ok) {
         o.log.append({ stream: taskStream(hit.taskId), origin: "system", kind: "task_event", body: { taskId: hit.taskId, role: "system", from: "runner", text: `usage limit: handed to ${to.harness}`, raw: { limitHanded: { from: hit.harness, to: to.harness, auto: true } } } } as never);
         return;
