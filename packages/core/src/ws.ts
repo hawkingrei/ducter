@@ -1297,8 +1297,10 @@ export function createWsHandler(deps: WsDeps) {
           return;
         }
         // D1021: a bring card: Go reads the files on the computer that has them and sends them to the task.
-        if (deps.bringFiles?.isBringAsk(f.decisionId)) {
-          if (f.option !== "go" && f.option !== "hold") throw new Error("a bring card is answered with Bring them or Not now");
+        // Its buttons only: words typed under Reply… go to the task as on any card, and bring nothing.
+        if (f.option !== "reply" && deps.bringFiles?.isBringAsk(f.decisionId)) {
+          // D1175: Always do this: from that computer without asking from now on, and these now.
+          if (f.always === true && f.option === "go") return void deps.bringFiles.always(f.decisionId).catch((err) => console.warn(`[bring] ${f.decisionId}: ${(err as Error).message}`));
           void deps.bringFiles.answer(f.decisionId, f.option).catch((err) => console.warn(`[bring] ${f.decisionId}: ${(err as Error).message}`));
           return;
         }

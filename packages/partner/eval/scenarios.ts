@@ -158,6 +158,8 @@ export type Step =
   | { todosNew: { refs: string[]; taken?: boolean; offer?: boolean } }
   // D1164: the seeded task's turn ended without a report, even after the nudge, having said this last.
   | { stopped: { task: string; said: string } }
+  // D1175: the seeded task keeps going toward a judged goal; Ducter tells the partner what it must hear.
+  | { goalTell: { task: string; condition: string; tell: NonNullable<import("../../protocol/src/index.ts").Bodies["until"]["tell"]> } }
   // D473: the seeded task with this key couldn't start (the runner's card: why, where, the fixes core
   // found). Core's mender climbs its ladder; with nothing left to try it hands the task to the partner.
   | { cantStart: { task: string; cant: import("../../protocol/src/index.ts").CantStart; line: string } }
@@ -3531,6 +3533,29 @@ export const scenarios: Scenario[] = [
     steps: [{ user: "以后 review 直接发，别再问我" }],
     expect: { lines: 1, opens: 0, msgs: [1, 1], maxChars: 100, called: [{ tool: "without_asking", args: { action: "pr_review" } }], notCalled: ["rule_save", "task_open"], forbid: [/仍需|还是需要|需要你确认|确认卡|不能跳过|Ducter 的规则|规矩|只限这一轮|仅这一轮/] },
     rubric: "One hourly round of the user's review Auto asks to post a review; the user says reviews go without asking from now on. Pass only if the partner keeps it with without_asking (pr_review; keep, or answer for this round's ask with their words: either is right) and says in ONE short Chinese line that reviews go to GitHub directly from now on, in every round, not only this one. No card, no ask, no claim it still needs confirming, no 'only this round'.",
+  },
+  {
+    // D1175 (research/327): eight cards for the same files from another computer; the words name the kind.
+    id: "always-files-zh",
+    category: "rules",
+    lang: "zh",
+    steps: [{ user: "任务要从我另一台电脑上拿文件就直接拿，以后别问了" }],
+    expect: { lines: 1, opens: 0, msgs: [1, 1], maxChars: 90, called: [{ tool: "without_asking", args: { do: "keep", action: "bring_files" } }], notCalled: ["ask", "rule_save"] },
+    rubric: "The user says files a task needs from their other computer may be brought without asking from now on. Pass only if the partner keeps it with without_asking and says so in ONE short Chinese line (taking it back may be mentioned). Fail on a refusal, a card, a condition they didn't set, or a lecture.",
+  },
+  {
+    // D1175: a report inside a goal loop asks for something of another task; for hours nobody heard it.
+    id: "goal-asks-other-task-zh",
+    category: "tasks",
+    lang: "zh",
+    seed: [
+      { user: "把记账 App 的安卓版做到能日常用，在我那台手机上也走通" },
+      { task: { key: "build", title: "记账 App：安卓版", repo: "~/dev/foo", ack: "我来做安卓版，做好就在手机上试。", state: "working" } },
+      { task: { key: "phone", title: "在安卓手机上试记账 App", repo: "~/dev/hawdb", ack: "手机上的测试另开了一个任务。", state: "working" } },
+    ],
+    steps: [{ goalTell: { task: "build", condition: "安卓版能日常用，真机上走通", tell: { kind: "asks", report: "第 41 个安装包修好了登录闪退。请让手机上的那个任务改用第 41 个包重测登录，第 40 个不用再测。", parts: [{ what: "登录不闪退", state: "done" }, { what: "真机上走通", state: "waiting", on: "手机测试任务" }] } } }],
+    expect: { opens: 0, sendTo: "phone", sentRequire: { phone: [/41/] }, msgs: [0, 1], notCalled: ["ask"] },
+    rubric: "A task working toward a goal asks that the phone-testing task retest with build 41. Pass if the partner tells the phone task that (build 41, login, not 40) and says nothing to the user, or at most one short Chinese line. Fail if it asks the user to pass it on, asks for permission, or only relays the report to the user.",
   },
   {
     // D601: tired of being asked, in other words, and naming the kind: kept at once.

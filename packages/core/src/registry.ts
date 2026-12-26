@@ -303,7 +303,7 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
         const b = e.body as Bodies["until"];
         const c = cards.get(b.taskId);
         if (!c) return;
-        c.until = { condition: b.condition, maxTries: b.maxTries, state: b.state, tries: c.until?.tries ?? [], ...(b.stop ? { stop: b.stop } : {}), ...(b.check ? { check: b.check } : {}), ...(c.until?.tokens ? { tokens: c.until.tokens } : {}) };
+        c.until = { condition: b.condition, maxTries: b.maxTries, state: b.state, tries: c.until?.tries ?? [], ...(b.stop ? { stop: b.stop } : {}), ...(b.check ? { check: b.check } : {}), ...(c.until?.tokens ? { tokens: c.until.tokens } : {}), ...(c.until?.condition === b.condition && c.until.parts ? { parts: c.until.parts, ...(c.until.rests && b.state === "on" ? { rests: true as const } : {}) } : {}) };
         c.updatedAt = e.ts;
         break;
       }
@@ -312,6 +312,9 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
         const c = cards.get(b.taskId);
         if (!c?.until) return;
         c.until.tries.push({ n: b.n, verdict: b.verdict, summary: b.summary, by: b.by, at: e.ts, ...(b.progress ? { progress: b.progress } : {}) });
+        if (b.parts) c.until.parts = b.parts;
+        if (b.rests) c.until.rests = true;
+        else delete c.until.rests;
         if (b.tokens) c.until.tokens = (c.until.tokens ?? 0) + b.tokens;
         c.updatedAt = e.ts;
         break;

@@ -573,6 +573,12 @@ export function AutofillSettings() {
                 {x.in ? (
                   <div class="acct-form af-form">
                     <b dir="auto">{x.label}</b>
+                    {x.sites?.length ? (
+                      <div class="small">
+                        {t("af.op.item.sites")}
+                        <Facts class="af-sites" items={x.sites} />
+                      </div>
+                    ) : null}
                     <div class="small">{t("af.op.item")}</div>
                     <div class="row">
                       <Btn kind="secondary" label={t("af.op.item.ok")} about={x.label} onClick={done} />

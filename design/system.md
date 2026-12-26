@@ -1855,10 +1855,21 @@ note, a git bundle) gets a copy on their one Go: **拿文件 / Bring files**. Bu
   that it is connected and new enough, that each path is there and within the limits (50 MB a file
   or packed folder, 5,000 files a folder, 100 MB and 10 paths an ask), and that none is on the
   never-list (`BRING_NEVER`, `BRING_NEVER_NAMES`: keys, sign-ins, the agents' and Ducter's own
-  folders, a whole home or disk). Inside a folder those files are left out and links not followed.
+  folders, a whole home or disk; a task's own evidence and scratch may go, D1175). Inside a folder those files are left out and links not followed.
 - **The card** is made only by code: no default, no countdown, no stand-in (`plainShape` false),
   never answered by words or a thread reply (`threadFloor`), and `decide(go)` refuses it from any
   path but `bring.answer`. A chat app may show its buttons (a copy changes nothing).
+- **One Go is for the files (D1175).** The card closes at the tap. What was let go is a record on the
+  receiving task's stream (`bring`: coming, here, stopped, with what is here already), tried again every
+  20 s for up to 48 hours, over a drop, a sleep or a restart of the home; the task hears once, when all
+  of it is there. Asked for again, files the person let go to the byte come with no card.
+  **以后这类直接做 / Always do this** keeps `bring_files` for that computer (standing.ts); a task that
+  started from someone else's words asks each time.
+- **From task to task (D1175).** `pass_on {to, note, paths[]}` gives a note and files straight to another
+  open task: one of the same project, or one the partner or the person named to it (or it to that one).
+  On the same computer, or with words alone, it goes at once; files to another computer go the way above.
+  It arrives fenced as that task's words, which change nothing the person asked or allowed. Six an hour
+  from one task to another; never from a task that started from someone else's words.
 - **How it moves.** Every computer answers `files_look` (what each path is) and `files_pack` (one
   item's bytes: the file, or the system's tar of the folder); the home calls its own. On Go the home
   keeps each in the media store as a sent file (D259) and sends the task one message with them,

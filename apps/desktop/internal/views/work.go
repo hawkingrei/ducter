@@ -213,10 +213,7 @@ func nextFew(r *protocol.Routine) []string {
 func (a *App) goal(c *ui.Context, u *protocol.Until, look string, big bool) {
 	t := a.T
 	met := u.State == "met"
-	n := len(u.Tries)
-	if u.State == "on" {
-		n++
-	}
+	n := nowTry(u)
 	var last *protocol.Progress
 	for i := len(u.Tries) - 1; i >= 0; i-- {
 		if u.Tries[i].Progress != nil {
@@ -278,6 +275,48 @@ func (a *App) goal(c *ui.Context, u *protocol.Until, look string, big bool) {
 	})
 }
 
+// nowTry is the try it is on; resting (D1175), the last one it made.
+func nowTry(u *protocol.Until) int {
+	if u.State == "on" && !u.Rests {
+		return len(u.Tries) + 1
+	}
+	return len(u.Tries)
+}
+
+// goalParts is a judged goal in the opened task (D1175): its lights, each
+// with the part it stands for. What a part waits on is said here unless the
+// task rests on it: then the line under its title says so already.
+func (a *App) goalParts(c *ui.Context, u *protocol.Until) {
+	t := a.T
+	on := func(p protocol.GoalPart) bool { return u.State == "met" || p.State == "done" }
+	done := 0
+	for _, p := range u.Parts {
+		if on(p) {
+			done++
+		}
+	}
+	ui.Column(c.Key("goal")).Gap(t.S2).Children(func() {
+		a.facts(c, t.SM, t.InkSoft, a.countWords(done, len(u.Parts), "items"), a.L.T("until.n", nowTry(u)))
+		for i, p := range u.Parts {
+			name, ink, state := "goal_light_off", t.Ink, a.L.T("until.part.left")
+			if on(p) {
+				name, ink, state = "goal_light_on", t.InkMuted, a.L.T("until.part.done")
+			}
+			ui.Row(c.Key(i)).Gap(t.S2).AlignItems(ui.Start).Role(ui.RoleGroup).Label(p.What + state).Children(func() {
+				if bmp := theme.Clay(name); bmp != nil {
+					ui.Image(c, bmp).Size(20, 24).Shrink(0).AccessHidden(true)
+				}
+				ui.Column(c).Shrink(1).MinWidth(0).Margin(2, 0, 0, 0).Children(func() {
+					uiText(c, autospace(p.What)).FontSize(t.MD).LineHeight(a.leading(1.45)).TextColor(ink).MaxWidth(readMeasure)
+					if !on(p) && p.On != "" && u.State == "on" && !u.Rests {
+						uiText(c.Key("on"), autospace(a.L.T("until.part.waits", p.On))).FontSize(t.SM).LineHeight(1.5).TextColor(t.InkMuted).MaxWidth(readMeasure)
+					}
+				})
+			})
+		}
+	})
+}
+
 // countWords is "6 盏灯里亮了 4 盏" / "4 of 6 lights on", or for items a
 // judge counted "16 处里好了 12 处" / "12 of 16 done".
 func (a *App) countWords(done, total int, unit string) string {
@@ -318,16 +357,12 @@ func (a *App) tryStrip(c *ui.Context, task *store.Task) {
 	}
 	ui.Column(c.Key("until")).Gap(t.S3).Children(func() {
 		a.heading(c, a.L.T("until.title", u.Condition), t.LG)
-		a.goal(c, u, a.taskLook(task), true)
-		ui.Column(c.Key("tries")).Gap(2).Children(func() {
-			for _, x := range u.Tries {
-				words := x.Summary
-				if x.Progress != nil {
-					words = a.countWords(x.Progress.Done, x.Progress.Total, x.Progress.Unit)
-				}
-				uiText(c.Key(x.N), a.L.T("until.n", x.N)+"  "+words).FontSize(t.SM).TextColor(t.InkMuted)
-			}
-		})
+		if len(u.Parts) > 1 {
+			a.goalParts(c, u)
+		} else {
+			a.goal(c, u, a.taskLook(task), true)
+			a.tryLines(c, u)
+		}
 		uiText(c, a.L.T("until.rule", u.MaxTries)).FontSize(t.SM).LineHeight(1.5).TextColor(t.InkMuted).MaxWidth(readMeasure)
 		if u.Check != nil {
 			uiText(c, strings.Join(u.Check.Argv, " ")).Font(t.Mono).FontSize(t.MonoSM).TextColor(t.InkSoft).Selectable()
@@ -338,6 +373,20 @@ func (a *App) tryStrip(c *ui.Context, task *store.Task) {
 					a.actUntil("task:"+task.ID+":until-stop", task.ID, "stop")
 				}
 			})
+		}
+	})
+}
+
+// tryLines are a loop's tries, each in a quiet line.
+func (a *App) tryLines(c *ui.Context, u *protocol.Until) {
+	t := a.T
+	ui.Column(c.Key("tries")).Gap(2).Children(func() {
+		for _, x := range u.Tries {
+			words := x.Summary
+			if x.Progress != nil {
+				words = a.countWords(x.Progress.Done, x.Progress.Total, x.Progress.Unit)
+			}
+			uiText(c.Key(x.N), a.L.T("until.n", x.N)+"  "+words).FontSize(t.SM).TextColor(t.InkMuted)
 		}
 	})
 }

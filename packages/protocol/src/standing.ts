@@ -33,10 +33,13 @@
  *   the service declares stays in the person's own data (never one that reaches people, or whose
  *   reach is unknown), never one it marks destructive, never the floor, never one asked for by
  *   something read (a mail, a page, another agent), and a burst or two errors in a row stop it.
+ * D1175: bring_files: copies of files from one of the person's computers to a task on another
+ *   (bring_files, pass_on). `orgs` holds the computers they may come from, by name, lower case. Keys,
+ *   sign-ins and the agents' own folders still never go, whatever was said.
  * Never here: merging, paying, passwords and sign-ins, deleting, anything an untrusted source asked.
  */
-export type StandingAction = "pr_review" | "issue_comment" | "ci_rerun" | "pr_comment" | "branch_push" | "pr_open" | "connection_write" | "auto_write" | "pr_ready";
-export const STANDING_ACTIONS: readonly StandingAction[] = ["pr_review", "issue_comment", "ci_rerun", "pr_comment", "branch_push", "pr_open", "connection_write", "auto_write"];
+export type StandingAction = "pr_review" | "issue_comment" | "ci_rerun" | "pr_comment" | "branch_push" | "pr_open" | "connection_write" | "auto_write" | "bring_files" | "pr_ready";
+export const STANDING_ACTIONS: readonly StandingAction[] = ["pr_review", "issue_comment", "ci_rerun", "pr_comment", "branch_push", "pr_open", "connection_write", "auto_write", "bring_files"];
 /** D499: the steps a task's own ask can be answered under (pr_review goes through review_report). */
 export const TASK_STEP_ACTIONS: readonly StandingAction[] = ["ci_rerun", "pr_comment", "branch_push", "issue_comment", "pr_open", "pr_ready"];
 /** D596: a kept go for one action that also covers another (opening the PR needs its branch pushed). */
@@ -53,6 +56,7 @@ export const STEP_WORDS: Record<StandingAction, string> = {
   // D1065: a task's own ask, never a plain standing go (not in STANDING_ACTIONS): marking ready asks reviewers. D1120: kept for one Auto only.
   pr_ready: "marking its PR ready for review (never a merge)",
   connection_write: "one write on one of the user's connections, in their own data only",
+  bring_files: "bringing copies of files from one of the person's computers to a task on another",
   auto_write: "writing an Auto's status to its repository and opening the pull request that carries a change made in Ducter",
 };
 

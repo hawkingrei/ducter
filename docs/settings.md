@@ -256,7 +256,8 @@ own behind **More** — shown only once an AI agent is signed in.
   action in one account at a time: it is then done, and one line afterwards tells you what was done. The row
   says whether **Done for you** can undo it. Anything that reaches other people (a mail, a message, a post)
   keeps asking, and so does anything your partner was asked to do by something it read. You can also say
-  an action should never run ("never share my lists"): it shows as **“…” never runs**, with **Take back**. The same works for the steps a task takes on its own pull request: rerunning its checks,
+  an action should never run ("never share my lists"): it shows as **“…” never runs**, with **Take back**. **Bring a task files from another computer without asking** comes from the same button, on the question that asks
+  to bring files, and covers that computer; keys and sign-ins are never brought. The same works for the steps a task takes on its own pull request: rerunning its checks,
   commenting on it, pushing its own branch. Say it about one task ("get this PR to mergeable, don't
   ask me about these") and it holds for that task only (**Only in "…"**) until the task ends. When a
   task then asks about such a step, your partner answers it for you: the question reads **Went ahead,

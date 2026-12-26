@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.298 - 2026-12-27
+
+<!-- whats-new
+zh: 任务之间能直接交文件和话，点一次就送到，不再来回转
+en: Tasks hand each other files and notes directly; one yes and it arrives
+-->
+
+**Tasks that work on one thing together**
+- A task can give its files and a note straight to another task of the same project. They used to go through your
+  partner, retold each time.
+- One yes to bringing files is enough. If a computer sleeps or the connection drops, Ducter keeps at it for two days and
+  says once when they are there. It used to give up, and ask you again.
+- **Always do this** on that question stops asking for that computer. Keys and sign-ins never go.
+- Large files get through a slow connection. They used to break it. Update Ducter on both computers for this one.
+
+**Keep going until …**
+- An opened task lists what its goal needs, each part with its light, and what a part is waiting for.
+- It works on what is still missing, and no longer counts polish as progress.
+- When everything left waits on someone else, it rests and says so, instead of trying again.
+- Your partner hears when such a task needs something from another task, or is getting nowhere.
+
+**Saved sign-ins**
+- An item from 1Password shows the websites it fills on.
+
 ## 0.1.297 - 2026-12-27
 
 <!-- whats-new

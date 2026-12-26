@@ -30,6 +30,11 @@ Every frame a session says gets the next number for that session (1, 2, 3 …) a
 - An acknowledged frame is deleted. Nothing is ever skipped: if a home stays away until the journal is
   over its limit (256 MB for a session), the session is closed and says so.
 
+**Big frames go in parts (D1175, `protocol/src/frame-parts.ts`).** One 34 MB answer on a slow uplink kept the link
+silent past the 45 s that both ends call dead, and cut it. Where both ends know how, a frame over 256 KB goes in parts,
+at most four unacknowledged; the session's own frames keep their order, and pings, acknowledgements and short answers
+pass between. A request waits on while its answer's parts arrive. An older end gets the frame whole.
+
 ### 2. A request with an effect has one id for life
 
 - Every request carries an id no other request ever has. A request whose answer was lost is asked again

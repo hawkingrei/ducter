@@ -105,7 +105,8 @@ line.
 - **A new question never continues an Auto's finished run:** the partner's task_send weighing (D373,
   D939) with an eval scenario from hel 2026-12-14 (the Mem bug question sent onto the #13485 review
   run); D1021 (5) makes sure its answer is said, not that it lands in the right place.
-- Bring files live between two real computers (the Mac and haswell), and a folder over a slow link.
+- Bring files and `pass_on` live between two real computers, both on 0.1.298 or later (D1175; a slow link is tested between processes).
+- Two weeks after D1175: count again in the Log cards per delivery, goal tries that close no part, and rests that nobody ended (research/327 has the before).
 - The flow repository's `auto/access-requests.md` names the skill without its page: give it the
   standard three lines (D852), so a runtime without D1021 (2) finds it too.
 

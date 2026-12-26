@@ -523,6 +523,101 @@ test("until: the cap of tries", async () => {
   expect(log.read({ kinds: ["until"] }).at(-1)!.body).toMatchObject({ state: "stopped", stop: "max" });
 });
 
+// D1175 (research/327): 80 tries of one goal, 72 judged "better", while the same part stayed undone. A
+// goal is kept as its parts: only a part closed is progress, and the next try is about the open one.
+const G = (...marks: string[]) => marks.map((m, i) => ({ what: ["build signs", "phone test passes", "notes written"][i]!, state: m.split(":")[0] as "open", ...(m.includes(":") ? { on: m.split(":")[1] } : {}) }));
+const tells = (log: ReturnType<typeof openLog>) => log.read({ kinds: ["until"], limit: 1000 }).filter((e) => (e.body as Bodies["until"]).tell);
+
+test("until: the parts are split once and marked after each try; the next try names the open one", async () => {
+  const seen: unknown[] = [];
+  const verdicts = [{ met: false, reason: "a", parts: G("open", "open", "open") }, { met: false, reason: "b", progress: "same" as const, parts: G("done", "open", "open").map((p) => ({ ...p, what: p.what.toUpperCase() })) }];
+  const { log, tasks, work, sent } = setup({ judge: async (q) => (seen.push(q.parts), verdicts.shift()!) });
+  openTask(log, "t1");
+  tasks.setState("t1", "working", "hot");
+  work.untils.start({ taskId: "t1", condition: "the app ships" });
+  for (const _ of [1, 2]) report(log, "t1", { state: "progress", summary: "x" }), await flush();
+  expect(seen).toEqual([[], G("open", "open", "open")]);
+  const tries = kinds(log, "until_try") as Bodies["until_try"][];
+  expect(tries[1]).toMatchObject({ verdict: "better", parts: G("done", "open", "open"), progress: { done: 1, total: 3, unit: "items" } });
+  expect(sent[1]!.text).toContain('Do "phone test passes" first');
+  expect(sent[1]!.text).not.toContain("build signs");
+});
+
+test("until: tries that sound better but close nothing are told to turn, then the partner looks", async () => {
+  const { log, tasks, work, sent } = setup({ judge: async () => ({ met: false, reason: `r${Math.random()}`, progress: "better", parts: G("done", "open") }) });
+  openTask(log, "t1");
+  tasks.setState("t1", "working", "hot");
+  work.untils.start({ taskId: "t1", condition: "the app ships", maxTries: 40 });
+  for (let i = 0; i < 11; i++) report(log, "t1", { state: "progress", summary: "polished it" }), await flush();
+  expect(sent[4]!.text).not.toContain("Stop polishing");
+  expect(sent[5]!.text).toContain("Stop polishing");
+  expect(tells(log)).toHaveLength(1);
+  expect(tells(log)[0]!.body).toMatchObject({ state: "on", tell: { kind: "stuck", n: 10 } });
+  expect(triggersPartner(tells(log)[0]!)).toBe(true);
+});
+
+test("until: all that is left waits on others: no try, the partner hears once, a sparse look, and what comes goes on", async () => {
+  let parts = G("done", "waiting:the phone tester");
+  const { log, tasks, work, sent, clock } = setup({ judge: async () => ({ met: false, reason: "waits", parts }) });
+  openTask(log, "t1");
+  tasks.setState("t1", "working", "hot");
+  work.untils.start({ taskId: "t1", condition: "the app ships" });
+  report(log, "t1", { state: "blocked", summary: "Build 41 is ready." });
+  await flush();
+  expect(sent).toHaveLength(0);
+  expect(tasks.get("t1")!).toMatchObject({ attention: "blocked", reason: "Waiting on: phone test passes (waits on the phone tester)" });
+  expect(tells(log).map((e) => (e.body as Bodies["until"]).tell!.kind)).toEqual(["waits"]);
+  // What a person's screen shows: each part by name, and that it rests.
+  expect(tasks.get("t1")!.until).toMatchObject({ parts, rests: true });
+  clock.advance(31 * 60_000);
+  await flush();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.text).toContain("See whether any of it has moved");
+  report(log, "t1", { state: "blocked", summary: "Still nothing." });
+  await flush();
+  expect(tells(log)).toHaveLength(1);
+  parts = G("done", "open");
+  report(log, "t1", { state: "progress", summary: "The tester found a crash." });
+  await flush();
+  expect(sent.at(-1)!.text).toContain('Do "phone test passes" first');
+  expect(tasks.get("t1")!.until).toMatchObject({ parts });
+  expect(tasks.get("t1")!.until!.rests).toBeUndefined();
+});
+
+test("until: other words for the goal start their own parts, never the last goal's", async () => {
+  const seen: unknown[] = [];
+  const { log, tasks, work } = setup({ judge: async (q) => (seen.push(q.parts), { met: false, reason: "r", progress: "better", parts: G("done", "open") }) });
+  openTask(log, "t1");
+  tasks.setState("t1", "working", "hot");
+  work.untils.start({ taskId: "t1", condition: "the app ships" });
+  report(log, "t1", { state: "progress", summary: "x" });
+  await flush();
+  work.untils.start({ taskId: "t1", condition: "the site is up" });
+  expect(tasks.get("t1")!.until!.parts).toBeUndefined();
+  for (const _ of [1, 2]) report(log, "t1", { state: "progress", summary: "x" }), await flush();
+  expect(seen).toEqual([[], [], G("done", "open")]);
+});
+
+test("until: a report that asks for something to be passed on reaches the partner while the loop runs", async () => {
+  const { log, tasks, work, sent } = setup({ judge: async () => ({ met: false, reason: "r", progress: "better", asks: true, parts: G("open", "open") }) });
+  openTask(log, "t1");
+  tasks.setState("t1", "working", "hot");
+  work.untils.start({ taskId: "t1", condition: "the app ships" });
+  report(log, "t1", { state: "progress", summary: "Please give build 41 to the phone tester." });
+  await flush();
+  expect((tells(log)[0]!.body as Bodies["until"]).tell).toMatchObject({ kind: "asks", report: "Please give build 41 to the phone tester." });
+  expect(sent).toHaveLength(1);
+  expect(work.untils.drives("t1")).toBe(true);
+});
+
+test("judge: a verdict with parts is read whole, with words around it", () => {
+  const v = parseVerdict('Here: {"met": false, "reason": "r", "parts": [{"what":"a","state":"done"},{"what":"b","state":"waiting","on":"CI"},{"what":"c","state":"nope"}], "asks": true} done');
+  expect(v).toMatchObject({ met: false, asks: true, parts: [{ what: "a", state: "done" }, { what: "b", state: "waiting", on: "CI" }] });
+  // Later: only what changed; what it leaves out, or names wrongly, stays as it was.
+  const later = parseVerdict('{"met": false, "reason": "r", "changed": [{"n":2,"state":"open"},{"n":9,"state":"done"}]}', v.parts);
+  expect(later.parts).toEqual([{ what: "a", state: "done" }, { what: "b", state: "open" }]);
+});
+
 // ---------- routines ----------
 
 const monday9: RoutineTrigger = { kind: "time", every: "week", days: [1], time: "09:00", zone: "personal", tz: "Asia/Shanghai" };

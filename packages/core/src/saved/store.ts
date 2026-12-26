@@ -299,7 +299,7 @@ export function openSaved(o: { dataDir: string; persona: string; key?: KeySource
     addedAt: s.addedAt,
     ...(s.usedAt ? { usedAt: s.usedAt } : {}),
     okSites: [...s.okSites],
-    ...(s.op ? { in: "onepassword" as const } : {}),
+    ...(s.op ? { in: "onepassword" as const, sites: [...s.op.sites] } : {}),
   });
   const cardView = (c: Card): SavedView => {
     const brand = cardBrand(c.number);

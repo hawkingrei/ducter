@@ -187,6 +187,7 @@ describe("connecting", () => {
       ["signin:github.com", "GitHub", "ada@example.com", "onepassword"],
       ["signin:ana.co.jp", "ANA", "ada", "onepassword"],
     ]);
+    expect(f.items.map((x) => x.sites)).toEqual([["github.com"], ["ana.co.jp", "ana-mileage.example"]]); // #895: the second website is said too
     expect(op.calls.every((c) => c.args.join(" ") !== "" && c.args[1] !== "get")).toBe(true); // a list reads no value
     // Removing it takes the token and every pointer.
     const gone = await s.saved({ t: "saved_onepassword", do: "remove" });

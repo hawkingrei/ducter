@@ -363,6 +363,8 @@ export interface CoreOptions {
   keyCopy?: { shelf?: import("@ducter/protocol/src/key-shelf.ts").KeyShelf; call?: import("./key-copy.ts").KeyCall };
   /** D1021: how bring_files calls an op on a computer (tests). */
   bringCall?: import("./bring-files.ts").BringCall;
+  /** D1175: how often an unfinished delivery is tried again (tests). */
+  bringAgainMs?: number;
   batchMs?: number;
   sweepMs?: number; // how often live device sockets are re-checked for revocation (default 10 s)
   push?: boolean; // send Web Push (default on; env DUCTER_PUSH=off turns it off)
@@ -761,6 +763,7 @@ export function triggersPartner(e: LogEvent, decisionFor?: (id: string) => Bodie
     return w.state === "fired" && !(w.taskId && (w.check || w.event));
   }
   // An `until` loop that ends (met or stopped short) is said once, by the partner (D113).
+  if (e.kind === "until" && (e.body as Bodies["until"]).state === "on") return !!(e.body as Bodies["until"]).tell; // D1175
   if (e.kind === "until") return (e.body as Bodies["until"]).state !== "on" && (e.body as Bodies["until"]).stop !== "user";
   // A routine Ducter paused by itself (failures, unread, budget) is said once (D114); one that
   // keeps hitting an account error, and then works again, is said once each (D245).
@@ -1912,6 +1915,8 @@ export function startCore(opts: CoreOptions = {}): Core {
     homeName: () => computers.homeName(),
     computers: () => computers.workers?.() ?? [],
     lang: () => langNow(),
+    ...(standing ? { standing } : {}),
+    ...(opts.bringAgainMs ? { againMs: opts.bringAgainMs } : {}),
     media: () => mediaRef.store,
     send: (taskId, text, media) => (runner ? runner.send(taskId, text, undefined, "ducter", undefined, media.length ? media : undefined, { answer: true }) : Promise.reject(new Error("runner is not available"))),
     ...(opts.bringCall ? { call: opts.bringCall } : {}),
@@ -5406,6 +5411,7 @@ export function startCore(opts: CoreOptions = {}): Core {
       keyCopy.stop();
       deviceSignIn.stop();
       connectionAsk.stop();
+      bringFiles.stop();
       devicesView?.stop();
       anywhere.close(); // the tunnel itself keeps running: the next Ducter adopts it (same address)
       workers.stop();
