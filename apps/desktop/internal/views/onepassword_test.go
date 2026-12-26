@@ -314,7 +314,7 @@ func TestOnePasswordItemSaysItsWebsites(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	for _, w := range []string{app.L.T("af.op.item.sites"), "github.com", "ghe.example.com"} {
-		if !tt.HasText(w) {
+		if !hasText(tt, w) {
 			t.Errorf("the opened item doesn't say %q", w)
 		}
 	}
