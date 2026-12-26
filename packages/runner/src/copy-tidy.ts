@@ -268,7 +268,7 @@ async function partialClone(dir: string): Promise<boolean> {
 }
 
 /**
- * D1176: a partial clone can't be fetched whole out of: it never had it all. What its remote has now (asked, never
+ * D1177: a partial clone can't be fetched whole out of: it never had it all. What its remote has now (asked, never
  * remembered: a merged branch is gone there) stays there; every commit after that goes into one bundle.
  */
 async function savePartial(c: Facts, revs: string[], to: string): Promise<boolean> {
@@ -450,7 +450,7 @@ export interface SavedCopy {
   tip?: string;
   commits: number;
   files: number;
-  /** D1176: from a partial clone: its remote holds the rest, and these were its branches. */
+  /** D1177: from a partial clone: its remote holds the rest, and these were its branches. */
   partial?: boolean;
   heads?: Record<string, string>;
   stash?: string;
@@ -473,7 +473,7 @@ export interface CopiesBack {
 }
 /** `git stash list` reads its own record, which a ref alone doesn't make. */
 const stashBack = async (dir: string, commit: string) => (await git(dir, ["stash", "store", "-m", "put back by Ducter", (await git(dir, ["rev-parse", commit])).out.trim()])).ok;
-/** D1176: a partial clone again, with the commits only the bundle has, and its branches where they were. */
+/** D1177: a partial clone again, with the commits only the bundle has, and its branches where they were. */
 async function partialBack(s: SavedCopy, to: string, bundle: string): Promise<boolean> {
   if (!s.url || !(await sh(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", s.url, to], { ms: 15 * 60_000 })).ok) return false;
   if (await stat(bundle).catch(() => undefined)) {
