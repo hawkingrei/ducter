@@ -295,3 +295,61 @@ test("Update all: a running agent step carries its live part; 停止 on it reads
   await ua.step();
   expect(ua.plan()!.items.find((i) => i.harness === "claude-code")!.state).toBe("running");
 });
+
+test("updatePlan: npm under a prefix with its own bin/node prepends that bin to PATH on POSIX", () => {
+  const a: AgentInstall = { how: "npm", prefix: "/data/tools/node", version: "1.11.0" };
+  const hasNode = (p: string) => p === "/data/tools/node/bin/npm" || p === "/data/tools/node/bin/node";
+  const p = updatePlan("pi", a, "1.12.0", { exists: hasNode, platform: "linux", path: "/usr/bin:/bin:/data/tools/node/bin" })!;
+  expect(p.argv).toEqual(["/data/tools/node/bin/npm", "--prefix", "/data/tools/node", "install", "-g", "@earendil-works/pi-coding-agent@1.12.0"]);
+  expect(p.env?.PATH).toBe("/data/tools/node/bin:/usr/bin:/bin");
+  // Without a bundled node beside npm, PATH is left untouched.
+  const noNode = updatePlan("pi", a, "1.12.0", { exists: (x) => x === "/data/tools/node/bin/npm", platform: "linux", path: "/usr/bin:/bin" })!;
+  expect(noNode.env?.PATH).toBeUndefined();
+  // On Windows, POSIX colon-joined PATH is not injected.
+  const win = updatePlan("pi", a, "1.12.0", { exists: hasNode, platform: "win32", path: "/usr/bin:/bin" })!;
+  expect(win.env?.PATH).toBeUndefined();
+});
+
+test("updateAgent recycles idle sessions on the harness before installing and again once verified", async () => {
+  const order: string[] = [];
+  let version = "1.11.0";
+  const sys = {
+    run: async (argv: string[]) => {
+      order.push(`run:${argv.at(-1)}`);
+      version = "1.12.0";
+      return { code: 0, out: "" };
+    },
+  };
+  const out = await updateAgent(sys, {
+    harness: "pi",
+    to: "1.12.0",
+    detect: async () => ({ how: "npm", prefix: "/data/tools/node", version }),
+    loggedIn: async () => true,
+    exists: () => true,
+    hold: (on) => order.push(`hold:${on}`),
+    recycle: async () => {
+      order.push("recycle");
+    },
+  });
+  expect(out).toEqual({ ok: true, from: "1.11.0", to: "1.12.0" });
+  expect(order).toEqual(["hold:true", "recycle", "run:@earendil-works/pi-coding-agent@1.12.0", "recycle", "hold:false"]);
+});
+
+test("#928: an update put back recycles again too, before the hold ends", async () => {
+  const order: string[] = [];
+  let signedIn = true;
+  let version = "1.11.0";
+  const out = await updateAgent(
+    {
+      run: async (argv: string[]) => {
+        version = argv.at(-1)!.split("@").at(-1)!;
+        signedIn = version === "1.11.0";
+        order.push(`run:${version}`);
+        return { code: 0, out: "" };
+      },
+    },
+    { harness: "pi", to: "1.12.0", detect: async () => ({ how: "npm", prefix: "/data/tools/node", version }), loggedIn: async () => signedIn, exists: () => true, hold: (on) => void order.push(`hold:${on}`), recycle: () => void order.push("recycle") },
+  );
+  expect(out).toMatchObject({ ok: false, reason: "signed_out", rolledBack: true });
+  expect(order).toEqual(["hold:true", "recycle", "run:1.12.0", "run:1.11.0", "recycle", "hold:false"]);
+});

@@ -5194,6 +5194,11 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
       if (on) harnessHold.add(h);
       else harnessHold.delete(h);
     },
+    async parkHarness(h, device) {
+      const idle = [...tasks.values()].filter((t) => t.ops.device?.id === device && t.spec.harness === h && !!t.session && !isBusy(t));
+      for (const t of idle) clearTimeout(t.parkTimer);
+      await Promise.all(idle.map((t) => park(t)));
+    },
     harness,
 
     sweepArchive,
