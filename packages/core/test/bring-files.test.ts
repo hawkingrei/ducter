@@ -26,6 +26,8 @@ let sends: { taskId: string; text: string; from?: string; media?: MediaRef[] }[]
 let wire: { device: string; op: string }[];
 /** D1175: how many more file reads meet a dropped link. */
 let drops = 0;
+/** How far a read got before the link dropped. */
+let dropAfter = 0;
 
 /** The Mac's home folder: a skill with a key file inside it, a bundle, and an ssh key. */
 function macHome(): string {
@@ -63,6 +65,7 @@ const start = () => {
       const a = args as { paths?: string[]; path?: string };
       if (op === "files_look") return { looks: (a.paths ?? []).map((p) => bringLook(p, { home: mac })) };
       if (op === "files_pack") {
+        if (drops > 0 && dropAfter) await Bun.sleep(dropAfter);
         if (drops > 0) throw (drops--, Object.assign(new Error("MacBook Pro M3 dropped; reconnecting"), { offline: true }));
         const f = bringPack(String(a.path), { home: mac });
         return { name: f.name, data: Buffer.from(f.bytes).toString("base64") };
@@ -102,7 +105,7 @@ beforeEach(() => {
   sockets = [];
   sends = [];
   wire = [];
-  drops = 0;
+  drops = dropAfter = 0;
 });
 afterEach(async () => {
   for (const s of sockets) s.close();
@@ -227,6 +230,36 @@ describe("one Go is for the files, not for one try", () => {
     await until(() => sends.length > 0);
     expect(sends).toHaveLength(1);
     expect(sends[0]!.media!.map((m) => m.name)).toEqual(["8182.bundle"]);
+  });
+
+  // An older Ducter sends a file whole, and on a slow line each try can cost it its connection: kept at
+  // for two days every 20 s, that computer would never have been reachable for anything else.
+  test("a read that breaks off on the way is tried again later and later; a computer that is away, as often as before", async () => {
+    start();
+    openTask("t1", "Try the build", "w2");
+    const reads = () => wire.filter((w) => w.op === "files_pack").length;
+    drops = 1000;
+    dropAfter = 15;
+    await bring("t1", { from: "MacBook Pro M3", paths: ["~/work/8182.bundle"] });
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go" });
+    await until(() => reads() === 2);
+    await Bun.sleep(200); // ten ticks of the 20 ms one
+    expect(reads()).toBe(2);
+    drops = 0;
+    await until(() => sends.length === 1);
+  });
+
+  test("words typed under Reply… answer the card and bring nothing", async () => {
+    start();
+    openTask("t1", "Try the build", "w2");
+    await bring("t1", { from: "MacBook Pro M3", paths: ["~/work/8182.bundle"] });
+    const send = await socket();
+    send({ t: "decide", decisionId: cards()[0]!.decisionId, option: "reply", text: "Use build 42 instead" });
+    await until(() => resolutions().length === 1);
+    expect(resolutions()[0]).toMatchObject({ option: "reply", text: "Use build 42 instead" });
+    expect(deliveries()).toEqual([]);
+    expect(frames.filter((f) => (f as { t?: string }).t === "error")).toEqual([]);
   });
 
   test("a file changed since the Go is asked again", async () => {

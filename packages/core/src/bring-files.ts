@@ -34,6 +34,9 @@ export interface BringFiles {
 
 /** How often a delivery whose computer is away is looked at again. */
 export const BRING_AGAIN_MS = 20_000;
+/** A try that broke off on the way (not one that found the computer away) waits longer before the next: an
+ *  older Ducter sends a file whole, and on a slow line each such try can cost it its connection. In BRING_AGAIN_MS. */
+const BROKE_WAITS = [3, 15, 45, 90];
 /** Hand-overs from one task to another within an hour: past it, they are talking, not working. */
 export const PASS_MAX_HOUR = 6;
 const ENDED = new Set(["done", "failed", "dropped", "superseded"]);
@@ -105,6 +108,7 @@ export function createBringFiles(o: {
 
   const bringOf = (decisionId: string): BringFilesAsk | undefined => decisions.get(decisionId)?.bring;
   const now = o.now ?? Date.now;
+  const every = o.againMs ?? BRING_AGAIN_MS;
   const deviceOf = (taskId: string) => (tasks.get(taskId)?.place as { device?: string } | undefined)?.device || "local";
   const nameKey = (name: string) => name.trim().toLowerCase();
   const allowed = (taskId: string, from: KeyComputer) => o.standing?.covers("bring_files", { taskId, owner: nameKey(from.name) });
@@ -115,6 +119,7 @@ export function createBringFiles(o: {
   const okayed = new Set<string>();
   const sameFiles = (taskId: string, a: BringFilesAsk) => a.items.map((it) => `${taskId} ${a.from.device} ${it.path} ${it.bytes}`);
   const running = new Set<string>();
+  const broke = new Map<string, { n: number; at: number }>();
   let over = false;
   for (const e of log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["bring"] })) {
     const d = e.body as BringDelivery;
@@ -144,6 +149,7 @@ export function createBringFiles(o: {
       if (!store) return;
       for (const it of d.ask.items) {
         if (d.got.some((g) => g.path === it.path)) continue;
+        const asked = now();
         try {
           const r = (await call(d.ask.from.device, "files_pack", { path: it.path }, 5 * 60_000)) as { name?: string; data?: string };
           const bytes = new Uint8Array(Buffer.from(String(r?.data ?? ""), "base64"));
@@ -154,6 +160,7 @@ export function createBringFiles(o: {
         } catch (err) {
           const e = err as Error & { offline?: boolean };
           const later = offline(e) || /didn't answer/.test(String(e?.message));
+          if (later && now() - asked > every / 4) broke.set(id, { n: (broke.get(id)?.n ?? 0) + 1, at: now() });
           if (later && now() - Date.parse(d.since) < BRING_KEEP_MS) {
             const c = tasks.get(d.taskId);
             // Said once, on its card: what it waits for ends by itself.
@@ -174,6 +181,7 @@ export function createBringFiles(o: {
     } catch (err) {
       // The task couldn't be spoken to just now (the runner not up yet): the files are here; said again later.
       console.warn(`[bring] ${id}: ${(err as Error).message}`);
+      if (now() - Date.parse(d.since) > BRING_KEEP_MS) note({ ...d, state: "stopped" });
     } finally {
       running.delete(id);
     }
@@ -184,8 +192,12 @@ export function createBringFiles(o: {
     return deliver(bringId);
   };
   const again = setInterval(() => {
-    for (const id of coming.keys()) void deliver(id);
-  }, o.againMs ?? BRING_AGAIN_MS);
+    for (const id of coming.keys()) {
+      const b = broke.get(id);
+      if (b && now() - b.at < BROKE_WAITS[Math.min(b.n, BROKE_WAITS.length) - 1]! * every) continue;
+      void deliver(id);
+    }
+  }, every);
   (again as { unref?: () => void }).unref?.();
 
   /** What the paths are on that computer, or what to tell the task instead. */

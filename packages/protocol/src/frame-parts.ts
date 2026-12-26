@@ -16,8 +16,8 @@ export const PARTS = 1;
 export const PART_SIZE = 256 * 1024;
 /** Parts on their way at once (1 MB: under 45 s down to about 0.2 Mbit/s). */
 export const WINDOW = 4;
-/** The most one frame may add up to, joined (the home's own frame limit). */
-export const JOINED_MAX = 64 * 1024 * 1024;
+/** The most one frame may add up to, joined: a file of 50 MB (BRING_LIMITS.bytes) as base64, with room. */
+export const JOINED_MAX = 80 * 1024 * 1024;
 
 type Frame = { t?: string; id?: unknown };
 type Part = { t: "part"; f: number; i: number; of: number; d: string; re?: string | number };

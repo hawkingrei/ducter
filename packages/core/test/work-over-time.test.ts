@@ -584,6 +584,20 @@ test("until: all that is left waits on others: no try, the partner hears once, a
   expect(tasks.get("t1")!.until!.rests).toBeUndefined();
 });
 
+test("until: other words for the goal start their own parts, never the last goal's", async () => {
+  const seen: unknown[] = [];
+  const { log, tasks, work } = setup({ judge: async (q) => (seen.push(q.parts), { met: false, reason: "r", progress: "better", parts: G("done", "open") }) });
+  openTask(log, "t1");
+  tasks.setState("t1", "working", "hot");
+  work.untils.start({ taskId: "t1", condition: "the app ships" });
+  report(log, "t1", { state: "progress", summary: "x" });
+  await flush();
+  work.untils.start({ taskId: "t1", condition: "the site is up" });
+  expect(tasks.get("t1")!.until!.parts).toBeUndefined();
+  for (const _ of [1, 2]) report(log, "t1", { state: "progress", summary: "x" }), await flush();
+  expect(seen).toEqual([[], [], G("done", "open")]);
+});
+
 test("until: a report that asks for something to be passed on reaches the partner while the loop runs", async () => {
   const { log, tasks, work, sent } = setup({ judge: async () => ({ met: false, reason: "r", progress: "better", asks: true, parts: G("open", "open") }) });
   openTask(log, "t1");

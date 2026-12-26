@@ -48,6 +48,8 @@ interface Loop {
   u: Bodies["until"];
   tries: Bodies["until_try"][];
   tokens: number;
+  /** D1175: the tries before this one were for other words: their parts are not this goal's. */
+  from: number;
   busy?: boolean;
   /** D1175: when the last try was sent, and the look a resting goal gets. */
   sentAt?: number;
@@ -169,6 +171,14 @@ export function createUntils(opts: {
     }
   };
 
+  /** The loop for these words: the tries so far go on counting, the parts only when the words are the same. */
+  const looped = (u: Bodies["until"]): Loop => {
+    const had = loops.get(u.taskId);
+    const tries = had?.tries ?? [];
+    return { u, tries, tokens: 0, from: had?.u.condition === u.condition ? had.from : tries.length };
+  };
+  const mine = (l: Loop) => l.tries.slice(l.from);
+
   /** D1175: what the partner must hear while the loop runs. */
   const tell = (l: Loop, t: NonNullable<Bodies["until"]["tell"]>) => log.append({ stream: `task:${l.u.taskId}`, origin: "system", kind: "until", body: { ...l.u, tell: t } });
 
@@ -210,6 +220,7 @@ export function createUntils(opts: {
     try {
       const n = l.tries.length + 1;
       const prev = l.tries.at(-1);
+      const before = mine(l).at(-1);
       let met = false;
       let summary = "";
       let by: "check" | "judge" = "judge";
@@ -227,8 +238,8 @@ export function createUntils(opts: {
       } else if (judge) {
         const data = [`state: ${report.state}`, report.summary, ...report.evidence.map((e) => `evidence ${e.kind}: ${e.label}`)].join("\n");
         try {
-          const v = await judge({ condition: l.u.condition, question: `Does this try show that "${l.u.condition}" now holds?`, data, parts: prev?.parts ?? [], ...(prev ? { previous: prev.summary } : {}) });
-          parts = markParts(prev?.parts, v.parts);
+          const v = await judge({ condition: l.u.condition, question: `Does this try show that "${l.u.condition}" now holds?`, data, parts: before?.parts ?? [], ...(prev ? { previous: prev.summary } : {}) });
+          parts = markParts(before?.parts, v.parts);
           asks = v.asks === true;
           met = v.met;
           summary = v.reason || clip(report.summary, 120);
@@ -237,7 +248,7 @@ export function createUntils(opts: {
           // D1175: a part closed is progress whatever the words say. The other way round is left to
           // the judge: work inside one part is real, and sinceClosed() counts how long it takes.
           const closed = (p?: GoalPart[]) => p?.filter((x) => x.state === "done").length ?? 0;
-          if (!met && prev?.parts && closed(parts) > closed(prev.parts)) verdict = "better";
+          if (!met && before?.parts && closed(parts) > closed(before.parts)) verdict = "better";
         } catch (err) {
           summary = `couldn't judge (${(err as Error).message})`;
         }
@@ -274,7 +285,7 @@ export function createUntils(opts: {
       if (rests) {
         // The same wait again is no news: the partner hears of one once.
         const key = (p?: GoalPart[]) => JSON.stringify(p?.filter((x) => x.state === "waiting").map((x) => x.what));
-        const news = !prev?.rests || key(prev.parts) !== key(parts);
+        const news = !before?.rests || key(before.parts) !== key(parts);
         if (news) l.rested = 0;
         rest(l, parts!);
         const card = tasks.get(l.u.taskId);
@@ -283,7 +294,7 @@ export function createUntils(opts: {
         return;
       }
       l.rested = 0;
-      const since = sinceClosed(l.tries);
+      const since = sinceClosed(mine(l));
       if (since && since % STUCK_AFTER === 0) tell(l, { kind: "stuck", report: said, parts, n: since });
       else if (asks) tell(l, { kind: "asks", report: said, ...(parts ? { parts } : {}) });
       // Looks while it rested were no tries: what counts is since it could work again.
@@ -322,7 +333,7 @@ export function createUntils(opts: {
   for (const e of log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["until", "until_try"] })) {
     if (e.kind === "until") {
       const u = e.body as Bodies["until"];
-      if (u.state === "on") loops.set(u.taskId, { u: { ...u }, tries: loops.get(u.taskId)?.tries ?? [], tokens: 0 });
+      if (u.state === "on") loops.set(u.taskId, looped({ ...u }));
       else loops.delete(u.taskId);
     } else {
       const t = e.body as Bodies["until_try"];
@@ -331,7 +342,7 @@ export function createUntils(opts: {
   }
   // D1175: a goal that was resting rests on: its look comes again from now.
   for (const l of loops.values()) {
-    const t = l.tries.at(-1);
+    const t = mine(l).at(-1);
     if (t?.rests && t.parts) rest(l, t.parts);
   }
   const unsubscribe = log.subscribe(onEvent);
@@ -349,7 +360,7 @@ export function createUntils(opts: {
       if (check) u.check = check;
       const prev = loops.get(taskId);
       clock.clearTimeout(prev?.rest);
-      const l: Loop = { u, tries: prev?.tries ?? [], tokens: 0 };
+      const l = looped(u);
       loops.set(taskId, l);
       snapshot(l);
       return { ...u };
