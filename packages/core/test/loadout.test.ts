@@ -274,6 +274,22 @@ test("the second switch the same way wakes the partner once to offer a rule", as
   expect(woke).toHaveLength(1); // asked once
 });
 
+test("#926: a hand-off because the limit ran out is Ducter's own move, and never adds up to a rule of the person's", async () => {
+  harnessesNow = [cc(), cx()];
+  const core = boot();
+  const woke: LogEvent[] = [];
+  core.log.subscribe((e) => triggersPartner(e) && woke.push(e));
+  for (const id of ["t1", "t2", "t3"]) {
+    openTask(core, id, `Refactor ${id}`);
+    expect((await core.loadout.switchTask(id, "claude-code", undefined, undefined, undefined, undefined, "limit")).ok).toBe(true);
+  }
+  expect(woke).toHaveLength(0);
+  expect(core.tasks.get("t1")!.body?.why).toMatchObject({ kind: "limit", from: "codex" });
+  const note = core.log.read({ stream: "channel", kinds: ["job_status"], limit: 10 }).at(-1)!.body as { text: string };
+  expect(note.text).toContain("usage limit ran out");
+  expect(note.text).not.toContain("the user moved");
+});
+
 // A Codex-only server (D143): nothing chosen, Claude Code not signed in, Codex is: the partner
 // thinks with Codex; once Claude Code signs in, or the user chooses, that wins.
 test("partner fallback: Codex when it's the only one signed in and nothing was chosen", async () => {

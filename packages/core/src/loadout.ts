@@ -526,14 +526,16 @@ export function createLoadout(o: {
         const r = await runner.switchBody(taskId, harness, model, effort);
         if (!r.ok) return r;
       }
-      o.log.append({ stream: taskStream(taskId), origin: "user", kind: "body_selected", body: { taskId, harness, ...(model ? { model } : {}), ...(effort ? { effort } : {}), why: { kind: "you", from } } });
+      // #926: handed on by itself when the limit ran out: never the person's move, so it counts toward no rule of theirs.
+      const limit = by === "limit";
+      o.log.append({ stream: taskStream(taskId), origin: limit ? "system" : "user", kind: "body_selected", body: { taskId, harness, ...(model ? { model } : {}), ...(effort ? { effort } : {}), why: { kind: limit ? "limit" : "you", from } } });
       // The partner must know (it read the old harness on the card); the note is hidden from clients.
       const prior = o.log
         .read({ stream: "channel", kinds: ["job_status"], limit: 500 })
         .filter((e) => e.origin === "user" && (e.body as Bodies["job_status"]).jobId.startsWith(BODY_NOTE_PREFIX))
         .map((e) => e.body as Bodies["job_status"] & { from?: string; to?: string })
         .filter((b) => b.from === from && b.to === harness && b.taskId !== taskId);
-      const once = prior.length === 1 && from !== harness;
+      const once = !limit && prior.length === 1 && from !== harness;
       const asked = o.log
         .read({ stream: "channel", kinds: ["job_status"], limit: 500 })
         .some((e) => (e.body as Bodies["job_status"]).jobId.endsWith(`${RULE_HINT_SUFFIX}:${from}>${harness}`));
@@ -552,10 +554,11 @@ export function createLoadout(o: {
           jobId: `${BODY_NOTE_PREFIX}${taskId}_${Date.now().toString(36)}${hint ? `${RULE_HINT_SUFFIX}:${from}>${harness}` : ""}`,
           taskId,
           state: "done",
-          text: `the user moved this task from ${fromN} to ${toN}${model ? ` (${model})` : ""}; it continues there from its saved progress.${hint}`,
+          text: limit
+            ? `${fromN}'s usage limit ran out, so Ducter handed this task to ${toN}${model ? ` (${model})` : ""}, as the user chose for every limit; it continues there from its saved progress. The task's own line already says so: mention it only if the user asks why it moved.`
+            : `the user moved this task from ${fromN} to ${toN}${model ? ` (${model})` : ""}; it continues there from its saved progress.${hint}`,
           // Kept on the note so the next switch can count directions (not read by clients).
-          from,
-          to: harness,
+          ...(limit ? {} : { from, to: harness }),
         } as Bodies["job_status"],
       });
       return { ok: true };
