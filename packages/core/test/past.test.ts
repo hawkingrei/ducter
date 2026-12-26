@@ -209,3 +209,22 @@ test("an early open the partner replaced before its brief never shows, in Past o
   expect(ids(s.past.query("ann", {}))).toContain("dropped");
   s.cleanup();
 });
+
+test("read ahead a part at a time, a look in the middle has all of it, and what comes later is heard once", async () => {
+  const s = seed();
+  try {
+    const whole = s.past.query("ann", { q: "compaction" }).items.map((i) => i.taskId);
+    for (const wait of [0, 30]) {
+      const past = createPast({ log: s.log, tasks: s.tasks, marks: s.marks, now: () => NOW });
+      const stop = past.warm(3, 1);
+      await Bun.sleep(wait);
+      expect(past.query("ann", { q: "compaction" }).items.map((i) => i.taskId)).toEqual(whole);
+      const before = past.steps("refactor").length;
+      s.log.append({ persona: "ann", stream: "task:refactor", origin: "user", kind: "task_event", body: { taskId: "refactor", role: "user", from: "user", text: `one more ${wait}` } });
+      expect(past.steps("refactor").length).toBe(before + 1);
+      stop();
+    }
+  } finally {
+    s.cleanup();
+  }
+});

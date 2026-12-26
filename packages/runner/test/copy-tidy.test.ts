@@ -45,6 +45,8 @@ test("a clean copy goes after a day, one with work in it after three, saved firs
   g(work, "add", ".");
   g(work, "commit", "-qm", "only here");
   const tip = g(work, "rev-parse", "HEAD");
+  writeFileSync(join(work, "b.txt"), "put aside\n");
+  g(work, "stash", "-q");
   writeFileSync(join(work, "a.txt"), "changed\n");
   writeFileSync(join(work, "new file.txt"), "untracked\n");
   writeFileSync(join(work, ".env"), "KEY=x\n");
@@ -56,7 +58,7 @@ test("a clean copy goes after a day, one with work in it after three, saved firs
   expect(existsSync(clean)).toBe(false);
   expect(existsSync(work)).toBe(true);
   const plan = await go(73, { plan: true });
-  expect(plan.gone).toMatchObject([{ path: work, commits: 1, files: 2 }]);
+  expect(plan.gone).toMatchObject([{ path: work, commits: 3, files: 2 }]);
   expect(existsSync(work)).toBe(true);
   expect((await go(73)).gone.length).toBe(1);
   expect(existsSync(work)).toBe(false);
@@ -68,6 +70,7 @@ test("a clean copy goes after a day, one with work in it after three, saved firs
   expect(g(work, "symbolic-ref", "--short", "HEAD")).toBe("fix");
   expect(g(work, "remote", "get-url", "origin")).toBe("https://example.com/acme/site.git");
   expect(["a.txt", "new file.txt", ".env"].map((f) => readFileSync(join(work, f), "utf8"))).toEqual(["changed\n", "untracked\n", "KEY=x\n"]);
+  expect(g(work, "show", "stash@{0}:b.txt")).toBe("put aside");
   expect(existsSync(join(work, "target"))).toBe(false);
   expect((await restoreCopies(data, "t1")).back).toEqual([]); // there again: left alone
 });
@@ -168,4 +171,73 @@ test("a save that fails keeps the copy, and saved work goes after a month", asyn
   expect((await savedCopies(data, "t1")).length).toBe(1);
   await go(25 + 31 * 24);
   expect(await savedCopies(data, "t1")).toEqual([]);
+});
+
+/** A clone without its files' text, whose origin answers as GitHub does (any commit it has, by name). */
+const partial = (task: string, name: string) => {
+  g(origin, "config", "uploadpack.allowFilter", "true");
+  g(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+  const at = join(data, "scratch", task, name);
+  mkdirSync(join(data, "scratch", task), { recursive: true });
+  g(d, "clone", "-q", "--filter=blob:none", `file://${origin}`, at);
+  g(at, "remote", "set-url", "origin", "https://example.com/acme/site.git");
+  return at;
+};
+/** An address on the network that a script answers from the folder, for the code's own git too. */
+const answers = async (f: (url: string) => Promise<void>) => {
+  writeFileSync(join(d, "ssh"), '#!/bin/sh\nfor last; do :; done\neval "$last"\n', { mode: 0o755 });
+  const env = { GIT_SSH_COMMAND: join(d, "ssh"), GIT_SSH_VARIANT: "simple" };
+  Object.assign(process.env, env);
+  try {
+    await f(`ssh://example.com${origin}`);
+  } finally {
+    for (const k of Object.keys(env)) delete process.env[k];
+  }
+};
+
+test("a partial clone goes too: its own commits in a bundle, the rest from its remote (D1177)", async () => {
+  // History whose older text a partial clone never fetched.
+  const seed = join(d, "seed");
+  for (const v of ["two", "three"]) {
+    writeFileSync(join(seed, "a.txt"), `${v}\n`);
+    g(seed, "commit", "-qam", v);
+  }
+  g(seed, "switch", "-qc", "feature");
+  writeFileSync(join(seed, "f.txt"), "pushed\n");
+  g(seed, "add", ".");
+  g(seed, "commit", "-qm", "pushed");
+  g(seed, "push", "-q", origin, "main", "feature");
+  const clean = partial("t1", "clean");
+  const work = partial("t1", "work");
+  await answers(async (url) => {
+    for (const c of [clean, work]) g(c, "remote", "set-url", "origin", url);
+    g(work, "switch", "-q", "feature");
+    writeFileSync(join(work, "b.txt"), "mine\n");
+    g(work, "add", ".");
+    g(work, "commit", "-qm", "only here");
+    const tip = g(work, "rev-parse", "HEAD");
+    writeFileSync(join(work, "a.txt"), "stashed\n");
+    g(work, "stash", "-q");
+    g(work, "switch", "-q", "main");
+    writeFileSync(join(work, "a.txt"), "changed\n");
+    writeFileSync(join(work, "new.txt"), "untracked\n");
+    // Merged and deleted since: the copy still remembers it, the remote only has it in the pull request.
+    g(origin, "update-ref", "refs/pull/1/head", "refs/heads/feature");
+    g(origin, "branch", "-q", "-D", "feature");
+    expect((await go(73)).gone.map((c) => c.path).sort()).toEqual([clean, work]);
+    const r = await restoreCopies(data, "t1");
+    expect(r).toMatchObject({ back: [{ path: work }], clean: [{ path: clean }], failed: [] });
+    expect(g(work, "symbolic-ref", "--short", "HEAD")).toBe("main");
+    expect(g(work, "rev-parse", "feature")).toBe(tip);
+    expect(g(work, "show", "feature:b.txt")).toBe("mine");
+    expect(g(work, "show", "stash@{0}:a.txt")).toBe("stashed");
+    expect(["a.txt", "new.txt"].map((f) => readFileSync(join(work, f), "utf8"))).toEqual(["changed\n", "untracked\n"]);
+  });
+});
+
+test("a partial clone stays when its remote doesn't answer, or no longer has what it stands on (D1177)", async () => {
+  const at = partial("t1", "a");
+  Bun.spawnSync(["git", "-C", at, "remote", "set-url", "origin", "https://127.0.0.1:9/none.git"]);
+  expect(await go(100)).toMatchObject({ gone: [], kept: { not_saved: 1 } });
+  expect(existsSync(at)).toBe(true);
 });

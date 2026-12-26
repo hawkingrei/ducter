@@ -176,7 +176,7 @@ export function createOutside(d: OutsideDeps): Outside {
   const watch = () => {
     if (watching) return;
     watching = true;
-    for (const e of d.log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["task_event"] })) note(e);
+    for (const e of d.log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["task_event"], has: ["sessionId"] })) note(e);
     d.log.subscribe(note);
   };
   const under = (p: string, root: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);

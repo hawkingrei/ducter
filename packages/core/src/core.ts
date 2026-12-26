@@ -3041,6 +3041,10 @@ export function startCore(opts: CoreOptions = {}): Core {
   tasks.setTerminal((id) => inTerminal.of(id));
   tasks.setPinned((id) => pinHolds(sidebar.view().pins, id, taskGroups.of(id)?.id));
   const past = createPast({ log, tasks, marks, computerName: (dev) => computers.nameOf(dev), round: (id) => !!keepsRef?.isRound(id) });
+  // Read ahead once the start is over: hel's Log takes 8 s in one go, and the first look at past tasks held everything.
+  let pastWarm: (() => void) | undefined;
+  const pastSoon = process.env.NODE_ENV === "test" ? undefined : setTimeout(() => (pastWarm = past.warm()), 60_000);
+  pastSoon?.unref?.();
   // D383: 给你做的 / Made for you: the files, pictures, tables and links Ducter made, from the Log.
   const made = createMade({ log, tasks, pins: () => pins.list(), app: (id) => apps.get(id), now: () => clock.now() });
   (api as { made?: Made }).made = made;
@@ -5378,6 +5382,8 @@ export function startCore(opts: CoreOptions = {}): Core {
     },
     async stop() {
       clearTimeout(goingFirst);
+      clearTimeout(pastSoon);
+      pastWarm?.();
       inTerminal.stop(); // D1161
       handovers.stop(); // D809: the look at handed-over conversations here
       await connectors.stop().catch(() => {}); // D991: plugin servers that stay

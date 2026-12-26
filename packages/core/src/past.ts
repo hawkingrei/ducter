@@ -357,6 +357,8 @@ export interface PastDeps {
 }
 
 export interface Past {
+  /** Reads the Log a part at a time, so the first look at past tasks doesn't hold the home for seconds. Returns its stop. */
+  warm(part?: number, gapMs?: number): () => void;
   query(persona: string, q: PastQuery): { items: PastItem[]; total: number; facets: PastFacets; suggestions: string[]; range?: { since: string; before: string; words: string }; scores?: number[] };
   item(taskId: string): PastItem | undefined;
   /** D285: what a new task opened from this one carries, put after the person's words. */
@@ -423,14 +425,22 @@ export function createPast(d: PastDeps): Past {
       }
     }
   };
-  const build = () => {
-    if (built) return;
+  const KINDS = ["task_open", "report", "checkpoint", "task_event", "copy_tidied"] satisfies LogEvent["kind"][];
+  let next = 0;
+  /** Reads on from where the last part stopped; true once it has all of the Log, and hears the rest as it comes. */
+  const readPart = (limit: number): boolean => {
+    if (built) return true;
+    const evs = d.log.read({ fromSeq: next, limit, kinds: KINDS });
+    for (const e of evs) apply(e);
+    if (evs.length) next = evs.at(-1)!.seq + 1;
+    if (evs.length === limit) return false;
     built = true;
-    for (const e of d.log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["task_open", "report", "checkpoint", "task_event", "copy_tidied"] })) apply(e);
     d.log.subscribe((e) => {
-      if (e.kind === "task_open" || e.kind === "report" || e.kind === "checkpoint" || e.kind === "task_event" || e.kind === "copy_tidied") apply(e);
+      if ((KINDS as string[]).includes(e.kind)) apply(e);
     });
+    return true;
   };
+  const build = () => void readPart(Number.MAX_SAFE_INTEGER);
 
   const itemOf = (c: TaskCard): PastItem => {
     const doc = docs.get(c.taskId);
@@ -543,6 +553,15 @@ export function createPast(d: PastDeps): Past {
   };
 
   return {
+    warm(part = 1000, gapMs = 50) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const go = () => {
+        timer = readPart(part) ? undefined : setTimeout(go, gapMs);
+        timer?.unref?.();
+      };
+      go();
+      return () => clearTimeout(timer);
+    },
     query(persona, q) {
       build();
       const t = now();

@@ -5,6 +5,7 @@
 import type { Bodies, LogEvent, TaskGist } from "@ducter/protocol";
 import { detect, words, type LangTag } from "@ducter/protocol/src/lang.ts";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
+import { oneLineOf } from "./one-line.ts";
 
 /** D519's asker's shape: one short line in the person's language. */
 export type TaskGistAsk = (w: { title: string; report: string; lang: LangTag }) => Promise<{ line: string }>;
@@ -30,8 +31,7 @@ export function taskGistAsk(ask: (prompt: string) => Promise<{ text: string }>):
       `<report>${w.report.slice(0, 2400)}</report>`,
     ].join("\n");
     const { text } = await ask(prompt);
-    const j = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? "") as { line?: unknown };
-    const line = typeof j.line === "string" ? j.line.replace(/\s+/g, " ").trim().slice(0, 140) : "";
+    const line = oneLineOf(text);
     if (!line) throw new Error("no answer");
     return { line };
   };
