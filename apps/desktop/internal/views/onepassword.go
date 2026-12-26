@@ -326,6 +326,12 @@ func (a *App) opItem(c *ui.Context, x *protocol.SavedView) {
 	a.sep(c)
 	ui.Column(c.Key("af-op-item:"+x.ID)).Gap(t.S3).Padding(t.S4, t.S5).Children(func() {
 		uiText(c, x.Label).FontSize(t.MD).FontWeight(700)
+		if len(x.Sites) > 0 { // #895: an item may name several; the row shows only its name
+			ui.Column(c).Gap(2).Children(func() {
+				uiText(c, a.L.T("af.op.item.sites")).FontSize(t.SM).TextColor(t.InkMuted).LineHeight(a.leading(1.5))
+				a.facts(c, t.SM, t.Ink, x.Sites...)
+			})
+		}
 		uiText(c, a.L.T("af.op.item")).FontSize(t.SM).TextColor(t.InkMuted).LineHeight(a.leading(1.5))
 		ui.Row(c).Children(func() {
 			if a.buttonFor(c, a.L.T("af.op.item.ok"), x.Label, btnSecondary, t.ControlSM, t.Surface) {

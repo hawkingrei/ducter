@@ -25,6 +25,8 @@ type SavedView struct {
 	// In is "onepassword" for a sign-in that stays there (D1156): Ducter
 	// keeps only where it is.
 	In string `json:"in,omitempty"`
+	// Sites is every website a 1Password item names; it fills only there (#895).
+	Sites []string `json:"sites,omitempty"`
 }
 
 // OnePasswordView is 从 1Password 用 / Use from 1Password (D1156): never

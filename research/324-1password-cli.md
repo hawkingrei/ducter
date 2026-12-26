@@ -88,3 +88,13 @@ opens every item to learn a user name, against a limit of 1,000 a day. Look agai
 6. What only a real account can settle is the test list for issue #895: a revoked token on today's `op`, an expired one, an item with no code, leftover `op daemon`s, a fill of six boxes.
 
 **In short:** the shapes Ducter relies on are real and recorded, three of the four unknowns are settled and the fourth no longer matters, `op` stays the way in, and nobody has yet run Ducter against 1Password itself.
+
+## What a tester found (#895, 0.1.296, Linux x64, `op` 2.44.0, 2026-12-26)
+
+DOCUMENTED (their report, a real service account and a test vault):
+- Connecting, the vault's name, user names, the first fill beside a decoy field named `password`, and a revoked token named
+  as such: all right.
+- One `op daemon` stays after the first connection, with `OP_CACHE=false` set, and no more are added. Ducter leaves it: it can't
+  be told from one the person's own `op` started.
+- An item's second website was read and used for filling, but shown nowhere. The opened item now names every website.
+- Still to try: a one-time code, and an item deleted before the list is read again.

@@ -34,6 +34,16 @@ func opFrame(lang i18n.Lang, v protocol.OnePasswordView, signins int) protocol.S
 	return f
 }
 
+// opFirst is the first sign-in that stays in 1Password.
+func opFirst(f *protocol.ServerFrame) *protocol.SavedView {
+	for i := range f.SavedItems {
+		if f.SavedItems[i].In != "" {
+			return &f.SavedItems[i]
+		}
+	}
+	return nil
+}
+
 var opOn = protocol.OnePasswordView{On: true, Op: true, Vaults: []string{"Ducter"}, Count: 4, NoSite: 1}
 
 func opApp(t *testing.T, lang i18n.Lang, w, h int, f protocol.ServerFrame, dark bool) (*App, *[]any, *ui.Tester) {
@@ -294,6 +304,22 @@ func TestSignInCardSaysWhyNotOnePassword(t *testing.T) {
 	}
 }
 
+// #895: an item with two websites showed only its name, so the second looked missing.
+func TestOnePasswordItemSaysItsWebsites(t *testing.T) {
+	f := opFrame(i18n.EN, opOn, 2)
+	x := opFirst(&f)
+	x.Sites = []string{"github.com", "ghe.example.com"}
+	app, _, tt := opApp(t, i18n.EN, 1000, 1150, f, false)
+	app.af.editing = "signin:" + x.ID
+	tt.Frame()
+	tt.Frame()
+	for _, w := range []string{app.L.T("af.op.item.sites"), "github.com", "ghe.example.com"} {
+		if !tt.HasText(w) {
+			t.Errorf("the opened item doesn't say %q", w)
+		}
+	}
+}
+
 // DUCTER_OP_SHOTS=<dir> go test ./internal/views -run OnePasswordShots
 func TestOnePasswordShots(t *testing.T) {
 	dir := os.Getenv("DUCTER_OP_SHOTS")
@@ -360,6 +386,11 @@ func TestOnePasswordShots(t *testing.T) {
 				gone.Problem, gone.FoundOp = "moved_op", "/opt/1password/op"
 				panel("problem-moved_op", gone, 4, open)
 				panel("many", opOn, 20, nil)
+				panel("item", opOn, 4, func(a *App, f *protocol.ServerFrame) {
+					x := opFirst(f)
+					x.Sites = []string{"github.com", "github-enterprise.example.com", "gist.example.org"}
+					a.af.editing = "signin:" + x.ID
+				})
 				for _, p := range []string{"token", "not_installed", "unreachable", "slow", "limit", "failed"} {
 					v := opOn
 					v.Problem = p

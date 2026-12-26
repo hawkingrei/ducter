@@ -30836,3 +30836,5 @@ html.kb body { touch-action: none; }
 }
 .stopped-bar .why { flex: 1 1 240px; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .stopped-bar .do { display: flex; flex: none; flex-direction: row-reverse; align-items: center; gap: 4px; }
+/* #895: the websites a 1Password item names, under the words that say it fills only there. */
+.af-sites { display: flex; margin-top: 2px; color: var(--ink); overflow-wrap: anywhere; }

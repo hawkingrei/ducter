@@ -106,6 +106,8 @@ export interface SavedView {
   okSites?: string[]; // sites the owner said OK to (a sign-in's first use)
   /** D1156: 在 1Password 里 / In 1Password: Ducter keeps only where it is; changed and removed there. */
   in?: "onepassword";
+  /** Every website a 1Password item names, the first one first: it fills on these and nowhere else (#895). */
+  sites?: string[];
 }
 
 /** D1156: why 1Password as a whole can't be read now; each client says it in its own words. */
