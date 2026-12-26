@@ -132,10 +132,11 @@ line.
 
 ## A task's own copies (after D1140)
 
-- [ ] **Turn it on** (`DUCTER_TIDY_COPIES` default `on`) once two days of plans on haswell show no copy that
-  should have stayed. With it: Settings' line per computer counts them already; a line of what is saved and until when in
-  `ducter worktrees`; `ducter move` carries `<data>/saved-work`, or says it doesn't; `ducter uninstall` names it.
-- [ ] **Files outside any copy** in a scratch folder (88 of haswell's 244 GB: shared build folders, installers).
+- [ ] What is saved and until when, as a line in `ducter worktrees`; `ducter move` carries `<data>/saved-work`, or says
+  it doesn't; `ducter uninstall` names it. Trigger: due, the copies rule is on since D1174.
+- [ ] **A finished task's big files** (D1174 counts them: `big files of finished tasks would go` in the home's log). Show
+  the author the list from both servers first; then clear them the way a copy goes, never one a report named.
+- [ ] **Did a task clear up once it was told** what its scratch holds (D1174)? Compare the largest folders a week on.
 
 ## A Mac that only does tasks (after D1139)
 
@@ -2618,8 +2619,6 @@ SSH-tunnel paths, desktop connect card, worker enrollment, presence and task pla
       had to make one again.
 - [ ] **Keep the working copy on the Past card's menu** (today a star, or `ducter worktrees keep`).
       Trigger: someone who keeps a copy but doesn't want the star.
-- [ ] **A disk budget per computer** (product-model "Archive and disk"): tidy oldest first sooner
-      when room runs low, and say so. Trigger: C6 Low disk is designed.
 - [ ] **Live on hel and the Mac worker:** the first sweeps after the release, read with
       `ducter worktrees` before and after; a copy no task of the home names (one on the Mac
       worker, `细审-nowledge-mem-长文案-让措辞更自然`) stays and is listed nowhere. Trigger: due, D514 has shipped; the next live walk on hel and the Mac worker.

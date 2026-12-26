@@ -509,6 +509,8 @@ export interface CoreApi {
   lent?(taskId: string): boolean;
   /** D1107: what a computer has and has free, as it last said ("local": the home); undefined when it is away or never said. */
   deviceLook?(device: string): import("./index.ts").DeviceResources | undefined;
+  /** The language the partner talks with the person in now. */
+  talkLang?(): string;
   /** D206: pictures and files on the home (core/src/media.ts); absent in tests and stubs. */
   media?: MediaApi;
   /** D288: account limits a running session said, kept with the agent's last read (core/src/account-usage.ts); absent in tests and stubs. */

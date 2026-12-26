@@ -16,7 +16,10 @@ import { RESUME_OPEN_MS, slowOpen } from "./open-wait.ts";
 import { TIDY_DROPPED_MS, TIDY_FINISHED_MS, copyVerdict, taskVerdict, type CopyFacts, type TaskTidyFacts, type TidyPlan, type TidyRow, type TidyVerdict, type TidyWhy, type TidyWindows } from "@ducter/protocol/src/tidy.ts";
 import { codexComputerBrief, computerUseGuard, type BrowserGuardHit, type BrowserOptions, type BrowserSidecar, type BrowserTool, type SidecarInput } from "./browser.ts";
 import { PREVIEW_MAX, preview } from "./normalize.ts";
+import { diskLow } from "@ducter/protocol/src/room.ts";
 import { copiesNote, type CopiesBack } from "./copy-tidy.ts";
+import { createDiskRoom, diskShortWords, type DiskSeen } from "./disk-room.ts";
+import { scratchNote } from "./scratch-size.ts";
 import { RefusedError, refuse, refusalSaid, type Refusal } from "@ducter/protocol/src/refusals.ts";
 import { markPrReady, readPrNow, type PrNow, type ActionResult, type MergeOptions, type PrOptions } from "./integrate.ts";
 import type { CloneAt } from "./clone-push.ts";
@@ -52,9 +55,12 @@ const SCRATCH_IDLE_MS = Number(process.env.DUCTER_SCRATCH_IDLE_MS || 6 * 3600_00
 const SCRATCH_WAITING_MS = 24 * 3600_000;
 /** D1107: on a computer whose disk is nearly full, an hour, whichever it is. */
 const SCRATCH_LOW_MS = 3600_000;
-/** Under a tenth of the disk (at most 100 GB), or under 10 GB (D1111: one round of builds took 25 GB in an hour). */
-const diskLow = (r?: { diskFree?: number; diskTotal?: number }) =>
-  r?.diskFree !== undefined && r.diskFree < Math.max(10 * 1024 ** 3, Math.min(100 * 1024 ** 3, (r.diskTotal ?? 0) * 0.1));
+/** D1174: a task's scratch this big (or, on a nearly full disk, the second) is worth telling the task about. */
+const SCRATCH_BIG = 20 * 1024 ** 3;
+const SCRATCH_BIG_LOW = 5 * 1024 ** 3;
+/** D1174: how long a finished task's big files, and the files themselves, sit before they count as left over. */
+const LEFT_OVER_MS = 72 * 3600_000;
+const SIZE_EVERY_MS = 6 * 3600_000;
 
 /** D1111: under this no agent is started on that disk (Codex and Claude Code write as they open). */
 const ROOM_MIN = 2 * 1024 ** 3;
@@ -139,6 +145,8 @@ export interface RunnerOptions {
   /** D514: how long a dropped task keeps its working copy for Undo (default 7 days; env DUCTER_DROP_UNDO_MS). */
   dropUndoMs?: number;
   archiveSweepMs?: number;
+  /** D1174: a task's scratch this big is told to it (default 20 GB, 5 GB where the disk runs low). Tests make it small. */
+  scratchBig?: number;
   /**
    * D266: after a turn ended without a report while background work ran, how long the last
    * background task's end waits for the harness's own follow-up turn before the report nudge
@@ -178,6 +186,8 @@ export interface RunnerExt extends Runner {
   checkEvidence(taskId: string, evidence: EvidenceRef[]): Promise<EvidenceRef[]>;
   /** Archives finished tasks idle past the archive horizon now; returns their ids (the timer runs it too). */
   sweepArchive(): Promise<string[]>;
+  /** D1174: one look at every computer's disk, and the clear-out where it runs low (every minute; tests call it). */
+  diskLook(): Promise<void>;
   /** D514: what the tidy would do with every copy now; changes nothing. */
   tidyPlan(): Promise<TidyPlan>;
   /** D142: a non-git folder task's changes against the copy kept before it wrote. */
@@ -3707,6 +3717,11 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     const ms = now().getTime();
     await sweepIdleScratch().catch(() => {});
     await sweepCopies().catch((err) => console.warn("[tidy] copies:", (err as Error).message));
+    // Measuring reads every file's size: four times a day, and when a disk runs low (clearDisk).
+    if (Date.now() - sizedAt >= SIZE_EVERY_MS) {
+      sizedAt = Date.now();
+      await sweepSizes().catch((err) => console.warn("[tidy] sizes:", (err as Error).message));
+    }
     const keptPaths = keptCopyPaths(ms);
     for (const t of tasks.values()) {
       const card = core.tasks.get(t.id);
@@ -3817,11 +3832,12 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
   }
   /**
    * D1140: the working copies tasks made for themselves, on each computer, each by its own age: most are in
-   * tasks still going, so a task's end is the wrong clock. Until DUCTER_TIDY_COPIES=on it only says, in the
-   * home's own log, what would go.
+   * tasks still going, so a task's end is the wrong clock. D1174: on by default, after two days of plans on
+   * three computers read copy by copy; DUCTER_TIDY_COPIES=plan only says, in the home's own log, what would go.
+   * `only`: one computer, whose disk ran low.
    */
-  async function sweepCopies() {
-    const on = process.env.DUCTER_TIDY_COPIES ?? "plan";
+  async function sweepCopies(only?: string) {
+    const on = process.env.DUCTER_TIDY_COPIES ?? "on";
     if (on === "off") return;
     const at = new Map<string, { ops: PlaceOps; busy: string[] }>();
     for (const t of tasks.values()) {
@@ -3831,6 +3847,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
       at.set(id, c);
     }
     for (const [id, { ops, busy }] of at) {
+      if (only !== undefined && id !== only) continue;
       if (ops.device && !ops.device.online()) continue;
       const r = await ops.copiesTidy({ busy, plan: on !== "on" }).catch(() => undefined);
       if (!r || !r.looked) continue;
@@ -3843,6 +3860,71 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
       }
     }
   }
+  const ENDED = ["done", "done_claimed", "failed", "superseded", "dropped"];
+  /** D1174: how big its scratch was when a task last heard of it: again only once it is half as big again. */
+  const scratchTold = new Map<string, number>();
+  let sizedAt = 0;
+  /**
+   * D1174: what no rule can judge from the disk alone, a task's own big files. A task still going hears what its
+   * scratch holds, before its next words: it knows which image is the old one. A finished task has nobody to ask:
+   * its big files three days old, in no report of its, are counted in the home's log, and nothing is removed yet.
+   */
+  async function sweepSizes(only?: string) {
+    const at = new Map<string, PlaceOps>();
+    for (const t of tasks.values()) at.set(t.ops.device?.id ?? "local", t.ops);
+    for (const [id, ops] of at) {
+      if ((only !== undefined && id !== only) || (ops.device && !ops.device.online())) continue;
+      const r = core.deviceLook?.(id);
+      const min = opts.scratchBig ?? (diskLow(r) ? SCRATCH_BIG_LOW : SCRATCH_BIG);
+      const list = await ops.scratchSizes(Math.min(1024 ** 3, min)).catch(() => undefined);
+      if (!list) continue;
+      const on = ops.device?.name ?? "this computer";
+      let files = 0;
+      let bytes = 0;
+      for (const s of list) {
+        const t = tasks.get(s.task);
+        const card = core.tasks.get(s.task);
+        if (!t || !card || (t.ops.device?.id ?? "local") !== id) continue;
+        if (!ENDED.includes(card.attention)) {
+          if (s.bytes < min || s.bytes < (scratchTold.get(s.task) ?? 0) * 1.5) continue;
+          scratchTold.set(s.task, s.bytes);
+          t.prefix.push(scratchNote(s, on, r?.diskFree));
+          continue;
+        }
+        if (now().getTime() - Date.parse(card.updatedAt) < LEFT_OVER_MS || core.tidyHold?.(s.task)) continue;
+        const said = JSON.stringify(core.log.read({ stream: stream(s.task), kinds: ["report"], limit: 200 }).map((e) => e.body));
+        for (const f of s.big) if (f.idleMs >= LEFT_OVER_MS && !said.includes(f.path.split("/").at(-1)!)) files++, (bytes += f.bytes);
+      }
+      const all = list.reduce((n, s) => n + s.bytes, 0);
+      console.warn(`[tidy] ${on}: tasks' scratch over 1 GB holds ${(all / 1024 ** 3).toFixed(0)} GB; ${files} big files of finished tasks would go (${(bytes / 1024 ** 3).toFixed(1)} GB)`);
+    }
+  }
+  /** D1174: a computer ran low: what its tasks can make again, then copies that lose nothing, the longest untouched first. */
+  async function clearDisk(id: string) {
+    for (const t of tasks.values()) if ((t.ops.device?.id ?? "local") === id && atRest(t)) await scratchTidied(t, core.tasks.get(t.id)?.updatedAt, SCRATCH_LOW_MS);
+    await sweepCopies(id);
+    await sweepSizes(id);
+  }
+  const diskRoom = createDiskRoom({
+    seen: () => {
+      const at = new Map<string, DiskSeen>();
+      for (const t of tasks.values()) {
+        const id = t.ops.device?.id ?? "local";
+        if (at.has(id) || (t.ops.device && !t.ops.device.online())) continue;
+        const r = core.deviceLook?.(id);
+        if (r?.diskFree !== undefined) at.set(id, { id, name: t.ops.device?.name ?? core.homeDevice?.()?.name ?? "", free: r.diskFree, ...(r.diskTotal !== undefined ? { total: r.diskTotal } : {}) });
+      }
+      return [...at.values()];
+    },
+    clear: clearDisk,
+    async ours(id) {
+      for (const t of tasks.values()) if ((t.ops.device?.id ?? "local") === id) return (await t.ops.scratchSizes(0))?.reduce((n, s) => n + s.bytes, 0);
+      return undefined;
+    },
+    say: (d) => void core.log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text: diskShortWords(core.talkLang?.(), d) } }),
+    ...(core.dataDir ? { path: join(core.dataDir, "disk-told.json") } : {}),
+  });
+
   /** D1140: what was saved out of a task's own copies goes back before it goes on, and it hears where each stands. */
   async function copiesReturned(t: TaskRt) {
     const r = await t.ops.copiesBack(t.id).catch((err): CopiesBack => (isOffline(err) ? Promise.reject(err) : { back: [], failed: [], clean: [] }) as CopiesBack);
@@ -4969,6 +5051,8 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
   const timed = archiveIdleMs > 0 && sweepMs > 0;
   const sweepFirst = timed ? setTimeout(sweep, 5_000) : undefined;
   const sweepTimer = timed ? setInterval(sweep, sweepMs) : undefined;
+  const diskTimer = timed ? setInterval(() => void diskRoom.tick().catch((err) => console.warn("[tidy] disk:", (err as Error).message)), 60_000) : undefined;
+  (diskTimer as { unref?: () => void } | undefined)?.unref?.();
   (sweepFirst as { unref?: () => void } | undefined)?.unref?.();
   (sweepTimer as { unref?: () => void } | undefined)?.unref?.();
 
@@ -5187,6 +5271,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     harness,
 
     sweepArchive,
+    diskLook: () => diskRoom.tick(),
     tidyPlan,
 
     // D206: report_to_main `show`: each file read where the task runs (only from its own folders)
@@ -5943,6 +6028,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
       clearTimeout(sweepFirst);
       clearInterval(folderTimer);
       clearInterval(sweepTimer);
+      clearInterval(diskTimer);
       for (const t of tasks.values()) {
         clearTimeout(t.offlineTimer);
         clearTimeout(t.parkTimer);

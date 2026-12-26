@@ -41,6 +41,7 @@ function repoWithOrigin(): string {
   return repo;
 }
 
+const sent: string[] = [];
 function idlePort(): HarnessPort {
   return {
     async start(): Promise<HarnessSession> {
@@ -50,7 +51,7 @@ function idlePort(): HarnessPort {
         id: "s1",
         canSteer: true,
         busy: () => false,
-        send: async () => {},
+        send: async (text: string) => void sent.push(text),
         interrupt: async () => {},
         close: async () => void ((done = true), wake?.()),
         events: () => ({
@@ -64,7 +65,7 @@ function idlePort(): HarnessPort {
   };
 }
 
-async function boot(o: { now: () => Date; ids?: string[] }) {
+async function boot(o: { now: () => Date; ids?: string[]; scratchBig?: number }) {
   const core: Core = startCore({
     dataDir: join(dir, "data"),
     port: 0,
@@ -73,7 +74,7 @@ async function boot(o: { now: () => Date; ids?: string[] }) {
   core.setPartner({ onTrigger: () => {} });
   registerTaskTools(core, {});
   const ids = o.ids ?? ["t1", "t2", "t4"];
-  const runner = createRunner(core, { harness: idlePort(), newId: () => ids.shift()!, archiveSweepMs: 0, parkIdleMs: 0, now: o.now });
+  const runner = createRunner(core, { harness: idlePort(), newId: () => ids.shift()!, archiveSweepMs: 0, parkIdleMs: 0, now: o.now, ...(o.scratchBig ? { scratchBig: o.scratchBig } : {}) });
   core.setRunner(runner);
   stops.push(() => runner.dispose(), () => core.stop());
   const open = async (title: string, repo: string, at?: { worktree: string; branch: string }) => {
@@ -304,6 +305,44 @@ test("D1111: no start on a full disk: old builds there go first; still no room, 
   expect(existsSync(target)).toBe(false);
   expect(core.tasks.get("n1")).toMatchObject({ attention: "failed", cant: { why: "full" } });
 });
+
+test("D1174: a disk running low is cleared at the next look, not the next hour: builds, idle copies; a task still going hears what is big in its scratch, once", async () => {
+  const repo = repoWithOrigin();
+  const { core, runner, open, finish } = await boot({ now: () => new Date(), ids: ["b1", "b2"], scratchBig: 100 * 1024 ** 2 });
+  const b1 = await open("b1", repo);
+  await finish(b1.taskId, b1.place);
+  const b2 = await open("b2", repo);
+  core.tasks.setState("b2", "blocked", "parked", "waiting on its PR");
+  const old = new Date(Date.now() - 30 * 3600_000);
+  const target = join(dir, "data/scratch/b1/rs/target");
+  mkdirSync(target, { recursive: true });
+  writeFileSync(join(target, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55");
+  utimesSync(target, old, old);
+  const copy = join(dir, "data/scratch/b1/copy");
+  Bun.spawnSync(["git", "clone", "-q", join(dir, "origin.git"), copy]);
+  sh(copy, "remote", "set-url", "origin", "https://example.com/acme/site.git");
+  Bun.spawnSync(["find", copy, "-exec", "touch", "-h", "-t", old.toLocaleString("sv").replace(/[-: ]/g, "").slice(0, 12), "{}", "+"]);
+  for (const id of ["b1", "b2"]) mkdirSync(join(dir, "data/scratch", id, "vm"), { recursive: true }), writeFileSync(join(dir, "data/scratch", id, "vm/disk.img"), Buffer.alloc(110 * 1024 ** 2, 1));
+  const GB = 1024 ** 3;
+  let free = 300 * GB;
+  (core as { deviceLook?: (id: string) => unknown }).deviceLook = () => ({ diskFree: free, diskTotal: 937 * GB });
+  await runner.diskLook();
+  expect([existsSync(target), existsSync(copy)]).toEqual([true, true]);
+  free = 60 * GB;
+  await runner.diskLook();
+  expect([existsSync(target), existsSync(copy)]).toEqual([false, false]);
+  expect(["b1", "b2"].map((id) => existsSync(join(dir, "data/scratch", id, "vm/disk.img")))).toEqual([true, true]); // named, never removed
+  sent.length = 0;
+  await runner.send("b2", "Go on.");
+  await Bun.sleep(20);
+  expect(sent.join("\n")).toContain("Your scratch folder on this computer holds");
+  expect(sent.join("\n")).toContain("vm/disk.img");
+  sent.length = 0;
+  await runner.send("b1", "One more thing.");
+  await Bun.sleep(20);
+  expect(sent.join("\n")).not.toContain("Your scratch folder"); // it was finished
+  expect(b2.place.worktree && existsSync(b2.place.worktree)).toBe(true);
+}, 60_000);
 
 test("a live task keeps its copy whatever its age; another task in the same folder keeps it too", async () => {
   const repo = repoWithOrigin();

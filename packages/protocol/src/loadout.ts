@@ -138,7 +138,7 @@ export function whichPhone(needs: { phone?: boolean | "mine" | "ducter" } | unde
  */
 export interface WhereWhy {
   device: string;
-  kind: "always_on" | "signed_in" | "only_here" | "awake" | "changes_here" | "agent_here" | "no_signin" | "moved" | "you" | "room" | "home";
+  kind: "always_on" | "signed_in" | "only_here" | "awake" | "changes_here" | "agent_here" | "no_signin" | "moved" | "you" | "room" | "disk" | "home";
   other?: string;
   site?: string;
   thing?: "chrome" | "browser" | "app" | "agent" | "phone";

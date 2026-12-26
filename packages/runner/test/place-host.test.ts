@@ -429,6 +429,12 @@ const CASES: Record<string, Case> = {
     expect(r).toBeUndefined();
     return [r, await s.ops.copiesBack("../x")];
   },
+  async scratchSizes(s) {
+    put(join(s.data, "scratch", "t1"), "a.bin", "x".repeat(300_000));
+    const r = await s.ops.scratchSizes(100_000);
+    expect(r!.map((x) => [x.task, x.big])).toEqual([["t1", []]]); // under 50 MB: no file worth naming
+    return [r!.map((x) => x.task), await s.ops.scratchSizes(1024 ** 4)];
+  },
   async scratchTidy(s) {
     const t = join(s.data, "scratch", "t1", "app");
     put(t, "package.json", "{}");
@@ -791,7 +797,8 @@ async function both(run: Case, over: Parameters<typeof side>[1] = {}) {
 }
 
 describe("the home and a worker answer the same (D1163)", () => {
-  for (const [name, run] of Object.entries(CASES)) test(name, () => both(run));
+  // copiesTidy asks macOS for every open file: seconds on a busy Mac.
+  for (const [name, run] of Object.entries(CASES)) test(name, () => both(run), name === "copiesTidy" ? 60_000 : undefined);
   for (const [name, run] of Object.entries(SESSION))
     test(`a session's ${name}`, () =>
       both(async (s) => {
@@ -909,7 +916,7 @@ test("a session a restarted home can't take up is gone only once its computer sa
 test("a look at an older or silent computer says it can't tell; a browser there says to update it", async () => {
   for (const err of [new Error("unknown op x"), new UnansweredError("no answer")]) {
     const o = failing(() => err);
-    expect(await Promise.all([o.changes(REPO), o.copyFacts(REPO), o.copiesTidy({ busy: [], plan: true }), o.scratchTidy("t1"), o.branchRules(REPO), o.evidence(REPO, "/w", []), o.remoteBranch(REPO, "b"), o.harness.models!("codex"), o.folder.changes("t1")])).toEqual(Array(9).fill(undefined));
+    expect(await Promise.all([o.changes(REPO), o.copyFacts(REPO), o.copiesTidy({ busy: [], plan: true }), o.scratchSizes(0), o.scratchTidy("t1"), o.branchRules(REPO), o.evidence(REPO, "/w", []), o.remoteBranch(REPO, "b"), o.harness.models!("codex"), o.folder.changes("t1")])).toEqual(Array(10).fill(undefined));
   }
   const old = failing(() => new Error("unknown op browser"));
   const no = await old.browser({ place: { kind: "browser" }, taskId: "t1", dataDir: "/d" } as never).catch((e: Error) => e.message);

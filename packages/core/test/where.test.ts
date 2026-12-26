@@ -26,6 +26,16 @@ describe("W1–W6", () => {
     expect(p.waits).toBeUndefined();
   });
 
+  test("D1174 a computer whose disk is nearly full comes after another that can do it, never before the person's word", () => {
+    const [hel, mac] = setup({ macAgents: [h("codex")] }) as [Computer, Computer];
+    const low = { ...hel, diskLow: true as const };
+    expect(choose([hel, mac])).toMatchObject({ device: "local" });
+    expect(choose([low, mac])).toMatchObject({ device: "MacBook", why: { where: { kind: "disk", other: "hel" } } });
+    expect(choose([low, mac], { pinDevice: "hel" })).toMatchObject({ device: "local" });
+    expect(choose([low, { ...mac, state: "asleep" }])).toMatchObject({ device: "local" }); // low beats waiting
+    expect(choose([low, { ...mac, diskLow: true }])).toMatchObject({ device: "local" });
+  });
+
   test("W2 the user's sign-ins, Mac awake: the MacBook, in the user's Chrome, said so", () => {
     const p = choose(setup(), { needs: { browse: true, signedIn: true, site: "taobao.com" } });
     expect(p).toMatchObject({ device: "MacBook", deviceId: "dev_mac", uses: "chrome" });

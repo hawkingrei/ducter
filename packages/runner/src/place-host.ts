@@ -15,6 +15,7 @@ import { archiveWorktree, branchChanges, copyFacts, mergeTaskBranch, openDraftPr
 import type { Limit } from "./long-git.ts";
 import { expandHome, planMove, planPlace, provisionPlace, withOwnCopy } from "./places.ts";
 import type { PlaceOps } from "./remote.ts";
+import { scratchSizes } from "./scratch-size.ts";
 import { tidyScratch } from "./scratch-tidy.ts";
 import { readShown, ShownFail } from "./shown.ts";
 import { WbFail, wbErrorOf, wbHost } from "./workbench.ts";
@@ -67,6 +68,7 @@ export function createPlaceHost(o: PlaceHostOptions): PlaceHost {
     copyFacts: (place) => copyFacts(place, dataDir),
     copiesTidy: (a) => tidyHere(dataDir, a),
     copiesBack: (taskId) => copiesBack(dataDir, taskId),
+    scratchSizes: (min) => scratchSizes(dataDir, min),
     scratchTidy: async (taskId, since, idleMs) => tidyScratch(dataDir, taskId, since, undefined, idleMs),
     branchRules: async (place) => (place.kind === "repo" ? branchRules(expandHome(place.repoPath)) : undefined),
     folder: {
