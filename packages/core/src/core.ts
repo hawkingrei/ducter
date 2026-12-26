@@ -4055,7 +4055,8 @@ export function startCore(opts: CoreOptions = {}): Core {
   const agentLatest = createAgentLatest({ dataDir, ...(a.fetch ? { fetch: a.fetch } : agentTesting ? {} : { fetch: (x, i) => fetch(x, i) }), env: process.env });
   const agentProbe = { exec: (argv: string[], ms?: number) => agentSys.run(argv, { timeoutMs: ms ?? 15_000 }), which: a.which ?? ((c: string) => whichNow(c)), env: process.env, dataDir, ...(agentTesting ? {} : { piBundled: bundledPiVersion }), dimRuntime: dimRuntimeAvailable };
   const isWorker = (dev: string) => devices.list().some((x) => x.kind === "worker" && (x.id === dev || x.name === dev));
-  const recycleHarness = async (h: HarnessId) => {
+  const recycleHarness = async (h: HarnessId, device?: string) => {
+    if (device) return void (await runner?.parkHarness?.(h, device).catch(() => {}));
     const ps: Promise<void>[] = [];
     if (partner?.dropIdleHarness) ps.push(partner.dropIdleHarness(h).catch(() => {}));
     for (const p of sessions.values()) if (p.dropIdleHarness) ps.push(p.dropIdleHarness(h).catch(() => {}));
@@ -4071,7 +4072,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     loggedIn: a.loggedIn ?? (async (h) => (await probeHarnesses({ ...agentProbe, only: [h] }))[0]?.loggedIn ?? false),
     busy: (device, h) => agentBusy(device, h),
     hold: (h, on) => runner?.holdHarness?.(h, on),
-    recycle: (h) => recycleHarness(h),
+    recycle: recycleHarness,
     workers: () => ({
       online: () => workers.online().map((w) => ({ id: w.deviceId, name: w.name })),
       update: async (id, args) => {

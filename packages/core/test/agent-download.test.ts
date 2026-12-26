@@ -334,3 +334,22 @@ test("updateAgent recycles idle sessions on the harness before installing and ag
   expect(out).toEqual({ ok: true, from: "1.11.0", to: "1.12.0" });
   expect(order).toEqual(["hold:true", "recycle", "run:@earendil-works/pi-coding-agent@1.12.0", "recycle", "hold:false"]);
 });
+
+test("#928: an update put back recycles again too, before the hold ends", async () => {
+  const order: string[] = [];
+  let signedIn = true;
+  let version = "1.11.0";
+  const out = await updateAgent(
+    {
+      run: async (argv: string[]) => {
+        version = argv.at(-1)!.split("@").at(-1)!;
+        signedIn = version === "1.11.0";
+        order.push(`run:${version}`);
+        return { code: 0, out: "" };
+      },
+    },
+    { harness: "pi", to: "1.12.0", detect: async () => ({ how: "npm", prefix: "/data/tools/node", version }), loggedIn: async () => signedIn, exists: () => true, hold: (on) => void order.push(`hold:${on}`), recycle: () => void order.push("recycle") },
+  );
+  expect(out).toMatchObject({ ok: false, reason: "signed_out", rolledBack: true });
+  expect(order).toEqual(["hold:true", "recycle", "run:1.12.0", "run:1.11.0", "recycle", "hold:false"]);
+});

@@ -119,6 +119,9 @@ test("parkHarness closes idle warm sessions on the updated harness, keeps active
   expect(core.tasks.get(piBusy.taskId)?.residency).toBe("hot");
 
   expect(typeof runner.parkHarness).toBe("function");
+  // Another computer's update (#928): nothing here is on it.
+  await runner.parkHarness!("pi", "mac");
+  expect(sPiIdle.closed).toBe(false);
   await runner.parkHarness!("pi");
 
   // Only the idle warm pi session was parked; active pi and idle claude-code remain open.

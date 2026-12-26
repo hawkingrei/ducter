@@ -265,7 +265,7 @@ export interface AgentRunInput {
   settle?: () => Promise<AgentFail | undefined>;
   /** Held while the updater runs: no new session on this agent starts. */
   hold?: (on: boolean) => void | Promise<void>;
-  /** Close idle sessions running on this agent before replacing files and again once verified. */
+  /** Close idle sessions running on this agent before its files are replaced, and again once that is over. */
   recycle?: () => void | Promise<void>;
   onPhase?: (phase: AgentPhase, to?: string) => void;
   /** D362: inside "updating": downloading (bytes) or installing. */
@@ -387,9 +387,10 @@ export async function updateAgent(sys: AgentSys, i: AgentRunInput): Promise<Agen
     if (!after?.version) return await back(cutReason ?? "version", firstLine(r.out) ?? `exit ${r.code}`);
     if (cmp(after.version, from) === 0) return { ok: false, reason: cutReason ?? (r.code === 0 ? "unchanged" : "failed"), from, to: i.to, rolledBack: false, ...(firstLine(r.out) ? { detail: firstLine(r.out) } : {}) };
     if (wasIn && !(await i.loggedIn().catch(() => false))) return await back("signed_out");
-    await i.recycle?.();
     return { ok: true, from, to: after.version };
   } finally {
+    // Whatever is there now, the new version or the old one put back: nothing opened meanwhile runs on files that went.
+    await i.recycle?.();
     await i.hold?.(false);
   }
 }
@@ -435,8 +436,8 @@ export interface AgentUpdatesDeps {
   busy: (device: string, h: HarnessId) => number;
   /** No new session on this agent starts on the home while its updater runs. */
   hold?: (h: HarnessId, on: boolean) => void | Promise<void>;
-  /** Close idle partner and task sessions on this agent before/after a local in-place update. */
-  recycle?: (h: HarnessId) => void | Promise<void>;
+  /** Close idle sessions on this agent around an in-place update: the partner's and tasks' here, or tasks' on that worker. */
+  recycle?: (h: HarnessId, device?: string) => void | Promise<void>;
   workers?: () => AgentWorkerSide | undefined;
   settings?: () => Pick<Settings, "autoUpdate" | "quiet">;
   /** Every device's agents as the devices frame last saw them (the night-time look reads it). */
@@ -672,7 +673,10 @@ export function createAgentUpdates(d: AgentUpdatesDeps): AgentUpdates {
   }
 
   function fromWorker(id: string, name: string, f: WorkerAgentFrame) {
-    const by = states.get(key(id, f.harness))?.by;
+    const was = states.get(key(id, f.harness));
+    const by = was?.by;
+    // Its files are about to be replaced, or just were: the idle sessions open there are on the old ones (#928).
+    if ((f.phase === "updating" && was?.phase !== "updating") || ["done", "failed"].includes(f.phase)) void d.recycle?.(f.harness as HarnessId, id);
     set(id, name, f.harness, {
       phase: f.phase,
       from: f.from,

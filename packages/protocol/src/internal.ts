@@ -1519,9 +1519,9 @@ export interface Runner {
   holdCritical?(why: string | undefined): void;
   // Optional (D156): while an AI agent's updater runs on this machine, a session on it waits to start.
   holdHarness?(harness: string, on: boolean): void;
-  // Optional (D156): park idle local sessions on this harness before/after an in-place update so
-  // the next turn resumes on the new copy instead of reusing a stale process.
-  parkHarness?(harness: string): Promise<void>;
+  // Optional (D156): park idle sessions on this harness before/after an in-place update so the next
+  // turn resumes on the new copy instead of reusing a stale process. device: a worker's id; absent: this computer.
+  parkHarness?(harness: string, device?: string): Promise<void>;
   // Optional (D214): the opened task's workbench, on the computer that holds its working copy.
   // A refusal rejects with { code: WbError }. said: ports the task's own output named (the home
   // reads the Log); exclude: ports never offered (Ducter's own). A write or a revert is the
