@@ -363,6 +363,33 @@ test("judgeAgent: an outcome is judged against the version installed now", () =>
   expect(judgeAgent({ phase: "updating", from: "1.5.0", to: "1.5.1" }, "1.5.0")).toBe("stands");
 });
 
+test("#928: a worker's update recycles its idle sessions once as the files are replaced, and once after", () => {
+  const t = tempDir();
+  stops.push(t.cleanup);
+  const log = openLog({ path: t.dir + "/log.db", persona: "p" });
+  stops.push(() => log.close());
+  const recycled: string[] = [];
+  const ag = createAgentUpdates({
+    log,
+    sys: { run: async () => ({ code: 0, out: "" }), sleep: async () => {}, now: () => Date.now() },
+    latest: staticLatest({ pi: "1.5.1" }),
+    name: () => "hel",
+    detect: async () => undefined,
+    loggedIn: async () => true,
+    busy: () => 0,
+    recycle: (h, device) => void recycled.push(`${device}:${h}`),
+    autoEveryMs: 0,
+  });
+  stops.push(() => ag.stop());
+  const say = (phase: "updating" | "checking" | "done") => ag.fromWorker("w1", "MacBook", { t: "agent_update", harness: "pi", phase, from: "1.5.0", to: "1.5.1" });
+  say("updating");
+  say("updating"); // its download, moving
+  expect(recycled).toEqual(["w1:pi"]);
+  say("checking");
+  say("done");
+  expect(recycled).toEqual(["w1:pi", "w1:pi"]);
+});
+
 test("the card drops a failure the copy has moved past (an older worker's frame, a hand update)", async () => {
   const t = tempDir();
   stops.push(t.cleanup);
