@@ -83,6 +83,9 @@ export const asksIt = (o: { from?: string; answer?: boolean; conversation?: bool
 /** The keys of the lines above: what a home that starts looks for (runner RECOVERY_KEYS). */
 export const OWED_KEYS = ["owed", "carried", "handedBack", "unsent", "open", "letGo", "settled", "heard", "waits", "goOn", "stands", "line"] as const;
 
+/** What recovery reads of a task's events after a restart; each is one of the Log's MARKED_KEYS (D1178). */
+export const RECOVERY_KEYS = ["sessionId", "accountMoved", "compaction_ended", "switched", "folder", ...OWED_KEYS] as const;
+
 /** One task's accepted words from its Log lines (those with an OWED_KEYS key), oldest first. */
 export function owedFrom(events: readonly LogEvent[]): { owed: Owed[]; unread: Owed[]; stands: boolean } {
   let stands = false;

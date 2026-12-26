@@ -34,7 +34,7 @@ import { shownCode } from "./shown.ts";
 import { limitHit, mergeLimits, type FailedOutcome } from "./limit-hit.ts";
 import { carrySession } from "./account-carry.ts";
 import { CARRIES, CARRY_TEXT_TOKENS, fit, recordHead, recordText, stepsOf, writeSession } from "./carry.ts";
-import { asksIt, inLineOrder, owedFrom, OWED_KEYS, SAID_MAX, wordsOf, type Owed } from "./owed.ts";
+import { asksIt, inLineOrder, owedFrom, RECOVERY_KEYS, SAID_MAX, wordsOf, type Owed } from "./owed.ts";
 import { accountHome } from "@ducter/protocol/src/accounts.ts";
 import { WbFail } from "./workbench.ts";
 import { userEditsNote } from "./brief.ts";
@@ -4289,9 +4289,8 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
   // D1055 (hel, 2026-12-16: 70 s of a 126 s start): the few task_events recovery reads (a session
   // id, a switch, a move, a compaction count, a folder answer), every task's at once, matched by
   // the store; never each task's whole history parsed one task at a time.
-  const RECOVERY_KEYS = ["sessionId", "accountMoved", "compaction_ended", "switched", "folder", ...OWED_KEYS];
   const recoveryEvents = new Map<string, LogEvent[]>();
-  for (const ev of core.log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["task_event"], has: RECOVERY_KEYS })) {
+  for (const ev of core.log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["task_event"], has: [...RECOVERY_KEYS] })) {
     const list = recoveryEvents.get(ev.stream);
     list ? list.push(ev) : recoveryEvents.set(ev.stream, [ev]);
   }
