@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.299 - 2026-12-27
+
+<!-- whats-new
+zh: 任务做了什么，更多时候一句话说清
+en: What a task did is told in one plain line far more often
+-->
+
+- A task's report is told in one plain line again. With Codex, two lines in three were thrown away and asked for again,
+  and you saw the report's own words instead.
+- Ducter starts faster after an update when there is a lot of history, and the first look at past tasks no longer holds
+  everything up.
+
 ## 0.1.298 - 2026-12-27
 
 <!-- whats-new

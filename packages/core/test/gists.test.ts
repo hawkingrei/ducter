@@ -70,5 +70,7 @@ describe("D661: a task's own words, one line per report", () => {
   test("the parse keeps one line and never more", async () => {
     const ask = taskGistAsk(async () => ({ text: '{"line":"  a   b  "}' }));
     expect(await ask({ title: "t", report: "r", lang: "zh" })).toEqual({ line: "a b" });
+    const bare = taskGistAsk(async () => ({ text: "两项共享定义已核验通过。\n" }));
+    expect(await bare({ title: "t", report: "r", lang: "zh" })).toEqual({ line: "两项共享定义已核验通过。" });
   });
 });

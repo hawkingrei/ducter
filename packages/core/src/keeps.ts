@@ -11,6 +11,7 @@
 //   - Code guards facts and invariants: what woke a round, what it reported, whether it asked, what
 //     the person did (pause, resume, stop). Whether a goal holds or a round is news is the model's
 //     to judge (principle 21); nothing here reads meaning from words.
+import { oneLineOf } from "./one-line.ts";
 import { runtimeOf } from "../../protocol/src/keeps.ts";
 import type { AutoPending, KeepEditLine, KeepSpec, KeepSpecAt, KeepSpecBinding, KeepSpecField } from "@ducter/protocol";
 import { autoBranch, autoStem, keeperOf, KEEP_EXAMPLE_LINE_MAX, KEEP_EXAMPLES_MAX, renderKeepSpec, shortSha, specUrl, type KeepExample, type KeepExampleBreak } from "@ducter/protocol";
@@ -314,79 +315,6 @@ const ROUND_LANG = {
   en: { in: "English (at most 90 characters)", nothing: "e.g. Nothing new", done: "This round is done." },
 };
 
-/** D519: every complete `{...}` in an answer, outermost only, in the order they appear. */
-function jsonObjects(text: string): string[] {
-  const out: string[] = [];
-  let start = -1;
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (c === "\\") escaped = true;
-      else if (c === '"') inString = false;
-      continue;
-    }
-    if (c === '"' && depth) inString = true;
-    else if (c === "{") {
-      if (depth === 0) start = i;
-      depth++;
-    } else if (c === "}" && depth) {
-      depth--;
-      if (depth === 0 && start >= 0) out.push(text.slice(start, i + 1));
-    }
-  }
-  return out;
-}
-
-/** A model sometimes puts a raw newline or tab inside its JSON string; make just those legal. */
-function legalJsonStrings(text: string): string {
-  let out = "";
-  let inString = false;
-  let escaped = false;
-  for (const c of text) {
-    if (inString) {
-      if (escaped) {
-        out += c;
-        escaped = false;
-      } else if (c === "\\") {
-        out += c;
-        escaped = true;
-      } else if (c === '"') {
-        out += c;
-        inString = false;
-      } else if (c === "\n") out += "\\n";
-      else if (c === "\r") out += "\\r";
-      else if (c === "\t") out += "\\t";
-      else out += c;
-    } else {
-      out += c;
-      if (c === '"') inString = true;
-    }
-  }
-  return out;
-}
-
-/** The line a one-shot answered: the last JSON object that carries one, fences and prose around it
- *  included. A line a model cannot answer with is no line, never a guess. */
-export function roundLineOf(text: string): string {
-  const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 140) : "");
-  for (const raw of jsonObjects(text).reverse()) {
-    for (const candidate of [raw, legalJsonStrings(raw)]) {
-      try {
-        const j = JSON.parse(candidate) as { line?: unknown };
-        const l = clean(j.line);
-        if (l) return l;
-      } catch {
-        // try the relaxed form, then an earlier object
-      }
-    }
-  }
-  return "";
-}
-
 export function keepRoundAsk(ask: (prompt: string) => Promise<{ text: string }>): KeepRoundAsk {
   return async (w) => {
     const lw = words(ROUND_LANG, w.lang);
@@ -404,7 +332,7 @@ export function keepRoundAsk(ask: (prompt: string) => Promise<{ text: string }>)
       `<report>${w.report.slice(0, 2400)}</report>`,
     ].join("\n");
     const { text } = await ask(prompt);
-    const l = roundLineOf(text);
+    const l = oneLineOf(text);
     if (!l) throw new Error("no answer");
     return { line: l };
   };

@@ -10,7 +10,7 @@ import type { Bodies, KeepBody, TaskLoopBody } from "@ducter/protocol";
 import { FakeClock } from "../src/clock.ts";
 import { startCore, type Core } from "../src/core.ts";
 import { cleanTokensUp } from "../src/routines.ts";
-import { keepEndAsk, keepOverAsk, keepRoundAsk, roundLineOf, type KeepEndAsk, type KeepOverAsk, type KeepRoundAsk } from "../src/keeps.ts";
+import { keepEndAsk, keepOverAsk, keepRoundAsk, type KeepEndAsk, type KeepOverAsk, type KeepRoundAsk } from "../src/keeps.ts";
 import { tempDir, tick } from "./helpers.ts";
 import { HEL_ENDS, NOW, seedEnds, seedHeldLoop, seedStall } from "./fixtures/keeps-ends.ts";
 
@@ -309,7 +309,9 @@ describe("D650: stop, the head's line, reviews and the rhythm", () => {
     expect(await ask('Here it is:\n```json\n{"line": "新增 1 个产品。"}\n```')({ title: "t", said: "", report: "r", lang: "zh" })).toEqual({ line: "新增 1 个产品。" });
     expect(await ask('{"note":{"a":1}}\n{"line":"读好了"}')({ title: "t", said: "", report: "r", lang: "zh" })).toEqual({ line: "读好了" });
     expect(await ask('{"line":"第一行\n第二行"}')({ title: "t", said: "", report: "r", lang: "zh" })).toEqual({ line: "第一行 第二行" });
-    expect(roundLineOf("not JSON")).toBe("");
+    // The plain line is the answer too (hel, 2026-12-26: two in three came so, and were thrown away).
+    expect(await ask("8 个 PR 均已合入，未改动 GitHub。\n")({ title: "t", said: "", report: "r", lang: "zh" })).toEqual({ line: "8 个 PR 均已合入，未改动 GitHub。" });
+    for (const no of ["", "Sure.\nHere is what happened:\nit went well", '{"line":""}', '{"line": "cut', "x".repeat(200)]) await expect(ask(no)({ title: "t", said: "", report: "r", lang: "zh" })).rejects.toThrow("no answer");
   });
 
   test("a failed reading is retried in memory; a done round writes one line, never a failed row", async () => {
