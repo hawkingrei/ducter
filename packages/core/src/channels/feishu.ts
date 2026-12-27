@@ -102,13 +102,16 @@ export interface FeishuFrame {
   /** The header { key, value } pairs, in order. */
   headers: [string, string][];
   payload: Uint8Array;
+  /** Reading stopped before the end: what follows, the method included, is unknown. */
+  torn?: true;
 }
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 function varint(out: number[], n: number | bigint) {
-  let v = BigInt(n);
+  // A number that isn't one (a service_id Feishu didn't send as digits) goes out as 0, never a throw.
+  let v = typeof n === "bigint" ? n : BigInt(Math.max(0, Math.floor(n) || 0));
   while (v >= 128n) {
     out.push(Number(v & 127n) | 128);
     v >>= 7n;
@@ -187,31 +190,32 @@ function readHeader(b: Uint8Array): [string, string] {
 }
 export function decodeFeishuFrame(b: Uint8Array): FeishuFrame {
   const f: FeishuFrame = { seqId: 0, logId: 0, service: 0, method: 0, headers: [], payload: new Uint8Array() };
+  const torn = () => ((f.torn = true), f);
   const at = { i: 0 };
   while (at.i < b.length) {
     const t = readVarint(b, at);
-    if (t === undefined) break;
+    if (t === undefined) return torn();
     const field = Math.floor(t / 8);
     const wire = t & 7;
     if (wire === 0) {
       const v = readUint64(b, at);
-      if (v === undefined) break;
+      if (v === undefined) return torn();
       if (field === 1) f.seqId = v;
       else if (field === 2) f.logId = v;
       else if (field === 3) f.service = Number(v);
       else if (field === 4) f.method = Number(v);
     } else if (wire === 2) {
       const n = readVarint(b, at);
-      if (n === undefined || at.i + n > b.length) break;
+      if (n === undefined || at.i + n > b.length) return torn();
       const bytes = b.subarray(at.i, at.i + n);
       at.i += n;
       if (field === 5) f.headers.push(readHeader(bytes));
       else if (field === 8) f.payload = bytes.slice();
     } else if (wire === 1) at.i += 8;
     else if (wire === 5) at.i += 4;
-    else break;
+    else return torn();
   }
-  return f;
+  return at.i > b.length ? torn() : f;
 }
 export const frameHeader = (f: FeishuFrame, key: string) => f.headers.find(([k]) => k === key)?.[1];
 
@@ -591,6 +595,8 @@ export function createFeishu(o: FeishuOpts): Channel {
 
   const handle = async (bytes: Uint8Array, reassemble: Reassembler, on: ChannelEvents) => {
     const frame = decodeFeishuFrame(bytes);
+    // Never taken for a control frame: a message lost that way left no trace (#937).
+    if (frame.torn) return note(`a frame of ${bytes.length} bytes couldn't be read to its end, so it wasn't answered`);
     if (frame.method === 0) {
       if (frameHeader(frame, "type") === "ping" && sock?.readyState === 1) sock.send(feishuPong(frame));
       return;

@@ -1,7 +1,7 @@
 // D622: the partner in the person's own Feishu / Lark app (企业自建应用), over the long
 // connection, against a fake open platform. No real tenant is used.
 import { afterEach, expect, test } from "bun:test";
-import { decodeFeishuFrame, feishuAck } from "../src/channels/feishu.ts";
+import { decodeFeishuFrame, feishuAck, feishuPing } from "../src/channels/feishu.ts";
 import { channelRig, waitFor } from "./channels-rig.ts";
 
 let rig: ReturnType<typeof channelRig> | undefined;
@@ -120,4 +120,15 @@ test("Feishu decodes events and echoes uint64 IDs byte for byte in ACKs", () => 
     const reply = feishuAck(frame, 2);
     expect([...reply.slice(0, ids.length)]).toEqual(ids);
   }
+});
+
+test("a frame cut short is said to be unreadable, never taken for a control frame", () => {
+  const whole = [8, 1, 16, 129, 128, 128, 128, 128, 128, 128, 128, 16, 24, 7, 32, 1, 66, 2, 123, 125];
+  expect(decodeFeishuFrame(Uint8Array.from(whole)).torn).toBeUndefined();
+  // Inside LogID, inside the payload, and an id longer than uint64.
+  for (const bytes of [whole.slice(0, 8), whole.slice(0, -1), [8, ...Array(9).fill(255), 2, 32, 1]]) expect(decodeFeishuFrame(Uint8Array.from(bytes)).torn).toBe(true);
+});
+
+test("a service id that isn't a number still gives a ping", () => {
+  expect(decodeFeishuFrame(feishuPing(Number.NaN))).toMatchObject({ service: 0, method: 0, headers: [["type", "ping"]] });
 });
