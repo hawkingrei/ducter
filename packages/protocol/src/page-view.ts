@@ -51,9 +51,10 @@ export function pageHeaders(): Record<string, string> {
  * Put before the page's own scripts in the frame (the web and the phone): a click on a link to
  * somewhere else asks the window around it to open that outside Ducter; a link within the page
  * (#section) stays in it. The page can undo this only for itself: whatever it posts is checked
- * (pageLink) and opens only http, https or mailto, outside.
+ * (pageLink) and opens only http, https or mailto, outside. D1179: its videos play where they
+ * stand; without the mark, an iPhone plays one only in full screen, and none that starts by itself.
  */
-export const PAGE_LINK_JS = `(function(){function at(e){if(e.button>1)return;var t=e.target,a=t&&t.closest?t.closest("a[href],area[href]"):null;if(!a)return;var raw=a.getAttribute("href")||"";if(/^\\s*(#|javascript:)/i.test(raw))return;var u;try{u=new URL(a.href,document.baseURI)}catch(x){return}if(u.href.split("#")[0]===location.href.split("#")[0])return;e.preventDefault();try{parent.postMessage({ducterPage:"open",href:u.href},"*")}catch(x){}}addEventListener("click",at,true);addEventListener("auxclick",at,true);})();`;
+export const PAGE_LINK_JS = `(function(){function at(e){if(e.button>1)return;var t=e.target,a=t&&t.closest?t.closest("a[href],area[href]"):null;if(!a)return;var raw=a.getAttribute("href")||"";if(/^\\s*(#|javascript:)/i.test(raw))return;var u;try{u=new URL(a.href,document.baseURI)}catch(x){return}if(u.href.split("#")[0]===location.href.split("#")[0])return;e.preventDefault();try{parent.postMessage({ducterPage:"open",href:u.href},"*")}catch(x){}}addEventListener("click",at,true);addEventListener("auxclick",at,true);function inl(){var v=document.querySelectorAll("video:not([playsinline])");for(var i=0;i<v.length;i++)v[i].setAttribute("playsinline","")}try{new MutationObserver(inl).observe(document,{childList:true,subtree:true})}catch(x){}})();`;
 
 const enc = new TextEncoder();
 

@@ -352,7 +352,7 @@ Pixel so it can record the screen**, with the two minutes left and **Skip record
 says **Your turn: tap Start now**, and you get a notification if you're not looking.
 While it records, the pill shows a small red dot and **Recording the screen**. When the task stops
 it, the video is saved on your phone (Movies › Ducter, in Photos) and sent to your Ducter, which
-checks it before the task says it's done; you can play it in the conversation. Stopping the task
+checks it before the task says it's done; you can play it in the conversation: tap it, and it plays right there. Stopping the task
 stops the recording too, and what was recorded is kept.
 
 

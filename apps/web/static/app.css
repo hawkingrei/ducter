@@ -8906,14 +8906,6 @@ dl.call-summary dd { margin: 0; }
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
-.fv-audio {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-}
-.fv-audio audio {
-  width: min(100%, 24.375rem);
-}
 
 /* The composer: 添加文件或图片 / Add files or pictures (the attach mark, D273) first, the tray of what is picked above it. */
 .composer .add-pic {
@@ -11478,7 +11470,46 @@ button.filecard:focus-visible { outline: 2px solid var(--ink); outline-offset: 3
 .fv-table td { white-space: pre-wrap; max-width: 28em; }
 .fv-table :is(td, th).num { text-align: right; }
 .fv-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--sunken) 45%, transparent); }
-.fv-media { height: 100%; display: grid; place-items: center; padding: var(--s4); background: var(--sunken); }
+/* One cell of a definite size: a tall picture is held whole by it (an auto row let it run past the sheet). */
+.fv-media { height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--s4); background: var(--sunken); }
+/* D1179: a video or a sound, played in place: the whole picture on the stage, its controls under it. */
+.fv-body:has(> .player) { overflow: hidden; }
+.player { height: 100%; display: flex; flex-direction: column; background: var(--sunken); }
+.pl-stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--s4); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.pl-stage video { display: block; max-width: 100%; max-height: 100%; border-radius: var(--r-sm); box-shadow: 0 3px 0 var(--line-2); background: #1a130d; }
+.pl-stage video:fullscreen { max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: #000; }
+.pl-over { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.pl-big, .pl-wait { width: 64px; height: 64px; border-radius: 50%; color: var(--ink); background: var(--surface); box-shadow: 0 4px 0 var(--line-2), var(--drop); pointer-events: none; }
+.pl-big { animation: fade-in 160ms var(--ease); }
+.pl-stage:active .pl-big { scale: 0.94; }
+.pl-wait { animation: fade-in 200ms var(--ease) 250ms backwards; }
+.pl-failed { gap: var(--s3); width: min(20em, calc(100% - 48px)); padding: var(--s4); border-radius: var(--r-md); background: var(--surface); box-shadow: 0 4px 0 var(--line-2); text-align: center; color: var(--ink-soft); }
+.pl-failed p { margin: 0; text-wrap: pretty; }
+.pl-bar { flex: none; padding: 2px max(var(--s4), var(--safe-right)) 4px max(var(--s4), var(--safe-left)); background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+/* The whole 44 is the finger's; the groove is what shows. */
+.pl-track { --f: 0; position: relative; height: 44px; margin-bottom: -6px; cursor: pointer; touch-action: none; border-radius: var(--r-sm); -webkit-tap-highlight-color: transparent; }
+.pl-track:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+.pl-track .groove { position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); box-shadow: inset 0 1px 1px var(--line), inset 0 0 0 1px var(--line); }
+.pl-track .groove i { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--f)); }
+.pl-track .thumb { position: absolute; top: 50%; left: calc(var(--f) * (100% - 20px)); width: 20px; height: 20px; margin-top: -10px; border-radius: 50%; background: var(--surface-raised); box-shadow: var(--knob), inset 0 0 0 1.5px var(--ink-soft); transition: scale var(--t-press) var(--ease); }
+.pl-track:active .thumb { scale: 1.2; }
+.pl-keys { display: flex; align-items: center; gap: var(--s1); }
+.pl-keys .grow { flex: 1; }
+.pl-keys .icon-btn { flex: none; width: 44px; height: 44px; color: var(--ink-soft); }
+@media (hover: none) { .pl-keys .icon-btn:hover { background: none; } }
+@media (hover: hover) { .pl-keys .icon-btn:hover { background: var(--sunken); color: var(--ink); } }
+.pl-keys .pl-play { margin-left: -10px; color: var(--ink); }
+.pl-speed { min-width: 44px; height: 44px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.pl-time { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--sm); font-variant-numeric: tabular-nums; color: var(--ink-muted); white-space: nowrap; }
+.pl-time b { font-weight: 700; color: var(--ink); }
+/* A phone on its side: one row, so the picture keeps the height. */
+@media (max-height: 499px) {
+  .pl-bar { display: flex; flex-direction: row-reverse; align-items: center; gap: var(--s3); padding-block: 0; }
+  .pl-track { flex: 1; margin: 0; }
+  .pl-keys .grow { display: none; }
+  .pl-stage { padding: var(--s2); }
+}
+@media (prefers-reduced-motion: reduce) { .pl-big, .pl-wait { animation: none; } }
 .fv-media :is(img, video) { max-width: 100%; max-height: 100%; border-radius: var(--r-sm); box-shadow: 0 3px 0 var(--line-2); background: var(--surface); }
 /* What can't be shown here: the file as a sheet of clay, its kind on it, and Save a copy. */
 .fv-none { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s4); padding: var(--s6) var(--s5); text-align: center; color: var(--ink-soft); }
@@ -26519,6 +26550,11 @@ img[src*="art/fig/sprout"] { filter: none !important; }
   .fv-bar .fv-acts { flex: 1 0 100%; flex-wrap: wrap; justify-content: flex-end; gap: 2px var(--s1); }
   .fv-acts > .btn { flex: none; height: max(36px, calc((1.2em + 20px) * var(--grow, 1))); padding: 0 10px; font-size: var(--sm); }
   .fv-acts > .btn.secondary { padding: 0 14px; }
+  /* D1179: under a player one action stands beside where it came from: the height is the picture's. */
+  .fv-body:has(> .player) ~ .fv-bar { flex-wrap: nowrap; }
+  .fv-body:has(> .player) ~ .fv-bar .from { flex: 0 1 auto; max-width: 62%; height: 44px; }
+  .fv-body:has(> .player) ~ .fv-bar .grow { display: block; }
+  .fv-body:has(> .player) ~ .fv-bar .fv-acts { flex: none; }
 }
 @media (max-width: 699px), (max-height: 639px) {
   .fv-trouble { padding-inline: max(18px, calc(var(--safe-left) + 6px)) max(18px, calc(var(--safe-right) + 6px)); }

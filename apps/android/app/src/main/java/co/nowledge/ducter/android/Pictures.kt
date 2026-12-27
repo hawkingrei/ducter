@@ -6,18 +6,25 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 
 /**
@@ -46,7 +53,43 @@ class Pictures(private val activity: ComponentActivity) {
         return shot?.let { arrayOf(it) }
     }
 
+    /** D1179: a video's full screen: a web view shows none until the app gives it a place. */
+    private var full: View? = null
+    private var fullDone: WebChromeClient.CustomViewCallback? = null
+    private val fullBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = leaveFull()
+    }
+
+    private fun leaveFull() {
+        val v = full ?: return
+        full = null
+        fullBack.isEnabled = false
+        (v.parent as? ViewGroup)?.removeView(v)
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        fullDone?.onCustomViewHidden()
+        fullDone = null
+    }
+
     val chrome = object : WebChromeClient() {
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (full != null) return callback.onCustomViewHidden()
+            full = view
+            fullDone = callback
+            view.setBackgroundColor(Color.BLACK)
+            view.keepScreenOn = true
+            (activity.window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            WindowCompat.getInsetsController(activity.window, view).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+            // Added last, so Back leaves the full screen before anything on the page.
+            fullBack.remove()
+            fullBack.isEnabled = true
+            activity.onBackPressedDispatcher.addCallback(activity, fullBack)
+        }
+
+        override fun onHideCustomView() = leaveFull()
+
         override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             pending?.onReceiveValue(null)
             pending = cb

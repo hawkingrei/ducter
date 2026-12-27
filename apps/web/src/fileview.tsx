@@ -20,7 +20,8 @@ import { MarkdownHtml } from "./mermaid-view.tsx";
 import { findAll, rangeOf, textMap } from "./fileview-find.ts";
 import { PdfBody } from "./fileview-pdf.tsx";
 import { PageBody, textWaits } from "./page-frame.tsx";
-import { mediaFetch, mediaUrl } from "./media-fresh.ts";
+import { mediaFetch } from "./media-fresh.ts";
+import { Player, primePlay } from "./player.tsx";
 import { title } from "./store.ts";
 import { Facts, IconBtn } from "./controls.tsx";
 import { FileBadge } from "./filecard.tsx";
@@ -32,6 +33,9 @@ const handheld = () => typeof navigator !== "undefined" && /iPhone|iPad|Android/
 
 /** Opens a file in the viewer, growing out of the card it was opened from. */
 export function openFile(m: MediaRef, el?: HTMLElement) {
+  // D1179: a video or a sound starts inside this tap.
+  const plays = pagesRef(m) ? undefined : fileView(m);
+  if (plays === "video" || plays === "audio") primePlay(m, plays === "audio", el);
   A.fileView = { ref: m, ...(el ? { from: el.getBoundingClientRect() } : {}) };
   A.changed();
 }
@@ -624,14 +628,9 @@ export function FileViewer() {
     ) : kind === "pdf" ? (
       <PdfBody m={asPdf ?? m} onPages={setPages} onFail={() => setPdfFailed(true)} />
     ) : kind === "video" ? (
-      <div class="fv-media">
-        <video src={mediaUrl(m)} controls playsInline preload="metadata" />
-      </div>
+      <Player m={m} name={name} pull={{ down: onDown, move: onMove, up: onUp }} />
     ) : kind === "audio" ? (
-      <div class="fv-media fv-audio">
-        <FileBadge m={m} size={56} />
-        <audio src={mediaUrl(m)} controls preload="metadata" />
-      </div>
+      <Player m={m} name={name} sound pull={{ down: onDown, move: onMove, up: onUp }} />
     ) : kind === "picture" ? (
       <div class="fv-media">
         <img src={got.pic} alt={name} draggable={false} />
@@ -666,7 +665,8 @@ export function FileViewer() {
               <span class="lbl">{source ? t("file.formatted") : t("file.source")}</span>
             </button>
           )}
-          {kind !== "none" && (
+          {/* D1179: a video has its own full screen; two of one mark would be one too many. */}
+          {kind !== "none" && kind !== "video" && (
             <IconBtn cls="fv-fill" label={t(fill ? "file.unfill" : "file.fill")} tip={t(fill ? "file.unfill.key" : "file.fill.key", /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘Return" : "Ctrl+Enter")} pressed={fill} onClick={toggleFill}>
               <FillMark on={fill} />
             </IconBtn>
