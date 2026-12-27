@@ -53,6 +53,31 @@ export function textOf(body: unknown): string {
   return out.join("\n").slice(0, MAX_INDEXED_CHARS);
 }
 
+/**
+ * D1178: what a start looks for among the task events: the keys recovery reads (a session id, a switch, what a task
+ * was owed) and the name of a review's report. A few thousand rows carry one; hel has 265,000 that don't, and walking
+ * them all, once per reader, was half of its 42 s start. A partial index holds just the marked ones.
+ * A reader asking for a key that isn't here still gets its answer, from the walk.
+ */
+export const MARKED_KEYS = ["sessionId", "accountMoved", "compaction_ended", "switched", "folder", "owed", "carried", "handedBack", "unsent", "open", "letGo", "settled", "heard", "waits", "goOn", "stands", "line"] as const;
+export const MARKED_TEXT = "review_report";
+// Literal, never bound: SQLite uses a partial index only when the query repeats its condition word for word.
+const MARKED = `kind = 'task_event' AND (${[...MARKED_KEYS.map((k) => JSON.stringify(k)), MARKED_TEXT].map((x) => `instr(body, '${x}') > 0`).join(" OR ")})`;
+const MARKED_INDEX = `CREATE INDEX events_marked ON events(seq) WHERE ${MARKED}`;
+const markedKeys: ReadonlySet<string> = new Set(MARKED_KEYS);
+
+/** The index as this version means it: made once, made again when the marks change. False: read without it. */
+function markedIndex(db: Database): boolean {
+  try {
+    const now = (db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'events_marked'").get() as { sql: string } | null)?.sql;
+    if (now !== MARKED_INDEX) db.transaction(() => db.exec(`DROP INDEX IF EXISTS events_marked; ${MARKED_INDEX};`))();
+    return true;
+  } catch (err) {
+    console.warn(`[log] the index of marked events couldn't be made, so a start reads every one: ${(err as Error).message}`);
+    return false;
+  }
+}
+
 export function openLog(opts: { path: string; persona: string; clock?: Clock }): SqliteLog {
   const clock = opts.clock ?? realClock;
   const db = new Database(opts.path, { create: true });
@@ -112,6 +137,8 @@ export function openLog(opts: { path: string; persona: string; clock?: Clock }):
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     })();
   }
+
+  const hasMarked = markedIndex(db);
 
   const insert = db.prepare(
     "INSERT INTO events (seq, ts, persona, stream, origin, kind, body, supersedes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -202,12 +229,16 @@ export function openLog(opts: { path: string; persona: string; clock?: Clock }):
       // D1055: a key the caller needs, matched in SQLite so the rows without it are never parsed.
       if (has?.length) (where.push(`(${has.map(() => "instr(body, ?) > 0").join(" OR ")})`), args.push(...has.map((k) => JSON.stringify(k))));
       if (text) (where.push("instr(body, ?) > 0"), args.push(text));
+      // D1178: every task's events at once, for marks the index holds. One task's own go by its stream.
+      const marked = hasMarked && !stream && kinds?.length === 1 && kinds[0] === "task_event" && (has?.length ? has.every((k) => markedKeys.has(k)) : text === MARKED_TEXT);
+      if (marked) where.push(MARKED);
+      const from = marked ? "events INDEXED BY events_marked" : "events";
       const cond = where.length ? `WHERE ${where.join(" AND ")}` : "";
       // With a start point read forward; otherwise return the latest `limit` events, oldest first.
       const sql =
         fromSeq != null
-          ? `SELECT * FROM events ${cond} ORDER BY seq ASC LIMIT ?`
-          : `SELECT * FROM (SELECT * FROM events ${cond} ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC`;
+          ? `SELECT * FROM ${from} ${cond} ORDER BY seq ASC LIMIT ?`
+          : `SELECT * FROM (SELECT * FROM ${from} ${cond} ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC`;
       return (db.query(sql).all(...args, limit) as Row[]).map(toEvent);
     },
 
