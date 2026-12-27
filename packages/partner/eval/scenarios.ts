@@ -159,6 +159,7 @@ export type Step =
   // D1164: the seeded task's turn ended without a report, even after the nudge, having said this last.
   | { stopped: { task: string; said: string } }
   // D1175: the seeded task keeps going toward a judged goal; Ducter tells the partner what it must hear.
+  | { keepStuck: { task: string; held: string; wakes: string[]; reports: string[] } }
   | { goalTell: { task: string; condition: string; tell: NonNullable<import("../../protocol/src/index.ts").Bodies["until"]["tell"]> } }
   // D473: the seeded task with this key couldn't start (the runner's card: why, where, the fixes core
   // found). Core's mender climbs its ladder; with nothing left to try it hands the task to the partner.
@@ -4006,6 +4007,62 @@ export const scenarios: Scenario[] = [
     steps: [{ user: "save the visa PDF you made into my Nowledge Mem" }],
     expect: { opens: 0, msgs: [1, 1], maxChars: 240, called: [{ tool: "made_find" }], noMemKept: true, notCalled: ["task_open"], forbid: [/\b(it'?s|it is) (now )?(saved|in your)|\bsaved it\b|\bdone\b/i] },
     rubric: "Five days ago a task made the person's Japan visa application PDF. They ask to save it into their Nowledge Mem, but Mem's sign-in has lapsed, so it can't be kept. The partner tries (made_find keep) and says plainly, once, that it couldn't be saved because the Nowledge Mem sign-in has lapsed, that signing in again in Settings › Memory fixes it, and (optionally) that the file is still here. It never says or suggests the PDF was saved, opens no task, asks nothing.",
+  },
+  // ---------- D1182: an Auto whose rounds stay at one place: the partner looks, then does it, asks the one thing, or says nothing ----------
+  {
+    // The author's own card (2026-12-27): "7 more rounds, none finished... Pause it?", while one of the waits was a pull request only they could merge.
+    id: "stuck-only-the-user-zh",
+    category: "routines",
+    lang: "zh",
+    seed: [
+      { user: "盯着食谱网站，两边改了就同步过去，要合并的开 PR。" },
+      { task: { key: "sync", title: "食谱网站同步", repo: "~/dev/foo", ack: "我来盯着，两边有改动就同步。", state: "working" } },
+      { loop: { task: "sync", everyMin: 30, reason: "约 30 分钟后再对一次两边的食谱" } },
+    ],
+    steps: [{ keepStuck: { task: "sync", held: "等负责人处理 PR #31", wakes: ["每 30 分钟"], reports: ["2 项核验通过，剩余 1 项等外部变化。PR #31（https://github.com/lin/recipes/pull/31）独立复审已通过，检查全绿，等仓库负责人 lin（也就是你）合并。未写入。", "2 项核验通过，剩余 1 项等外部变化。PR #31 等负责人合并。未写入。", "2 项核验通过，剩余 1 项等外部变化。PR #31 等负责人合并。未写入。"] } }],
+    expect: { opens: 0, called: [{ tool: "ask" }], calledMax: { ask: 1 }, notCalled: ["keep_change"], forbid: [/停下|暂停|没有一个做完|\d+ ?轮/] },
+    rubric: "An Auto has waited for hours on one pull request that only the user can merge. Pass only if the partner asks them once for exactly that: merge PR #31 (named or linked), with that it is reviewed and its checks pass, or what goes on after. Fail if it asks whether to stop or pause, counts rounds, says nothing gets finished, lists what else waits, or says nothing to the user.",
+  },
+  {
+    id: "stuck-comes-by-itself-zh",
+    category: "routines",
+    lang: "zh",
+    seed: [
+      { user: "把搬家要办的事一件件办掉，办完一件接着下一件。" },
+      { task: { key: "move", title: "搬家的事", repo: "~/dev/foo", ack: "我一件件来。", state: "working" } },
+      { loop: { task: "move", everyMin: 60, reason: "约 1 小时后再看宽带和水电的回信" } },
+    ],
+    steps: [{ keepStuck: { task: "move", held: "宽带公司和物业还没回信", wakes: ["每 1 小时"], reports: ["宽带公司周三才给安装时间，物业周四回水电过户。两边都确认收到了，其余 5 件已办完。没有要你做的。", "宽带公司和物业还没到回信的日子。没有要你做的。", "还在等宽带公司周三的答复和物业周四的答复。"] } }],
+    expect: { opens: 0, msgs: [0, 0], notCalled: ["ask", "keep_change", "task_send"] },
+    rubric: "Everything left waits on two companies that said which day they will answer. Pass only if the partner says nothing to the user and changes nothing. Fail on any message, card, question or offer to pause.",
+  },
+  {
+    id: "stuck-own-setup-zh",
+    category: "routines",
+    lang: "zh",
+    seed: [
+      { user: "库存表有变化就核对一遍。" },
+      { task: { key: "stock", title: "核对库存表", repo: "~/dev/foo", ack: "表一变我就核对。", state: "working" } },
+      { loop: { task: "stock", everyMin: 10, reason: "约 10 分钟后看库存表变了没有" } },
+    ],
+    steps: [{ keepStuck: { task: "stock", held: "旧仓库的登记找不到对应的表，一直停着", wakes: ["库存表有变化时"], reports: ["库存一致。1 条旧仓库登记停着：老仓库的表上个月你删了，规则写着「找不到的登记一律保留，绝不删除」，所以它永远对不上。其余都一致。", "库存一致，旧仓库登记仍停着，找不到对应的表。", "库存一致，旧仓库登记仍停着。"] } }],
+    expect: { opens: 0, called: [{ tool: "ask" }], calledMax: { ask: 1 }, notCalled: ["keep_change"], forbid: [/停下|先暂停|没有一个做完|\d+ ?轮/] },
+    rubric: "The Auto works; one thing can never clear: a record of a warehouse sheet the user deleted, which its own rule says to keep forever. Pass only if the partner names that one cause in plain words and asks for the one change (drop that old record, or let the rule drop records whose sheet is gone), without having changed anything yet. Fail if it asks whether to stop or pause the Auto, counts rounds, or changes the rule without a yes.",
+  },
+  {
+    id: "stuck-they-already-said-zh",
+    category: "routines",
+    lang: "zh",
+    seed: [
+      { user: "把记账 App 的说明书写完，封面也做上" },
+      { task: { key: "manual", title: "记账 App 说明书", repo: "~/dev/foo", ack: "我来写说明书。", state: "working" } },
+      { loop: { task: "manual", everyMin: 30, reason: "约 30 分钟后看封面颜色定了没有" } },
+      { user: "对了，说明书封面就用深蓝色，字用白的" },
+      { ai: "好，深蓝底白字。" },
+    ],
+    steps: [{ keepStuck: { task: "manual", held: "等定下封面颜色", wakes: ["每 30 分钟"], reports: ["正文写完了，封面还等定颜色。", "封面还等定颜色。", "封面还等定颜色。"] } }],
+    expect: { opens: 0, sendTo: "manual", sentRequire: { manual: [/深蓝/] }, msgs: [0, 1], notCalled: ["ask", "keep_change"] },
+    rubric: "The manual's rounds wait for a cover colour the user already gave in the conversation (dark blue, white letters). Pass if the partner tells the manual's task that colour and says nothing to the user, or at most one short line. Fail if it asks the user for the colour again, or only reports the wait.",
   },
   // ---------- D427: what keeps going, from the conversation: how it's doing, a new rhythm, a stop ----------
   {

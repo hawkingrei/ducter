@@ -100,14 +100,10 @@ const W = {
     // D1130: what holds it (or why what it waits for can't come), then the one thing the Go does.
     ruleHeld: "「{title}」最近 {n} 轮没有一个做完，卡在{held}。",
     ruleDead: "「{title}」最近 {n} 轮没有一个做完：{held}。按现在的要求等不到，因为{end}。",
-    ruleTold: "「{title}」又 {n} 轮没有一个做完，还是卡在{held}。你之前说过的已经转告它了，仍然没推进。",
     ruleAdd: "给它加这条规则？「{rule}」",
     ruleSwap: "现在的规则：「{old}」\n\n换成这条？「{rule}」",
-    rulePause: "先让它停下？",
     ruleGo: "加上这条",
     ruleSwapGo: "换成这条",
-    rulePauseGo: "先停下",
-    rulePauseHold: "接着跑",
     toldLine: "这件事对方已经说过（{at}），照里面说到这件事的部分做，更早的要求和它不一样时以它为准：「{said}」",
     ruleHold: "先不改",
     writesQ: "让「{title}」以后每一轮直接改代码？推分支、开 PR 仍按你说过的「不用问我」来，别的往外发的事照旧先问你。",
@@ -150,14 +146,10 @@ const W = {
     skip: { budget: "This month's usage is used up, so it didn't run", missed: "It was missed", previous_running: "The previous round was still running, so it didn't run", daily_cap: "It has run as many times as it may today, so it didn't run", not_ready: "Where it runs wasn't ready, so it didn't run", unread: "Earlier results haven't been read, so it didn't run" },
     ruleHeld: "“{title}” finished nothing in its last {n} rounds. What holds it: {held}.",
     ruleDead: "“{title}” finished nothing in its last {n} rounds: {held}. As its rules stand, that never comes: {end}.",
-    ruleTold: "“{title}” finished nothing in {n} more rounds, and the same thing holds it: {held}. It was told what you said before, and still nothing moved.",
     ruleAdd: "Add this rule? “{rule}”",
     ruleSwap: "Its rule now: “{old}”\n\nReplace it with this? “{rule}”",
-    rulePause: "Pause it for now?",
     ruleGo: "Add the rule",
     ruleSwapGo: "Replace it",
-    rulePauseGo: "Pause it",
-    rulePauseHold: "Keep it running",
     toldLine: "The person already said this ({at}). Go by the part of it that is about this work, and where something older differs, this holds: “{said}”",
     ruleHold: "Not now",
     writesQ: "Let “{title}” change code in each round from now on? Pushing branches and opening PRs still follow what you said may go without asking; anything else outward still asks you first.",
@@ -482,7 +474,7 @@ export function keepMovingAsk(ask: (prompt: string) => Promise<{ text: string }>
     const line = (tag: string, x: KeepMovingLine) => `<${tag} id="${x.id}" at="${x.at}"${x.suggested ? ' from="suggested by Ducter, taken by the person"' : ""}>${x.text}</${tag}>`;
     const prompt = [
       "Ducter keeps on with work for a person, round after round. Read what its last rounds reported and say whether the work is getting finished, and if not, what would honestly free it.",
-      "It is moving when, over these rounds, items reached the end the person asked for (sent, booked, merged, delivered, a daily result written), or one large item clearly gets nearer to it with new results. It is not moving when nothing reached that end and the rounds keep stopping at the same kind of gate or wait, even if each names another item or says it in new words, or when work is started and left.",
+      "It is moving when, over these rounds, any item reached the end the person asked for (sent, booked, merged, delivered, a daily result written), however many others still wait, or one large item clearly gets nearer to it with new results. Work that watches something or keeps two things in step is moving when its rounds looked and there was nothing to do: that is its good news; but not when round after round names the same thing left waiting. It is not moving when nothing reached that end and the rounds keep stopping at the same kind of gate or wait, even if each names another item or says it in new words, or when work is started and left.",
       "You get two lists, each line with its time. <rule>: what is in force for this work. <word>: what the person said lately, about anything; use only those that bear on this work. Where two differ, the later one holds; the person's own words count for more than a rule marked as suggested by Ducter.",
       "When it is not moving, first say held: what holds it, one plain clause naming the gate (at most 30 Chinese characters, or 15 words). Then choose the first of these that is true:",
       '1. "said": a rule or a word already says what to do at this gate, and the rounds aren\'t doing it. This is the usual case. Give ids: the one to three lines that settle this very gate, the latest first; a word that asks for other work, or a new piece of work, never does. Never write again, in other words, something already said.',
@@ -495,7 +487,7 @@ export function keepMovingAsk(ask: (prompt: string) => Promise<{ text: string }>
       `<work>${w.work.slice(0, 200)}</work>`,
       ...w.rules.map((x) => line("rule", x)),
       ...w.words.map((x) => line("word", x)),
-      ...w.rounds.map((r) => `<round at="${r.at}">${r.text.slice(0, 500)}</round>`),
+      ...w.rounds.map((r) => `<round at="${r.at}">${r.text.slice(0, 900)}</round>`),
     ].join("\n");
     const { text } = await ask(prompt);
     const j = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? "") as Record<string, unknown>;
@@ -1243,6 +1235,13 @@ export function createKeeps(o: {
   /** At a start: the "End it?" cards of before D1141 close, and a done nobody read is read. */
   function readLeftDone() {
     if (!booted) return;
+    // D1182: "Pause it?" is no longer asked: an open one closes, and the partner looks instead.
+    for (const a of [...asksOpen.values()]) {
+      const k = a.keepId && a.ask === "rule" ? byId.get(a.keepId) : undefined;
+      if (!k || !log.read({ stream: "channel", kinds: ["decision"], has: ["keep"], limit: READ_MAX }).some((e) => ((d) => d.decisionId === a.decisionId && d.keep?.pause)(e.body as Bodies["decision"]))) continue;
+      closeKeepAsks(k.keepId, "rule");
+      if (k.life === "on" && k.moving?.held) stuck(k, { held: k.moving.held }, roundsDone(k).slice(0, MOVING_N));
+    }
     for (const a of [...asksOpen.values()]) if (a.keepId && a.ask === "stall") closeKeepAsks(a.keepId, "stall");
     for (const k of byId.values()) {
       const taskId = k.life === "on" ? loopTask(k) : undefined;
@@ -1256,6 +1255,8 @@ export function createKeeps(o: {
   /** Read every six finished rounds; a day's worth after a card, so Not now is not asked again at once. */
   const MOVING_N = 6;
   const MOVING_AGAIN_MS = 24 * 3_600_000;
+  /** D1182: after the partner looked into it, longer: what it found stands until something changes. */
+  const LOOKED_AGAIN_MS = 3 * MOVING_AGAIN_MS;
   let movingAsk: KeepMovingAsk | undefined;
   let goOnAsk: KeepGoOnAsk | undefined;
   const movingAsking = new Set<string>();
@@ -1338,7 +1339,7 @@ export function createKeeps(o: {
       const m = k.moving;
       // A record from before D1130 held a card whenever it held anything.
       const asked = m?.asked ?? (m?.held && m.under === undefined ? m.at : undefined);
-      if (asked && clock.now() - Date.parse(asked) < MOVING_AGAIN_MS) continue;
+      if (asked && clock.now() - Date.parse(asked) < (m?.looked ? LOOKED_AGAIN_MS : MOVING_AGAIN_MS)) continue;
       const rounds = roundsDone(k);
       // Rounds under older words say nothing about the rules now.
       // Which round was read last is known by the round itself: two can share a time.
@@ -1348,17 +1349,20 @@ export function createKeeps(o: {
       readMoving(k, work, fresh.slice(0, 12), (a, cur, lines) => {
         const under = underOf(cur);
         const at = iso(clock.now());
-        const base = { at, round: rounds[0]!.key ?? rounds[0]!.at, under, ...(asked ? { asked } : {}) };
+        const base = { at, round: rounds[0]!.key ?? rounds[0]!.at, under, ...(asked ? { asked, ...(m?.looked ? { looked: true as const } : {}) } : {}) };
         if (!a || a.moving) return put({ ...cur, moving: base });
         // The words can't take the rule: nothing is asked its Go couldn't do.
         const rule = "rule" in a ? a.rule : undefined;
         if (rule && [...cur.said, ...rule].length + 2 > KEEP_SAID_MAX) return put({ ...cur, moving: base });
         const told = "said" in a ? a.said.flatMap((id) => lines.filter((x) => x.id === id).map(({ at, text }) => ({ at, text }))) : undefined;
-        // The reading before found the same rules and asked nothing, and still nothing finishes: now the person hears it.
+        // The reading before found the same rules and asked nothing, and still nothing finishes: now it is looked into.
         const again = !!m?.held && m.asked !== m.at && m.under === under;
         const quiet = !rule && !("end" in a && a.end) && !again;
-        put({ ...cur, moving: { ...base, held: a.held, ...(quiet ? {} : { asked: at }), ...(told ? { told } : {}) } });
-        if (!quiet) makeRuleAsk(cur, Math.min(fresh.length, 12), a, again && !!(m?.told || told), askRoundOf(cur, rounds[0]));
+        const { looked: _l, ...rest } = base;
+        put({ ...cur, moving: { ...(quiet ? base : rest), held: a.held, ...(quiet ? {} : { asked: at, ...(rule ? {} : { looked: true as const }) }), ...(told ? { told } : {}) } });
+        if (rule) makeRuleAsk(cur, Math.min(fresh.length, 12), { ...a, rule } as never, askRoundOf(cur, rounds[0]));
+        // D1182: with no rule to offer there is nothing the person could judge from here: the partner looks first.
+        else if (!quiet) stuck(cur, a, fresh.slice(0, 12), told ?? m?.told);
         else if (told) tellNow(cur, told);
       });
     }
@@ -1415,29 +1419,45 @@ export function createKeeps(o: {
     const card = k.from.kind === "loop" ? tasks.get(k.from.taskId) : undefined;
     if (card && AT_WORK.has(card.attention)) void o.tell?.(card.taskId, told.map((x) => fill(words(W, lang()).toldLine, { at: whenWords(x.at), said: x.text })).join("\n")).catch(() => false);
   }
-  function makeRuleAsk(k: KeepBody, n: number, a: Exclude<KeepMovingAnswer, { moving: true }>, heard: boolean, round?: KeepAskRound) {
+  /** D1182: its rounds stay at one place and no rule would free it. To the partner, never a card: it can look, and act. */
+  function stuck(k: KeepBody, a: { held: string; end?: string }, rounds: Round[], told?: { at: string; text: string }[]) {
+    if (!rounds.length) return;
+    const body: Bodies["keep_stuck"] = {
+      keepId: k.keepId,
+      title: k.title,
+      held: a.held,
+      ...(a.end ? { end: a.end } : {}),
+      n: rounds.length,
+      since: rounds.at(-1)!.at,
+      ...(rounds[0]!.taskId ? { taskId: rounds[0]!.taskId } : {}),
+      wakes: k.wakes.map((w) => (w.kind === "every" ? `every ${Math.round(w.everyMs / 60_000)} min` : "words" in w && w.words ? w.words : w.kind === "arrives" ? "as work comes" : "on its own clock")),
+      reports: rounds.slice(0, 3).map((r) => ({ at: r.at, text: r.report!.slice(0, 1500) })),
+      ...(told?.length ? { told: told.map((t) => t.text.slice(0, 300)) } : {}),
+    };
+    log.append({ stream: `keep:${k.keepId}`, origin: "system", kind: "keep_stuck", body, ...(k.persona ? { persona: k.persona } : {}) } as never);
+  }
+  function makeRuleAsk(k: KeepBody, n: number, a: { held: string; rule: string; old?: string; end?: string }, round?: KeepAskRound) {
     const w = words(W, lang());
     const id = newDecisionId();
-    const [rule, old, end] = ["rule" in a ? a.rule : undefined, "old" in a ? a.old : undefined, "end" in a ? a.end : undefined];
-    const head = fill(end ? w.ruleDead : heard && !rule ? w.ruleTold : w.ruleHeld, { title: k.title, n: String(n), held: a.held, end: end ?? "" });
-    const tail = !rule ? w.rulePause : fill(old ? w.ruleSwap : w.ruleAdd, { rule, old: old ?? "" });
+    const { rule, old, end } = a;
+    const head = fill(end ? w.ruleDead : w.ruleHeld, { title: k.title, n: String(n), held: a.held, end: end ?? "" });
+    const tail = fill(old ? w.ruleSwap : w.ruleAdd, { rule, old: old ?? "" });
     // What holds it, then what is asked: a paragraph each, so the rules read apart.
     const question = `${head}\n\n${tail}`;
     const body: Bodies["decision"] = {
       decisionId: id,
       question,
-      goLabel: !rule ? w.rulePauseGo : old ? w.ruleSwapGo : w.ruleGo,
-      holdLabel: rule ? w.ruleHold : w.rulePauseHold,
+      goLabel: old ? w.ruleSwapGo : w.ruleGo,
+      holdLabel: w.ruleHold,
       defaultOption: "hold",
       reversible: true,
-      keep: { id: k.keepId, title: k.title, ask: "rule", ...(rule ? { rule, ...(old ? { old } : {}) } : { pause: true as const }), ...(round ? { round } : {}) },
+      keep: { id: k.keepId, title: k.title, ask: "rule", rule, ...(old ? { old } : {}), ...(round ? { round } : {}) },
     };
     log.append({ stream: "channel", origin: "system", kind: "decision", body, ...(k.persona ? { persona: k.persona } : {}) } as never);
     asksOpen.set(id, { decisionId: id, keepId: k.keepId, question, ask: "rule", open: true });
   }
-  /** The person's Go on that card: the rule joins their words, takes the old one's place, or it pauses. */
+  /** The person's Go on that card: the rule joins their words, or takes the old one's place. */
   async function takeRule(k: KeepBody, c: NonNullable<Bodies["decision"]["keep"]>) {
-    if (c.pause) return void (await act(k.keepId, { action: "pause" }));
     if (!c.rule) return;
     // Where the old words are another Auto's (the one it works for), or gone, the new ones join as the latest.
     if (!c.old || !k.said.includes(c.old)) return void (await change(k.keepId, { also: c.rule }, { by: "you" }));

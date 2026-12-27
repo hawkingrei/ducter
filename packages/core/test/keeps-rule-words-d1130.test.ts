@@ -5,7 +5,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Bodies } from "@ducter/protocol";
-import { startCore, type Core } from "../src/core.ts";
+import { startCore, triggersPartner, type Core } from "../src/core.ts";
 import { FakeClock } from "../src/clock.ts";
 import { keepMovingAsk, type KeepMovingAnswer, type KeepMovingAsk } from "../src/keeps.ts";
 import { openLog } from "../src/log.ts";
@@ -73,6 +73,7 @@ async function boot(answer: (w: In, n: number) => KeepMovingAnswer | Promise<Kee
   function cards() {
     return all("decision").filter((d) => d.keep?.ask === "rule");
   }
+  const stuck = () => core.log.read({ kinds: ["keep_stuck"], limit: 100 });
   const back = () => all("decision_resolved").find((r) => r.decisionId === cards().at(-1)?.decisionId);
   const go = async () => {
     core.log.append({ stream: "channel", origin: "user", kind: "decision_resolved", body: { decisionId: cards().at(-1)!.decisionId, option: "go", by: "user" } } as never);
@@ -83,7 +84,7 @@ async function boot(answer: (w: In, n: number) => KeepMovingAnswer | Promise<Kee
     for (let n = from; n < from + 6; n++) round(core.log as never, n, `第 ${n} 周，还在等你看过。`);
     await look();
   };
-  return { core, clock, asked, keep, cards, back, go, hears, look, more };
+  return { core, clock, asked, keep, cards, stuck, back, go, hears, look, more };
 }
 const NEW: KeepMovingAnswer = { moving: false, held: "每次都等你看过", rule: "两百块以内的直接下单。" };
 const FREE = "以后买菜两百块以内的直接下单，不用给我看。";
@@ -117,14 +118,47 @@ test("what they already said is told to each round, in their words with the time
   expect(h.keep().said).not.toContain(FREE); // told, never added to what they asked for
 });
 
-test("told twice over and still nothing finishes: the person hears it, and Go pauses it", async () => {
+test("D1182: told twice over and still nothing finishes: the partner looks into it, and the person is asked nothing", async () => {
   const h = await boot((w) => ({ moving: false, held: "每次都等你看过", said: [w.words[0]!.id] }), (log) => say(log, FREE));
+  expect(h.stuck()).toHaveLength(0);
   await h.more(7);
-  expect(h.cards()).toHaveLength(1);
-  expect(h.cards()[0]).toMatchObject({ defaultOption: "hold", goLabel: "先停下", keep: { ask: "rule", pause: true } });
-  expect(h.cards()[0]!.question).toContain("每次都等你看过");
-  await h.go();
-  expect(h.keep().life).toBe("paused");
+  expect(h.cards()).toHaveLength(0);
+  expect(h.stuck()).toHaveLength(1);
+  const b = h.stuck()[0]!.body as Bodies["keep_stuck"];
+  expect(b).toMatchObject({ keepId: h.keep().keepId, held: "每次都等你看过", n: 6, told: [FREE], taskId: "t_s_12" });
+  expect(b.reports.map((r) => r.text)).toEqual([12, 11, 10].map((n) => `第 ${n} 周，还在等你看过。`));
+  expect(triggersPartner(h.stuck()[0]!)).toBe(true);
+  expect(h.keep().life).toBe("on");
+  // Looked into once: the same standstill isn't handed over again the next day, only after three.
+  await h.more(13);
+  h.clock.advance(25 * HOUR);
+  await h.more(19);
+  expect(h.stuck()).toHaveLength(1);
+  h.clock.advance(48 * HOUR);
+  await h.more(25);
+  await h.more(31);
+  expect(h.stuck()).toHaveLength(2);
+  expect(h.cards()).toHaveLength(0);
+});
+
+test("D1182: a wait that can never come, with no rule to offer, goes to the partner at once with why", async () => {
+  const h = await boot(() => ({ moving: false, held: "等到货日期", end: "这家店已经关了" }));
+  expect(h.cards()).toHaveLength(0);
+  expect(h.stuck().map((e) => e.body)).toMatchObject([{ held: "等到货日期", end: "这家店已经关了" }]);
+});
+
+test("D1182: a Pause it? card from before closes at the start, and the partner looks instead", async () => {
+  const h = await boot(
+    () => ({ moving: true }),
+    (log) => {
+      const keepId = "kp_old";
+      const at = new Date().toISOString();
+      log.append({ stream: `keep:${keepId}`, origin: "system", kind: "keep", body: { keepId, persona: "default", title: "买菜", said: "每周把菜买了", from: { kind: "routine", routineId: "rt_digest" }, run: "fresh", wakes: [{ kind: "at", words: "每周五" }], life: "on", createdAt: at, made: "keep_make", moving: { at, round: "run:s6", held: "等你看过", asked: at } } } as never);
+      log.append({ stream: "channel", origin: "system", kind: "decision", body: { decisionId: "d_old", question: "先让它停下？", goLabel: "先停下", holdLabel: "接着跑", defaultOption: "hold", reversible: true, keep: { id: keepId, title: "买菜", ask: "rule", pause: true } } } as never);
+    },
+  );
+  expect(h.core.log.read({ kinds: ["decision_resolved"], limit: 100 }).map((e) => e.body)).toContainEqual({ decisionId: "d_old", option: "hold", by: "ended", settled: true });
+  expect(h.stuck().map((e) => (e.body as Bodies["keep_stuck"]).held)).toEqual(["等你看过"]);
 });
 
 test("a wait that can't come true is named on the card", async () => {

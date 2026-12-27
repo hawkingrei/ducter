@@ -1072,6 +1072,9 @@ export interface Bodies {
   // D620: a doorbell rang for a Keep, on stream keep:<keepId>: when, and the caller's own short
   // "about" label when it gave one. Never a request body: the body is never read at all.
   keep_ring: { keepId: string; at: string; label?: string };
+  // D1182: an Auto's rounds stay at one place and no rule would free it. To the partner, which looks into it: `held`,
+  // `end` (why its wait can never come) and `told` (their words its rounds already heard) are a small model's reading.
+  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[] };
   // A firing: "started" opens a run task; "skipped" records a firing that could not run (with how
   // many were coalesced into it); "done"/"failed" close a run from its task's final report.
   // D245: lateMin: it started that many minutes after its time (>= 15; its brief said so).

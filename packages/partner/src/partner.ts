@@ -593,6 +593,7 @@ export function isTrigger(e: LogEvent, decisionFor?: (id: string) => Bodies["dec
     if (b.change === "new" && b.offered) return false;
   }
   if (e.kind === "web_look") return (e.body as Bodies["web_look"]).state !== "looking"; // D380
+  if (e.kind === "keep_stuck") return true; // D1182
   if (e.kind === "waiter") {
     const w = e.body as Bodies["waiter"];
     if (w.routineId) return false;
@@ -8585,7 +8586,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     const from = handledSeq + 1;
     const wanted = (e: LogEvent) => isTrigger(e, (id) => ctx.decision(id)) && (!core.mine || core.mine.event(e));
     const missed = core.log
-      .read({ fromSeq: from, limit: 200, kinds: ["user_msg", "chat_other", "decision_resolved", "report", "waiter", "until", "routine", "bridge_msg", "web_look"] })
+      .read({ fromSeq: from, limit: 200, kinds: ["user_msg", "chat_other", "decision_resolved", "report", "waiter", "until", "routine", "bridge_msg", "web_look", "keep_stuck"] })
       .filter(wanted);
     // #267: a staged write's outcome is read on its own, never in the one window of the person's
     // messages: a day of background connection reads can't crowd it out. Pages, so the outcome is

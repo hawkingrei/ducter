@@ -143,6 +143,8 @@ export interface KeepBody {
     held?: string;
     /** D1130: when its last card about this was asked (the quiet after it runs from here). */
     asked?: string;
+    /** D1182: `asked` was a look by the partner, not a card. */
+    looked?: true;
     /** D1130: the changes of its rules this was read under; another change makes it old. */
     under?: string;
     /** D1130: the person's own words, already said, that settle what held it: each round hears them until the next reading. */
