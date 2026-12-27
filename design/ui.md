@@ -559,7 +559,7 @@ line in the needs-you ink with Details, then, on the ask whose default comes soo
 The other open asks gather in one 13pt line, "还有 1 个等你定 › / 1 more waiting on you ›" and
 "都按默认 · 2 / Go on all defaults · 2". The count shows only in the header. An answered ask
 keeps its question and says the outcome once. Time lines (12pt, centered, muted) stand before
-the first message and wherever 15 minutes passed. Short code tokens in a message never break
+the first message, wherever 15 minutes passed, and at the first message of each half hour (D1183). Short code tokens in a message never break
 mid-word; only a long path may wrap.
 
 **The waiting line (D104, D425).** While the user waits on a reply, the clay partner (32pt) and

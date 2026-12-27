@@ -13,19 +13,24 @@ import type { CustomFigureInfo } from "@ducter/protocol/src/partners.ts";
 import type { Me } from "./conn.ts";
 
 export const GLANCE_KEY = "ducter.glance.v1";
+/** 2 (D1183): it says what it holds the conversation through (`to`). One from before may have a hole
+ *  nothing can see, so it is not used: the page starts from the home's own newest stretch once. */
+const VERSION = 2;
 /** Newest channel events kept (a fresh hello replays 200). */
 export const GLANCE_EVENTS = 400;
 /** Past this the oldest half goes (localStorage holds about 5 MB per origin). */
 const MAX_BYTES = 1_500_000;
 
 export interface Glance {
-  v: 1;
+  v: 2;
   /** The device it was kept for ("local" for this machine's own page): another pairing starts clean. */
   device: string;
   persona: string;
   personaName: string;
   headSeq: number;
   events: LogEvent[];
+  /** D1183: the conversation is held whole up to this seq: the next hello's cursor. */
+  to?: number;
   onHand?: OnHand;
   /** D513: the list of partners and the one shown, so a cold start or a process reload paints the
    *  sidebar named before the socket's hello (the author's iPad came back to an empty sidebar). */
@@ -59,7 +64,7 @@ export function loadGlance(device: string, s: Storage | undefined = store(), per
     const raw = s?.getItem(glanceKey(persona));
     if (!raw) return;
     const g = JSON.parse(raw) as Glance;
-    if (g?.v !== 1 || g.device !== device || !Array.isArray(g.events)) return;
+    if (g?.v !== VERSION || g.device !== device || !Array.isArray(g.events)) return;
     return g;
   } catch {
     return;
@@ -81,10 +86,11 @@ export function forgetGlance(s: (Storage & { length?: number; key?(i: number): s
 }
 
 /** The channel events worth keeping: in order, revisions a later one supersedes dropped, the newest
- *  GLANCE_EVENTS. */
-export function keepEvents(events: Iterable<LogEvent>, limit = GLANCE_EVENTS): LogEvent[] {
+ *  GLANCE_EVENTS. D1183: only the stretch held whole: a question fetched on its own (asks_get) from
+ *  before it or past it is left out, and asked for again when the home still has it open. */
+export function keepEvents(events: Iterable<LogEvent>, limit = GLANCE_EVENTS, whole: { from: number; to: number } = { from: 0, to: Infinity }): LogEvent[] {
   const bySeq = new Map<number, LogEvent>();
-  for (const e of events) if (e.stream === "channel") bySeq.set(e.seq, e);
+  for (const e of events) if (e.stream === "channel" && e.seq >= whole.from && e.seq <= whole.to) bySeq.set(e.seq, e);
   const all = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
   const replaced = new Set(all.map((e) => e.supersedes).filter((s) => s != null));
   const kept = all.filter((e) => !replaced.has(e.seq));

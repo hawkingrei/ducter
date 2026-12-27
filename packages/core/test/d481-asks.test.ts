@@ -155,3 +155,27 @@ test("a reply typed into a card answered elsewhere goes to the partner as a mess
   expect(core.log.read({ kinds: ["decision_resolved"] })).toHaveLength(2);
   expect(core.log.read({ stream: "channel", kinds: ["user_msg"] })).toHaveLength(1);
 });
+
+// D1183: the author's iPad lost a stretch of the conversation for good. Every frame that carries the
+// conversation in order says what it was sent through before, so a client can tell it holds less.
+test("the conversation's frames follow each other: replay, live, and never an event sent on its own", async () => {
+  const core = boot();
+  const say = (text: string) => core.log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text } }).seq;
+  const first = say("一");
+  const id = partnerAsk(core);
+  const c = await client(core, first);
+  say("二");
+  await c.until((f) => f.t === "events" && f.events.some((e) => (e.body as { text?: string }).text === "二"));
+  const last = say("三");
+  await c.until((f) => f.t === "events" && f.events.some((e) => e.seq === last));
+  c.send({ t: "asks_get", ids: [id] });
+  await c.until((f) => f.t === "events" && f.prev == null);
+  const frames = c.frames.flatMap((f) => (f.t === "events" ? [f] : []));
+  let held = first;
+  for (const f of frames.filter((f) => f.prev != null)) {
+    expect(f.prev).toBe(held);
+    held = Math.max(held, ...f.events.filter((e) => e.stream === "channel").map((e) => e.seq));
+  }
+  expect(held).toBe(last);
+  expect(frames.at(-1)!.events.map((e) => e.kind)).toEqual(["decision"]);
+});

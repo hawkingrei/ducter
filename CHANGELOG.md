@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.303 - 2026-12-27
+
+<!-- whats-new
+zh: 手机和平板不会再漏掉中间一段消息，伙伴列表随时能退回对话
+en: No stretch of the conversation goes missing on a phone or tablet
+-->
+
+**Nothing missing in the middle**
+- A phone or tablet that lost part of the conversation while catching up now notices and gets it again. Before, new
+  messages kept coming and the part in between never did.
+- An old question still waiting for you no longer hides the messages between it and the newest ones when you scroll up.
+- A lively conversation shows the time at least every half hour.
+
+**Leaving the list of partners on a phone**
+- The list has a way back to the conversation at its top left. Tapping the partner you were talking with, or going
+  back, leaves it too. Before, with a question waiting, only choosing another partner did.
+
 ## 0.1.302 - 2026-12-27
 
 <!-- whats-new

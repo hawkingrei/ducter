@@ -380,7 +380,7 @@ describe("a cold start with the link down opens to the last screen (D543)", () =
     home.stop();
     A.conn?.stop();
     A.S = new Store();
-    A.restore({ v: 1, device: "local", persona: "default", personaName: "Ducter", headSeq: 2, events: [ev(1, "user_msg", "CI 挂了吗"), ev(2, "ai_msg", "挂了，我在看。")], savedAt: Date.now() });
+    A.restore({ v: 2, device: "local", persona: "default", personaName: "Ducter", headSeq: 2, events: [ev(1, "user_msg", "CI 挂了吗"), ev(2, "ai_msg", "挂了，我在看。")], savedAt: Date.now() });
     expect(A.S.channel.length).toBeGreaterThan(0);
     expect(A.keptScreen()).toBe(true);
     page2(port);

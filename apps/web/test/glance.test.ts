@@ -12,7 +12,7 @@ let seq = 0;
 const msg = (text: string, kind: "user_msg" | "ai_msg" = "user_msg", extra: Partial<LogEvent> = {}): LogEvent =>
   ({ seq: ++seq, ts: new Date(1_762_000_000_000 + seq * 1000).toISOString(), stream: "channel", origin: kind === "user_msg" ? "user" : "partner", kind, body: { text }, ...extra }) as LogEvent;
 const onHand: OnHand = { tasks: [] } as unknown as OnHand;
-const glance = (events: LogEvent[], device = "dev1"): Glance => ({ v: 1, device, persona: "default", personaName: "小鸭", headSeq: events.at(-1)?.seq ?? 0, events, onHand, savedAt: 1 });
+const glance = (events: LogEvent[], device = "dev1"): Glance => ({ v: 2, device, persona: "default", personaName: "小鸭", headSeq: events.at(-1)?.seq ?? 0, events, onHand, savedAt: 1 });
 
 describe("the last screen, kept on the device", () => {
   test("kept for the device it was saved for only", () => {

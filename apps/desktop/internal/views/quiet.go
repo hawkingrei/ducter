@@ -777,6 +777,9 @@ func (a *App) whenOf(iso string) string {
 // passed.
 const timeGap = 15 * time.Minute
 
+// timeHalf: the first message of each half hour has one too (D1183).
+const timeHalf = 30 * time.Minute
+
 // presenceRow is shown while the user waits on a reply: the clay partner
 // where its words will appear, acting out the step it is on, and one
 // plain line of what it is doing in the person's terms, updated in place,

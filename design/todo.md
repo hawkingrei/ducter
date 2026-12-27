@@ -5567,3 +5567,5 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
   still start late on a busy page. *Trigger:* someone says a sheet sticks.
 - [ ] Draw the keyboard away with a finger, the composer under it (D1170 only rides the system's own moves); and let a
   sheet's field ride too. *Trigger:* the author has tried 0.1.296 on a real phone and still misses it.
+- **The Mac app notices a hole in the conversation too (D1183).** The home already says `events.prev`; the Mac ignores it.
+  Trigger: hel's log shows a device "asks again for what it missed", or a Mac shows a hole.

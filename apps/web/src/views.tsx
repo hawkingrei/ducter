@@ -3016,11 +3016,17 @@ function FindMark() {
 
 // ---------- the conversation ----------
 
-/** A messaging app's time line: before the first message, and wherever 15 minutes passed. */
+/** A messaging app's time line: before the first message, and wherever 15 minutes passed. D1183: and
+ *  at the first message of each half hour, so talk that never pauses still says when it is (an iPad
+ *  opened on ninety minutes of it said one time, the oldest). Of the two messages alone, so a line
+ *  never moves when older ones come in above. */
 const GAP_MS = 15 * 60_000;
-function timeGap(prev: Entry | undefined, e: Entry): boolean {
+const HALF_MS = 30 * 60_000;
+export function timeGap(prev: Entry | undefined, e: Entry): boolean {
   if (!prev) return true;
-  return Date.parse(e.ev.ts) - Date.parse(prev.ev.ts) >= GAP_MS;
+  const was = Date.parse(prev.ev.ts);
+  const at = Date.parse(e.ev.ts);
+  return at - was >= GAP_MS || Math.floor(at / HALF_MS) > Math.floor(was / HALF_MS);
 }
 
 /** D541: the bar and the composer stay mounted through a partner switch (they never move, and the
