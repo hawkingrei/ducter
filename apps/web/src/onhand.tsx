@@ -2830,7 +2830,9 @@ export function openDoor(partner = ""): boolean {
   if (it.decisionId && A.S.channel.some((e) => e.decision?.decisionId === it.decisionId)) {
     // Wide, the conversation stands beside On hand: it is found there without leaving the pane.
     const convShown = A.route.name === "conv" || (wideNow() && !A.route.full);
+    // D1183: the list of partners stands over the conversation: the way to the question goes through it.
     if (!convShown) A.go({ name: "conv" });
+    else if (A.partnersUp()) A.hidePartners();
     else A.changed();
     // Found in the conversation itself, never its copy in On hand's 等你 beside it.
     findIn(() => `main[role="log"] #d-${CSS.escape(it.decisionId!)}`);

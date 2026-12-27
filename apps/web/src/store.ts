@@ -329,6 +329,21 @@ export class Store {
   keyResults = new Map<string, KeyResult>();
   headSeq = 0;
   cursor = 0;
+  /**
+   * D1183: the conversation is held whole up to this seq: what a hello asks from. Apart from
+   * `cursor`, which any event moves: a task's live event, or a question fetched on its own, said
+   * nothing about the messages in between, and the next hello then never asked for them.
+   */
+  heldTo = 0;
+  /** The last event this page couldn't read, for the home's log (its kind and the error, no content). */
+  notRead = "";
+  /** This home numbers its frames (`prev`), so one without it never moves heldTo. */
+  private numbered = false;
+
+  /** D1183: a frame that follows more of the conversation than this page holds: what is missing. */
+  hole(f: ServerFrame): boolean {
+    return f.t === "events" && f.prev != null && f.prev > this.heldTo;
+  }
   readUpTo = 0;
   channelSeq = 0;
   welcomed = false;
@@ -493,8 +508,19 @@ export class Store {
         return;
       }
       case "events":
+        if (f.prev != null) this.numbered = true;
         for (const ev of f.events) {
-          this.applyEvent(ev);
+          if (ev.stream === "channel" && (f.prev != null || !this.numbered)) {
+            this.heldTo = Math.max(this.heldTo, ev.seq);
+            if (!this.older.from) this.older.from = ev.seq; // D509: where paging back starts
+          }
+          // D1183: one event this page can't read never takes the ones after it with it.
+          try {
+            this.applyEvent(ev);
+          } catch (err) {
+            console.error("[log] an event wasn't read:", ev.seq, ev.kind, err);
+            this.notRead = `${ev.kind} ${ev.seq}: ${String((err as Error)?.message ?? err).slice(0, 80)}`;
+          }
           this.cursor = Math.max(this.cursor, ev.seq);
         }
         return;
@@ -724,7 +750,6 @@ export class Store {
       return;
     }
     if (this.bySeq.has(ev.seq)) return;
-    if (!this.older.from || ev.seq < this.older.from) this.older.from = ev.seq; // D509: where paging back starts
     if (ev.kind !== "read_receipt") this.channelSeq = Math.max(this.channelSeq, ev.seq);
     const entry = (e: Partial<Entry>) => this.add({ ev, firstSeq: ev.seq, revision: 0, ...e });
     switch (ev.kind) {
@@ -1060,6 +1085,8 @@ export class Store {
       front.push(e);
     }
     this.channel = front.concat(moved.size ? this.channel.filter((e) => !moved.has(e)) : this.channel);
+    // D1183: a question fetched on its own may stand among this page's rows, not after them.
+    this.channel.sort((a, b) => a.firstSeq - b.firstSeq);
     for (const [seq, e] of sc.bySeq) if (!this.bySeq.has(seq)) this.bySeq.set(seq, e && added.has(e) ? e : null);
     const fill = <K, V>(dst: Map<K, V>, src: Map<K, V>, ok: (v: V) => boolean = () => true) => {
       for (const [k, v] of src) if (!dst.has(k) && ok(v)) dst.set(k, v);

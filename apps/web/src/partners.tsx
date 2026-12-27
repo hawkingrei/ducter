@@ -16,7 +16,7 @@ import { A, type Wear } from "./app.ts";
 import { FIGURE_OPTICAL } from "@ducter/protocol/src/figures-gen.ts";
 import { say, Said } from "./set-grid.tsx";
 import { Coin } from "./coin.tsx";
-import { AddRow, Btn, ChipButton, Chev, CountPebble, DangerButton, DragGrip, NewDot, Facts, Field, IconBtn, RowAct, Tag, TextLink } from "./controls.tsx";
+import { AddRow, BackGlyph, Btn, ChipButton, Chev, CountPebble, DangerButton, DragGrip, NewDot, Facts, Field, IconBtn, RowAct, Tag, TextLink } from "./controls.tsx";
 import { phoneNow } from "./wide.ts";
 import { currentSplit } from "./fold.ts";
 import { harnessName, modelName, spoken } from "./format.ts";
@@ -427,9 +427,10 @@ function PartnerRowItem({ p, i, shown, face, inView, order }: { p: PartnerInfo; 
         onClick={(e) => {
           if (order.dragging()) return;
           // D535: the pebble is a door (the next item of this partner's that waits); so is the row
-          // of the partner shown while something waits (the keyboard's way to it).
+          // of the partner shown while something waits (the keyboard's way to it). D1183: over the
+          // conversation (a phone, a fold) the row of the partner shown is the way back to it.
           const pebble = (e.target as HTMLElement | null)?.closest?.(".pl-n");
-          if (needs > 0 && (pebble || on)) return void A.openDoor?.(p.id);
+          if (needs > 0 && (pebble || (on && inView !== undefined))) return void A.openDoor?.(p.id);
           A.openPartner(p.id);
         }}
       >
@@ -483,11 +484,16 @@ export function PartnerList({ at, places, slim, thin }: { at: "side" | "home"; p
   return (
     <>
       <header class="top">
-        <h1 class="level">{t("partners.title")}</h1>
+        {/* D1183: opened from the conversation, it goes back there without choosing anyone. */}
+        <button class="back" aria-label={t("nav.back")} onClick={() => A.hidePartners()}>
+          <BackGlyph />
+          {t("nav.conversation")}
+        </button>
         <span style={{ flex: 1 }} />
         {places}
       </header>
       <main class="scroll partners-home" aria-label={t("partners.title")}>
+        <h1 class="pl-title">{t("partners.title")}</h1>
         {rows}
         {A.partners!.length < 4 && (
           <div class="set-card pl-add">

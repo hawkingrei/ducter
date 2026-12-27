@@ -153,3 +153,31 @@ func TestOlderPagesInFront(t *testing.T) {
 		t.Errorf("the first message isn't first, or more is said: %+v", s.Older)
 	}
 }
+
+// D1183: a question fetched on its own (asks_get) from before the stretch held
+// leaves what lies between to be loaded, and stands in its own place then.
+func TestOlderPageAroundAFetchedQuestion(t *testing.T) {
+	evs, cut := olderFixture(t)
+	all := New()
+	all.Apply(welcomeFrame())
+	all.Apply(protocol.ServerFrame{T: "events", Events: evs})
+
+	s := New()
+	s.Apply(welcomeFrame())
+	s.Apply(protocol.ServerFrame{T: "events", Events: pick(evs, func(s int64) bool { return s >= cut })})
+	alone := int64(3)
+	s.Apply(protocol.ServerFrame{T: "events", Events: pick(evs, func(s int64) bool { return s == alone })})
+	if s.Older.From != cut {
+		t.Fatalf("paging back starts at %d, want %d", s.Older.From, cut)
+	}
+	s.OlderAsked(cut)
+	s.Apply(protocol.ServerFrame{T: "channel_history", BeforeSeq: cut, Events: pick(evs, func(s int64) bool { return s < cut })})
+	for i := 1; i < len(s.Channel); i++ {
+		if s.Channel[i].FirstSeq < s.Channel[i-1].FirstSeq {
+			t.Fatalf("out of order at %d: %q", i, shownOf(s))
+		}
+	}
+	if got, want := len(s.Channel), len(all.Channel); got != want {
+		t.Errorf("%d lines, want %d", got, want)
+	}
+}

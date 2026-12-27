@@ -84,7 +84,8 @@ writes that lived only in memory, the browser with no shell, a line that flicker
    switch to another partner with the link down shows its conversation. The tasks opened lately (12,
    their newest 300 events and their session index) are kept in IndexedDB (`taskwin.ts`) and read
    at once on opening; they are marked stale, so the home's own history replaces them the moment it
-   answers (D284, D320). The hello carries the cursor it holds, so only what is newer comes.
+   answers (D284, D320). The hello carries what it holds whole, so only what is newer comes; a later frame that
+   follows more than that shows a hole, and the page asks again from there (D1183).
    **The Mac keeps its last screen too (D1172)**, in its own folder (`last-screen.json`, 0600), and draws it in its
    first frame.
 8. **An app shell for the browser** (`sw.ts`): the page network-first with a 3 s wait, then the

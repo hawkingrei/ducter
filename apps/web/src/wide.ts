@@ -107,6 +107,7 @@ export function escUp(e: KeyboardEvent) {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return;
   // D535: a drill-in inside On hand (a Keep's page) goes up to the overview first.
   if (A.route.name === "onhand" && (A.upInPlace?.() || A.wholeTasks?.())) return void e.preventDefault();
+  if (A.partnersUp()) return void (e.preventDefault(), A.hidePartners()); // D1183
   // D722: the subject lens leaves first; Esc never takes the conversation away under it.
   if (A.route.name === "conv" && A.lens) return void (e.preventDefault(), A.lensSet(undefined));
   const up = upFrom(A.route);
@@ -149,7 +150,7 @@ export function layerUp(): boolean {
 
 /** Whether Back currently has an overlay, sub-state, or parent level to step back to (false at root). */
 export function canBack(): boolean {
-  if (layerUp()) return true;
+  if (layerUp() || (A.partnersUp() && !A.partnersByBack)) return true;
   if (A.route.name === "conv" && (A.quoteNote || A.lens)) return true;
   if (A.route.name === "task" && !!A.closeBenchSheet) return true;
   if (upFrom(A.route)) return true;
@@ -197,6 +198,9 @@ export function backOne(): boolean {
     queueMicrotask(syncBack);
     return true;
   }
+  // D1183: the list the person opened closes; the one Back itself went up to is the top, so Back
+  // never goes round between the two.
+  if (A.partnersUp()) return A.partnersByBack ? false : (A.hidePartners(), syncBack(), true);
   if (A.route.name === "conv" && A.quoteNote) return A.openQuoteNote(undefined), syncBack(), true;
   if (A.route.name === "conv" && A.lens) return A.lensSet(undefined), syncBack(), true;
   if (A.route.name === "task" && A.closeBenchSheet?.()) return syncBack(), true;
@@ -208,7 +212,7 @@ export function backOne(): boolean {
     return true;
   }
   if (canGoUpToPartners()) {
-    A.showPartners();
+    A.showPartners(true);
     syncBack();
     return true;
   }

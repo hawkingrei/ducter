@@ -190,6 +190,9 @@ export class Connection {
   backSoon = 0;
   private ws?: WebSocket;
   private outbox: ClientFrame[] = [];
+  /** D1183: a frame this page got and couldn't take, for the next hello; and frames asked for unzipped since. */
+  notTaken = "";
+  private plain = false;
   private welcomed = false;
   /** #382: the hellos said on this socket that no welcome has answered yet. The home answers each
    *  hello with one welcome, in order, so a welcome that leaves one owed answers an earlier hello
@@ -347,7 +350,7 @@ export class Connection {
     // D284: a large frame (a task's history) comes gzipped where the page can unzip it.
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
-      ws.send(JSON.stringify({ ...this.hello(), ...(CAN_GUNZIP ? { gzip: true } : {}), changes: true })); // D1095
+      ws.send(JSON.stringify({ ...this.hello(), ...(CAN_GUNZIP && !this.plain ? { gzip: true } : {}), changes: true })); // D1095
       if (this.ws === ws) this.helloOwed++;
     };
     clearTimeout(this.helloWait);
@@ -369,10 +372,18 @@ export class Connection {
       this.unzipping++;
       this.inOrder = this.inOrder
         .then(async () => {
-          const text = typeof data === "string" ? data : await gunzip(data);
-          if (this.ws === ws) this.take(text);
+          // D1183: a frame that can't be unzipped is asked for again: a new socket says hello from
+          // what this page holds, before a later frame can move its cursor past the hole.
+          // It then asks for plain frames, so a page that can't unzip at all still hears everything.
+          const text = typeof data === "string" ? data : await gunzip(data).catch((e) => void (this.notTaken = `a frame didn't unzip: ${String(e?.message ?? e).slice(0, 80)}`));
+          if (this.ws !== ws) return;
+          if (text === undefined) return (this.plain = true), this.abandon(ws);
+          this.take(text);
         })
-        .catch(() => {})
+        .catch((err) => {
+          console.error("[link] a frame wasn't taken:", err);
+          this.notTaken = `a frame wasn't taken: ${String(err?.message ?? err).slice(0, 80)}`;
+        })
         .finally(() => void this.unzipping--);
     };
     ws.onclose = () => this.closed(ws);

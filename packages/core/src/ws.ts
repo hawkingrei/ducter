@@ -93,6 +93,8 @@ export interface WsData {
   /** D1095: the client reads On hand as changes (hello.changes), and On hand as it was last sent it. */
   changes?: boolean;
   onHandWas?: OnHandParts;
+  /** D1183: the last conversation event sent to this socket in order (hello's replay, then live). */
+  sentTo?: number;
   /** D1105: what the small app open here read of Ducter's, and what it said then (app id + name → its stamp). */
   appWatch?: Map<string, string>;
   /** D298: the language and zone the client said in its hello (the first words, a key's result). */
@@ -453,6 +455,14 @@ export function createWsHandler(deps: WsDeps) {
     else ws.send(s);
   };
 
+  /** D1183: a socket's waiting live events, saying what its conversation was sent through before them. */
+  const sendBuf = (ws: ServerWebSocket<WsData>) => {
+    const events = ws.data.buf.splice(0);
+    const prev = ws.data.sentTo ?? 0;
+    for (const e of events) if (e.stream === "channel") ws.data.sentTo = Math.max(ws.data.sentTo ?? 0, e.seq);
+    send(ws, { t: "events", events, prev });
+  };
+
   /** D285, D966, D1099: a task's marks changed (a window's menu, D1105: an app's act): kept, and every window told. */
   function markTask(taskId: string, patch: import("@ducter/protocol").PastMarkPatch, card: import("@ducter/protocol").TaskCard | undefined, routine = false) {
     const past = deps.past!;
@@ -498,7 +508,7 @@ export function createWsHandler(deps: WsDeps) {
     let onHand: OnHand | undefined;
     for (const ws of sockets) {
       if (!ws.data.live) continue;
-      if (ws.data.buf.length) send(ws, { t: "events", events: ws.data.buf.splice(0) });
+      if (ws.data.buf.length) sendBuf(ws);
       if (ws.data.onHandDirty) {
         ws.data.onHandDirty = false;
         send(ws, { t: "on_hand", onHand: (onHand ??= tasks.onHand()) });
@@ -929,7 +939,7 @@ export function createWsHandler(deps: WsDeps) {
     else activities.delete(persona);
     for (const ws of sockets) {
       if (!ws.data.live || (ws.data.partner ?? DEFAULT_PARTNER) !== persona) continue;
-      if (ws.data.buf.length) send(ws, { t: "events", events: ws.data.buf.splice(0) });
+      if (ws.data.buf.length) sendBuf(ws);
       send(ws, { t: "activity", activity: a });
     }
   };
@@ -1086,6 +1096,7 @@ export function createWsHandler(deps: WsDeps) {
         if (f.gzip === true) ws.data.gzip = true;
         ws.data.changes = f.changes === true;
         ws.data.onHandWas = undefined; // each hello starts from the whole
+        if (typeof f.missed === "string" && f.missed) clientLine(`${deviceName(ws)}: asks again for what it missed (${f.missed.replace(/\s+/g, " ").slice(0, 160)})`); // D1183
         if (f.client === "handset") {
           if (!ws.data.device) throw new Error("a paired phone only");
           ws.data.client = "handset";
@@ -1142,11 +1153,16 @@ export function createWsHandler(deps: WsDeps) {
           let from = f.cursor + 1;
           for (;;) {
             const page = log.read({ stream, fromSeq: from, limit: REPLAY_MAX });
-            send(ws, { t: "events", events: asChannel(page) });
+            send(ws, { t: "events", events: asChannel(page), prev: from - 1 });
+            ws.data.sentTo = page.at(-1)?.seq ?? from - 1;
             if (page.length < REPLAY_MAX) break;
             from = page[page.length - 1]!.seq + 1;
           }
-        } else send(ws, { t: "events", events: asChannel(log.read({ stream, limit: REPLAY_FRESH })) });
+        } else {
+          const page = log.read({ stream, limit: REPLAY_FRESH });
+          ws.data.sentTo = page.at(-1)?.seq ?? 0;
+          send(ws, { t: "events", events: asChannel(page), prev: 0 });
+        }
         send(ws, { t: "on_hand", onHand: tasks.onHand() });
         if (deps.pins && !ws.data.partner) send(ws, pinsFrame());
         if (deps.apps && !ws.data.partner) send(ws, appsFrame());

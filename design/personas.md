@@ -144,7 +144,8 @@ A family that needs privacy from each other needs separate homes.
   own figures tucked behind it in their clays (D541: a lone ‹ read as "back"), with the number of
   what waits in them (label **所有伙伴，别处有 {n} 个待你处理 / All your partners, {n} need you
   elsewhere**); a tap or the leading-edge swipe goes up to the list, a row goes back down into that
-  partner's conversation.
+  partner's conversation. The list's bar has **‹ 对话 / Conversation**; that, the shown partner's own
+  row, Back and Esc go back to it whatever waits, and the count on a figure is the door to it (D1183).
   Rows are a thumb tall (76); the list's bar has the places; with fewer than four, **再加一个伙伴 /
   Add a partner** sits at its foot. `#partners` opens it.
 - **The bar speaks for the shown partner only**: its figure leads (on a phone, the others tuck

@@ -84,7 +84,7 @@ let syncBack: (typeof import("../src/wide.ts"))["syncBack"];
 let syncBackSoon: (typeof import("../src/wide.ts"))["syncBackSoon"];
 /** A is one object for the whole `bun test` process: what setup() changes goes back after the file
  *  (keep.tsx sets A.upInPlace once, at import; door.test.ts reads it). */
-const A_KEYS = ["S", "send", "route", "partnersOpen", "railMode", "sheet", "live", "viewer", "fileView", "fileLink", "agentView", "lens", "quoteNote", "quotes", "upInPlace", "closeBenchSheet", "liveInBenchId", "partners"] as const;
+const A_KEYS = ["S", "send", "route", "partnersOpen", "partnersByBack", "railMode", "sheet", "live", "viewer", "fileView", "fileLink", "agentView", "lens", "quoteNote", "quotes", "upInPlace", "closeBenchSheet", "liveInBenchId", "partners"] as const;
 let aHad: [string, unknown, boolean][] = [];
 
 beforeAll(async () => {
@@ -224,6 +224,22 @@ describe("Android conversation back navigation", () => {
     expect(canGoUpToPartners()).toBe(false);
     expect(canBack()).toBe(false);
     expect(backOne()).toBe(false);
+  });
+
+  // D1183 (the author, 2026-12-27: 「如果我不换一个 partner 就没法退出这个界面」).
+  test("the list the person opened goes back to the conversation, and Back never goes round", () => {
+    setup({ width: 390, partners: 2 });
+    A.showPartners();
+    expect(A.partnersUp()).toBe(true);
+    expect(canBack()).toBe(true);
+    expect(backOne()).toBe(true);
+    expect(A.partnersOpen).toBe(false);
+    expect(A.partnerShown).toBe("default");
+    expect(backOne()).toBe(true); // up to the list, as Android's Back does
+    expect(canBack()).toBe(false);
+    expect(backOne()).toBe(false); // and out
+    A.hidePartners(); // its own button still goes back
+    expect(A.partnersOpen).toBe(false);
   });
 
   test("foldable book split with multiple partners also steps up to PartnerList from Conversation", () => {
