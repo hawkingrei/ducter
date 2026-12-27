@@ -28,7 +28,7 @@ describe("a subagent's own conversation (D813)", () => {
   });
   test("a layer: Esc and Back close it before the place moves; another place closes it", () => {
     expect(src("wide.ts")).toContain("A.fileLink || A.agentView) return true;");
-    expect(src("main.tsx")).toContain("A.fileLink || A.agentView));");
+    expect(src("main.tsx")).toContain("A.fileLink || A.agentView || ");
     expect(src("app.ts")).toMatch(/if \(this\.agentView && \(r\.name !== "task" \|\| r\.id !== this\.agentView\.taskId\)\) this\.agentView = undefined;/);
     expect(src("agent-view.tsx")).toContain('if (e.key !== "Escape" || e.defaultPrevented) return;');
   });

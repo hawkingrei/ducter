@@ -856,7 +856,7 @@ class AppState {
     this.conn = new Connection(
       wsUrl(base),
       token,
-      () => ({ t: "hello", ...(this.partnerShown !== DEFAULT_PARTNER ? { persona: this.partnerShown } : {}), ...(this.S.cursor > 0 ? { cursor: this.S.cursor } : {}), locale: this.L.locale, ...(zone() ? { tz: zone() } : {}), client: "web", ...((s) => (s ? { shape: s } : {}))(myShape()), ...((n) => (n?.version ? { version: n.version } : {}))(nativeInfo()) }),
+      () => ({ t: "hello", ...(this.partnerShown !== DEFAULT_PARTNER ? { persona: this.partnerShown } : {}), ...(this.S.heldTo > 0 ? { cursor: this.S.heldTo } : {}), ...((m) => (m ? { missed: m } : {}))(this.takeMissed()), locale: this.L.locale, ...(zone() ? { tz: zone() } : {}), client: "web", ...((s) => (s ? { shape: s } : {}))(myShape()), ...((n) => (n?.version ? { version: n.version } : {}))(nativeInfo()) }),
       (f) => this.receive(f),
       (s) => {
         this.status = s;
@@ -1078,6 +1078,7 @@ class AppState {
     this.S.apply({ t: "welcome", persona: g.persona, personaName: g.personaName, headSeq: g.headSeq } as ServerFrame);
     this.S.welcomed = false; // nothing is sent before the home says welcome
     this.S.apply({ t: "events", events: g.events });
+    this.S.heldTo = Math.max(this.S.heldTo, g.to ?? 0);
     if (g.onHand) this.S.apply({ t: "on_hand", onHand: g.onHand });
     // D513: the sidebar is named in the same first frame as the conversation; the socket's hello
     // refreshes it, but it is never an empty column while that answer is on its way.
@@ -1097,17 +1098,29 @@ class AppState {
     this.followUserLanguage();
   }
 
+  private filling = false;
+  private filledAt = -1;
+  /** D1183: what was missed since the last hello, for the home's log. */
+  missedWhat = "";
+  private takeMissed(): string {
+    const m = this.missedWhat || this.conn?.notTaken || this.S.notRead;
+    this.missedWhat = this.S.notRead = "";
+    if (this.conn) this.conn.notTaken = "";
+    return m;
+  }
+
   /** Keeps the screen as it is now, a moment after it settles (and at once when the page hides). */
   keepGlance(now = false) {
     if (!this.glanceDevice || !this.S.persona || this.switchTo) return;
     clearTimeout(this.glanceTimer);
     const save = () => {
       this.glanceTimer = undefined;
-      const events = keepEvents(this.kept.values());
+      const events = keepEvents(this.kept.values(), undefined, { from: this.S.older.from, to: this.S.heldTo });
       // The map stays bounded: what the glance dropped is gone from it too.
       if (this.kept.size > events.length + 200) this.kept = new Map(events.map((e) => [e.seq, e]));
       saveGlance({
-        v: 1,
+        v: 2,
+        to: this.S.heldTo,
         device: this.glanceDevice,
         persona: this.S.persona,
         personaName: this.S.personaName,
@@ -1179,8 +1192,23 @@ class AppState {
       else if (f.t === "events") {
         const evs = f.events.filter((e) => e.stream !== "channel");
         if (!evs.length) return;
-        f = { ...f, events: evs };
+        f = { t: "events", events: evs };
       }
+    }
+    // D1183: whatever lost a stretch of the conversation (a frame that didn't unzip, a page put to
+    // sleep half way), the next frame shows it: say hello again from what is held whole, once for
+    // each place, and take only the tasks' events until that hello is answered.
+    if (f.t === "welcome" && !(this.conn?.helloOwed ?? 0)) this.filling = false;
+    if (f.t === "events" && (this.filling || (this.S.hole(f) && this.filledAt !== this.S.heldTo))) {
+      if (!this.filling) {
+        this.filling = true;
+        this.filledAt = this.S.heldTo;
+        this.missedWhat ||= `the conversation from ${this.S.heldTo} to ${f.prev}`;
+        this.conn?.rehello();
+      }
+      const evs = f.events.filter((e) => e.stream !== "channel");
+      if (!evs.length) return;
+      f = { t: "events", events: evs };
     }
     // A cursor replay as long as the home sends at once: the glance is too old to catch up from.
     // Start from the home's own fresh replay instead (it ends with on_hand, like any replay).
@@ -3107,6 +3135,8 @@ class AppState {
   /** D513: on a phone with more than one partner, the list of partners stands in for the
    *  conversation (the level above it, as a messaging app's chats); wide, it is a column beside. */
   partnersOpen = false;
+  /** D1183: the phone's Back went up to the list (then it is the top), not the person's tap or swipe. */
+  partnersByBack = false;
 
   /** D545: the list beside the conversation: as the width has it, thin, or hidden (this device's). */
   railMode: RailMode = savedRail();
@@ -3128,8 +3158,9 @@ class AppState {
   }
 
   /** D513: up to the list of partners (a phone's ‹, its edge swipe, #partners). */
-  showPartners() {
+  showPartners(byBack = false) {
     if (!this.manyPartners() || this.partnersOpen) return;
+    this.partnersByBack = byBack;
     const go = () => {
       this.partnersOpen = true;
       this.sheet = null;
@@ -3138,6 +3169,15 @@ class AppState {
     };
     if (!wideNow()) return navMove("back", go);
     go();
+  }
+
+  /** D1183: the list is over the conversation (it stands on the conversation's place, never on another). */
+  partnersUp(): boolean {
+    return this.partnersOpen && this.route.name === "conv" && this.manyPartners();
+  }
+  /** D1183: back to the conversation the list was opened from, with nothing chosen. */
+  hidePartners() {
+    if (this.partnersUp()) this.openPartner(this.S.persona || this.partnerShown);
   }
 
   /** D513: a partner's row in the list: its conversation (the same one: just back into it). */
@@ -3200,6 +3240,7 @@ class AppState {
     const g = !next && this.glanceDevice ? loadGlance(this.glanceDevice, undefined, id) : undefined;
     if (g?.events.length && (!g.persona || g.persona === id)) {
       S.apply({ t: "events", events: g.events });
+      S.heldTo = Math.max(S.heldTo, g.to ?? 0);
       for (const ev of g.events) this.kept.set(ev.seq, ev);
     }
     this.pending = next?.pending ?? [];

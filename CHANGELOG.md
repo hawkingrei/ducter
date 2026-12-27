@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.303 - 2026-12-27
+
+<!-- whats-new
+zh: 手机和平板不会再漏掉中间一段消息，伙伴列表随时能退回对话
+en: No stretch of the conversation goes missing on a phone or tablet
+-->
+
+**Nothing missing in the middle**
+- A phone or tablet that lost part of the conversation while catching up now notices and gets it again. Before, new
+  messages kept coming and the part in between never did.
+- An old question still waiting for you no longer hides the messages between it and the newest ones when you scroll up.
+- A lively conversation shows the time at least every half hour.
+
+**Leaving the list of partners on a phone**
+- The list has a way back to the conversation at its top left. Tapping the partner you were talking with, or going
+  back, leaves it too. Before, with a question waiting, only choosing another partner did.
+
+## 0.1.302 - 2026-12-27
+
+<!-- whats-new
+zh: 自动任务卡住时，先去查清楚，只在需要你时说一件事
+en: When an Auto is stuck, your partner looks first and asks only what needs you
+-->
+
+**When an Auto stays at one place**
+- You're no longer told that so many rounds finished nothing and asked whether to pause it. Your partner looks into what
+  holds it first.
+- If you or another task can move it, that one thing gets done or asked for, with its link: a pull request to merge, a
+  rule that leaves no way out. If it only waits for others, you hear nothing.
+- An Auto that watches something and finds nothing to do counts as doing its job.
+
 ## 0.1.301 - 2026-12-27
 
 <!-- whats-new

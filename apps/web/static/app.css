@@ -23422,6 +23422,13 @@ html[data-text-size="large"] .brand-mark > svg {
 .partners-home {
   padding-top: 4px;
 }
+/* D1183: the bar holds the way back, so the list says what it is as a page does. */
+.partners-home .pl-title {
+  margin: 4px 24px 12px;
+  font-family: var(--head);
+  font-size: 1.375rem;
+  font-weight: 700;
+}
 .partners-home .pl-rows { --row: 76px; padding-inline: 8px; }
 .partners-home .pl-knob { left: 8px; right: 8px; }
 .partners-home .pl-row { gap: 14px; }

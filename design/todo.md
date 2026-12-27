@@ -106,6 +106,8 @@ line.
   D939) with an eval scenario from hel 2026-12-14 (the Mem bug question sent onto the #13485 review
   run); D1021 (5) makes sure its answer is said, not that it lands in the right place.
 - Bring files and `pass_on` live between two real computers, both on 0.1.298 or later (D1175; a slow link is tested between processes).
+- D1182, a week after 0.1.302 (about 2027-01-03): read every `keep_stuck` on hel, what the partner did with it, and whether the person's asks were ones they could answer.
+- D1182: an Auto woken again and again by something its rounds call no change (53 of 86 on hel) is only told to the partner. Trigger: a second Auto like it; then count such wakes in code.
 - D1181's next two, measured first (research/328): (a) the 42 of about 105 steps D1135's silent check couldn't judge for want
   of a goal, listed by how the task was opened, and the 32 of a shape it doesn't read; (b) a round says whether anything is new
   for the person, code checks that against facts (a question, a file, a pull request that moved, a failure), and what would have been held
@@ -5565,3 +5567,5 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
   still start late on a busy page. *Trigger:* someone says a sheet sticks.
 - [ ] Draw the keyboard away with a finger, the composer under it (D1170 only rides the system's own moves); and let a
   sheet's field ride too. *Trigger:* the author has tried 0.1.296 on a real phone and still misses it.
+- **The Mac app notices a hole in the conversation too (D1183).** The home already says `events.prev`; the Mac ignores it.
+  Trigger: hel's log shows a device "asks again for what it missed", or a Mac shows a hole.

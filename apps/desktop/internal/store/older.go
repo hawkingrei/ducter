@@ -13,7 +13,12 @@ package store
 // lines of an ask); a wait or an armed watch from back then is history,
 // not news, and changes nothing.
 
-import "github.com/wey-gu/ducter/apps/desktop/internal/protocol"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/wey-gu/ducter/apps/desktop/internal/protocol"
+)
 
 // OlderState is the conversation's paging back (D509).
 type OlderState struct {
@@ -43,7 +48,9 @@ func (s *Store) LoadingOlder() bool { return s.Older.Asked != 0 }
 
 // heldChannel notes a channel event held, for the paging's start.
 func (s *Store) heldChannel(seq int64) {
-	if s.Older.From == 0 || seq < s.Older.From {
+	// D1183: a question fetched on its own (asks_get) from before this stretch
+	// never moves it: what lies between is still to be asked for.
+	if s.Older.From == 0 {
 		s.Older.From = seq
 	}
 }
@@ -71,7 +78,7 @@ func (s *Store) applyOlder(f protocol.ServerFrame) {
 	s.joinOlder(sc)
 	for _, ev := range f.Events {
 		if ev.Seq < f.BeforeSeq && ev.Stream == "channel" {
-			s.heldChannel(ev.Seq)
+			s.Older.From = min(s.Older.From, ev.Seq)
 		}
 	}
 	if f.More {
@@ -155,6 +162,8 @@ func (s *Store) joinOlder(sc *Store) {
 		s.bySeq[e.FirstSeq] = e
 	}
 	s.Channel = append(front, s.Channel...)
+	// D1183: a question fetched on its own may stand among the page's rows.
+	slices.SortStableFunc(s.Channel, func(a, b *Entry) int { return cmp.Compare(a.FirstSeq, b.FirstSeq) })
 	for seq, e := range sc.bySeq {
 		if _, held := s.bySeq[seq]; held {
 			continue

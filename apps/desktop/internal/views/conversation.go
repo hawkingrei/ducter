@@ -1009,7 +1009,8 @@ func (a *App) living(c *ui.Context, e *store.Entry) {
 }
 
 // timeLineBefore says whether a time line goes before e: before the first
-// row and wherever 15 minutes passed, but not where the away divider is.
+// row, wherever 15 minutes passed and at the first message of each half
+// hour (D1183: talk that never pauses still says when it is), but not where the away divider is.
 func (a *App) timeLineBefore(prev, e *store.Entry) bool {
 	if e.Living != nil && a.livingAway[e.FirstSeq] {
 		return false
@@ -1018,7 +1019,10 @@ func (a *App) timeLineBefore(prev, e *store.Entry) bool {
 		return true
 	}
 	p, n := store.ParseTime(prev.Event.TS), store.ParseTime(e.Event.TS)
-	return !p.IsZero() && !n.IsZero() && n.Sub(p) >= timeGap
+	if p.IsZero() || n.IsZero() {
+		return false
+	}
+	return n.Sub(p) >= timeGap || n.Truncate(timeHalf).After(p.Truncate(timeHalf))
 }
 
 // decisionCard is one ask in the conversation: the asking task's title
