@@ -676,15 +676,21 @@ func (a *App) messageMedia(c *ui.Context, key string, refs []protocol.MediaRef, 
 		if len(items) > 0 {
 			a.mediaGrid(c, key, items, end, scope)
 		}
-		for i := range files {
+		for _, set := range fileGroups(files) {
 			if end {
-				a.fileCard(c, &files[i])
+				a.fileSet(c, set)
 				continue
 			}
 			// D566: what Ducter made can be kept in Nowledge Mem: one quiet line under its card.
-			ui.Column(c.Key("fc-keep:" + files[i].ID)).Gap(2).Children(func() {
-				a.fileCard(c, &files[i])
-				a.memKeepCard(c, files[i])
+			ui.Column(c.Key("fc-keep:" + set[0].ID)).Gap(2).Children(func() {
+				a.fileSet(c, set)
+				a.memKeepCard(c, set[0])
+				// The set's others are kept from the viewer; one that waits or failed says so here too.
+				for _, f := range set[1:] {
+					if look := a.memKeepLook(f); look != "" && look != "save" && look != "saved" {
+						a.memKeepLine(c, f, look)
+					}
+				}
 			})
 		}
 		for _, x := range sending {

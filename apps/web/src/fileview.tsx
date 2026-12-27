@@ -9,7 +9,7 @@
 // client's own fetch (the same keyed path the pictures use), the first FILE_VIEW_BYTES of a text,
 // cut at a whole line; Save a copy takes the whole file to this device (the share sheet on a
 // phone, a download elsewhere), never by sending the person to the home's address.
-import { ANY_FILE, EXT_OF, FILE_VIEW_BYTES, FILE_VIEW_ROWS, fileLinkName, fileView, pageReachesOut, pagesRef, parseTable, sizeWords, tableSep, viewText, type FileOpenError, type MediaRef } from "@ducter/protocol";
+import { ANY_FILE, EXT_OF, FILE_VIEW_BYTES, FILE_VIEW_ROWS, fileLinkName, fileView, lookKind, pageReachesOut, pagesRef, parseTable, sizeWords, tableSep, viewText, type FileLook, type FileOpenError, type MediaRef } from "@ducter/protocol";
 import { askFile, fileLinkSender } from "./filelink-ask.ts";
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -20,7 +20,7 @@ import { MarkdownHtml } from "./mermaid-view.tsx";
 import { findAll, rangeOf, textMap } from "./fileview-find.ts";
 import { PdfBody } from "./fileview-pdf.tsx";
 import { PageBody, textWaits } from "./page-frame.tsx";
-import { mediaFetch } from "./media-fresh.ts";
+import { fileLook, mediaFetch } from "./media-fresh.ts";
 import { Player, primePlay } from "./player.tsx";
 import { title } from "./store.ts";
 import { Facts, IconBtn } from "./controls.tsx";
@@ -343,12 +343,16 @@ function TextBody({ text, name }: { text: string; name: string }) {
   const blocks: string[][] = [];
   for (let i = 0; i < html.length; i += 300) blocks.push(html.slice(i, i + 300));
   const digits = String(html.length).length;
+  // D1180: a change reads as one: what it adds and takes away on their own ground, as the workbench draws them.
+  const diff = /\.(diff|patch)$/i.test(name);
+  const raw = useMemo(() => (diff ? text.split("\n") : []), [text, diff]);
+  const tint = (l: string) => (/^(\+\+\+|---) /.test(l) ? "" : l[0] === "+" ? " add" : l[0] === "-" ? " del" : l.startsWith("@@") ? " hunk" : "");
   return (
     <div class="code view fv-code" role="document" style={{ "--ln-w": `${digits + 1}ch` } as JSX.CSSProperties}>
       {blocks.map((b, k) => (
         <div class="fv-block" key={k} style={{ containIntrinsicSize: `auto ${b.length * 21}px` }}>
           {b.map((h, i) => (
-            <div key={i} class="cl">
+            <div key={i} class={diff ? `cl${tint(raw[k * 300 + i] ?? "")}` : "cl"}>
               <span class="ln" aria-hidden="true">
                 {k * 300 + i + 1}
               </span>
@@ -418,6 +422,22 @@ function TableBody({ text, name }: { text: string; name: string }) {
   );
 }
 
+/** D1180: what's inside an archive: read, never unpacked; Save a copy has the files. */
+function ArchiveBody({ l }: { l: Extract<FileLook, { kind: "archive" }> }) {
+  return (
+    <div class="fv-list" role="list">
+      {l.files.map((f, i) => (
+        <div class="fv-li" role="listitem" key={i}>
+          <FileBadge m={{ type: "application/octet-stream", name: f.path.split("/").pop()! }} size={20} />
+          <span class="p">{f.path}</span>
+          <span class="sz">{sizeWords(f.bytes)}</span>
+        </div>
+      ))}
+      {l.n > l.files.length && <p class="fv-cut">{t("file.more", l.n - l.files.length)}</p>}
+    </div>
+  );
+}
+
 function NoneBody({ m, said }: { m: MediaRef; said?: string }) {
   return (
     <div class="fv-none">
@@ -459,6 +479,14 @@ export function FileViewer() {
   const [drawnFor, setDrawnFor] = useState("");
   const got = useFile(m, again, textWaits(kind, source, drawnFor === m.id));
   const name = fileName(m);
+  const [inside, setInside] = useState<Extract<FileLook, { kind: "archive" }> | "none" | undefined>();
+  useEffect(() => {
+    if (lookKind(m) !== "archive") return setInside("none");
+    let gone = false;
+    setInside(undefined);
+    fileLook(m).then((l) => !gone && setInside(l.kind === "archive" ? l : "none"), () => !gone && setInside("none"));
+    return () => void (gone = true);
+  }, [m.id]);
   // D567: 铺满 / Fill the window, as the person last chose for this kind of file.
   const [fill, setFill] = useState(() => kind !== "none" && !!filled()[kind]);
   const fillFrom = useRef<DOMRect | null>(null);
@@ -610,7 +638,7 @@ export function FileViewer() {
   const task = from ? A.S.tasks.get(from) : undefined;
   const taskTitle = task ? title(task).trim() : "";
   // D291: kind, size, lines, pages: each its own small element.
-  const meta = [kindWord(m), sizeWords(m.bytes), lines && kind !== "table" ? t("file.lines", lines) : "", pages ? t(pages === 1 ? "file.pages.one" : "file.pages", pages) : ""];
+  const meta = [kindWord(m), sizeWords(m.bytes), lines && kind !== "table" ? t("file.lines", lines) : "", pages ? t(pages === 1 ? "file.pages.one" : "file.pages", pages) : "", typeof inside === "object" ? t(inside.n === 1 ? "file.files.one" : "file.files", inside.n) : ""];
   const body =
     kind === "page" && !source ? (
       <PageBody m={m} name={name} onDrawn={() => setDrawnFor(m.id)} />
@@ -623,6 +651,10 @@ export function FileViewer() {
           <span class="lbl">{t("media.retry")}</span>
         </button>
       </div>
+    ) : typeof inside === "object" ? (
+      <ArchiveBody l={inside} />
+    ) : kind === "none" && !inside ? (
+      <p class="fv-note quiet">{t("file.loading")}</p>
     ) : kind === "none" || (kind === "pdf" && pdfFailed) ? (
       <NoneBody m={m} said={kind === "pdf" ? t("file.pdfFailed") : undefined} />
     ) : kind === "pdf" ? (
@@ -729,7 +761,7 @@ export function FileViewer() {
                 <span class="lbl">{t("file.savePdf")}</span>
               </button>
             )}
-            {kind !== "none" && !(kind === "pdf" && pdfFailed && !asPdf) && (
+            {(kind !== "none" || typeof inside === "object") && !(kind === "pdf" && pdfFailed && !asPdf) && (
               <button type="button" class="btn secondary" onClick={() => void saveCopy(m)}>
                 <span class="lbl">{t("file.save")}</span>
               </button>

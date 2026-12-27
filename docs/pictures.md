@@ -101,8 +101,10 @@ ready. If none of your computers has one of them signed in, your partner tells y
 
 ## Read a file a task made
 
-A file a task made (a report, a table, a script) shows as one line with its name and size. Tap it
-and it opens right there in Ducter:
+A file a task made shows as a card with its name and size, and above that what it is: a web page as a
+picture of itself, a report's first lines, a table's first rows, the files a change touches, what's
+inside a zip. Several files in one message share a card, a row each. Tap one and it opens right there
+in Ducter:
 
 - **A report** in Markdown is laid out like a document, with its headings, tables and lists.
   Its card already shows how it starts: the title and its first lines. **Show source** shows the
@@ -114,7 +116,9 @@ and it opens right there in Ducter:
 - **Fill the window** (the corners button at the top, ⌘Return / Ctrl+Enter, or a double click on the
   name) gives the file the whole window; do it again to go back. Ducter remembers it for that kind
   of file, so the next report opens the same way. On a phone a file already fills the screen.
-- **Code and text** show with their colours and line numbers.
+- **Code and text** show with their colours and line numbers. A change (a patch) has the lines it adds in
+  green and the ones it takes away in red.
+- **A zip** lists the files inside. **Save a copy** gives you the files themselves.
 - **A PDF** shows its pages, one under the other; the top says how many there are.
 - **A web page** (an HTML file, such as a test coverage report) shows as the page it is, on white
   paper, the same whether a task made it or someone sent it to you. **Show source** shows its

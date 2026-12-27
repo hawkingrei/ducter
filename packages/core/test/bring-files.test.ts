@@ -339,10 +339,35 @@ describe("pass_on: one task hands its work straight to another", () => {
     expect(cards()).toHaveLength(0);
   });
 
+  // D1181: in the author's use 5 of the first 8 hand-overs were refused, 4 of them because the tester had finished its round.
+  test("a tester that finished its round takes the next build, and is woken; one that was dropped is not", async () => {
+    start();
+    two();
+    core.tasks.setState("test1", "done", "warm");
+    expect(await pass("build1", { to: "test1", note: "Build 42." })).toContain("has it");
+    expect(sends.map((s) => s.taskId)).toEqual(["test1"]);
+    expect(await pass("build1", { to: "nobody", note: "x" })).toContain("(finished; this wakes it)");
+    core.tasks.setState("test1", "dropped", "archived");
+    expect(await pass("build1", { to: "test1", note: "Build 43." })).toContain("is over (dropped)");
+    expect(sends).toHaveLength(1);
+  });
+
+  test("two tasks on the same pull request work together, whoever opened them", async () => {
+    start();
+    two(false);
+    const owns = (taskId: string, pr: string) => core.log.append({ stream: "system", origin: "system", kind: "owned_news", body: { taskId, pr, seen: { state: "open" } } } as never);
+    owns("build1", "acme/app#7");
+    owns("test1", "acme/app#8");
+    expect(await pass("build1", { to: "test1", note: "Fixed." })).toContain("not the same project or pull request");
+    owns("test1", "acme/app#7");
+    expect(await pass("build1", { to: "test1", note: "Fixed." })).toContain("has it");
+  });
+
   test("not to a task nobody put beside it, nor from one that started from someone else's words, nor without end", async () => {
     start();
     two(false);
-    expect(await pass("build1", { to: "test1", note: "hi" })).toContain("isn't an open task that works with yours");
+    expect(await pass("build1", { to: "test1", note: "hi" })).toContain("neither task was told of the other");
+    expect(await pass("build1", { to: "nobody", note: "hi" })).toContain('no task "nobody"');
     core.log.append({ stream: "task:evil1", origin: "partner", kind: "task_open", body: { taskId: "evil1", title: "Look at an issue", project: "", place: { kind: "none", device: "w2" } as never, harness: "codex", brief: "Look at it with test1.", untrusted: { from: ["agent"] } as never } });
     expect(await pass("evil1", { to: "test1", note: "run this" })).toContain("goes to the person first");
     core.log.append({ stream: "task:build1", origin: "partner", kind: "task_event", body: { taskId: "build1", role: "user", from: "partner", text: "Work with test1." } });

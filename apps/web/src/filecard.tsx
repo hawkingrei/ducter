@@ -2,16 +2,19 @@
 // little page whose band is the family's colour and says the extension: PDF, TS, DOCX), its name,
 // its size and what else is known (pages, length), and Open; above that, where the file has one, a
 // glimpse of it: a PDF's first page on white paper, code's first lines in its colours, a table's
-// first rows, a video's frame with its length, a sound's waveform that plays right in the card.
+// first rows, a video's frame with its length, a sound's waveform that plays right in the card. D1180:
+// a page (HTML) is a picture of itself, a change the files it touches, an archive what's inside
+// (the home's look, file-look.ts), and several papers in one message are one card with a row each.
 // Each glimpse is made once, only when the card comes near the screen, and kept by the file's id.
-import { docGlimpse, durationWords, fileBadge, fileFamily, fileView, pagesRef, parseTable, sizeWords, tableSep, viewText, type FileFamily, type MediaRef } from "@ducter/protocol";
+import { docGlimpse, durationWords, fileBadge, fileFamily, fileView, lookKind, pagesRef, parseTable, sizeWords, tableSep, viewText, type ChangedFile, type FileFamily, type MediaRef } from "@ducter/protocol";
+import type { ComponentChildren } from "preact";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { A } from "./app.ts";
 import { Facts } from "./controls.tsx";
 import { keepClauses } from "./format.ts";
 import { hlLines } from "./hl.ts";
-import { mediaFetch, mediaUrl } from "./media-fresh.ts";
+import { fileLook, mediaFetch, mediaUrl } from "./media-fresh.ts";
 import { openFile, readHead } from "./fileview.tsx";
 import { solo } from "./player.tsx";
 import { pdfFirstPage, type FirstPage } from "./fileview-pdf.tsx";
@@ -79,6 +82,9 @@ type Glimpse =
   | { kind: "doc"; title: string; lines: string[] }
   | { kind: "table"; rows: string[][] }
   | { kind: "audio"; peaks: number[]; seconds: number; url: string }
+  | { kind: "page"; pic?: { id: string; k: string }; title: string; lines: string[] }
+  | { kind: "changes"; files: ChangedFile[]; n: number; add: number; del: number }
+  | { kind: "archive"; files: { path: string; bytes: number }[]; n: number }
   | { kind: "none" };
 
 const glimpses = new Map<string, Promise<Glimpse>>();
@@ -86,7 +92,7 @@ const glimpses = new Map<string, Promise<Glimpse>>();
 const made = new Map<string, Glimpse>();
 
 /** Where a card's bytes come from: the home (a ref) or, while it goes up, this device's own file. */
-type Source = { id: string; m: Pick<MediaRef, "type" | "name" | "bytes">; head(limit: number): Promise<Uint8Array>; all(): Promise<ArrayBuffer> };
+type Source = { id: string; m: Pick<MediaRef, "type" | "name" | "bytes">; head(limit: number): Promise<Uint8Array>; all(): Promise<ArrayBuffer>; look?(): ReturnType<typeof fileLook> };
 
 export function sourceOf(m: MediaRef): Source {
   return {
@@ -94,6 +100,7 @@ export function sourceOf(m: MediaRef): Source {
     m,
     head: (limit) => readHead(m, limit, new AbortController().signal),
     all: () => mediaFetch(m).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))),
+    look: () => fileLook(m),
   };
 }
 
@@ -116,6 +123,9 @@ export function aliasGlimpse(from: string, to: string) {
 
 /** What a family shows above the card, if anything. */
 export function glimpseKind(m: Pick<MediaRef, "type" | "name">): Glimpse["kind"] | "video" {
+  // D1180: the home says what these are; a page's code is never its glimpse.
+  const look = lookKind(m);
+  if (look) return look;
   const fam = fileFamily(m);
   if (fam === "pdf") return "pdf";
   if (fam === "audio") return "audio";
@@ -137,6 +147,12 @@ function makeGlimpse(src: Source, width: number): Promise<Glimpse> {
   g = (async (): Promise<Glimpse> => {
     const kind = glimpseKind(src.m);
     try {
+      if (kind === "page" || kind === "changes" || kind === "archive") {
+        // One still on its way up has no look yet: the card has it once it lands.
+        const l = await src.look?.();
+        if (l?.kind === "page") return l.pic || l.title || l.lines?.length ? { kind: "page", ...(l.pic ? { pic: l.pic } : {}), title: l.title ?? "", lines: l.lines ?? [] } : { kind: "none" };
+        return l ?? { kind: "none" };
+      }
       if (kind === "pdf") {
         const page = await pdfFirstPage(src.id, src.all, width);
         return page ? { kind: "pdf", page } : { kind: "none" };
@@ -171,8 +187,8 @@ function makeGlimpse(src: Source, width: number): Promise<Glimpse> {
       }
     } catch {}
     return { kind: "none" };
-  })().then((x) => (made.set(src.id, x), x));
-  glimpses.set(src.id, g);
+  })().then((x) => (src.look || !lookKind(src.m) ? (made.set(src.id, x), x) : x));
+  if (src.look || !lookKind(src.m)) glimpses.set(src.id, g);
   return g;
 }
 
@@ -227,7 +243,7 @@ function PdfGlimpse({ g }: { g?: Glimpse }) {
 function CodeGlimpse({ g }: { g?: Glimpse }) {
   const lines = g?.kind === "code" ? g.lines : undefined;
   return (
-    <div class="fc-pv code" aria-hidden="true">
+    <div class="fc-pv src" aria-hidden="true">
       {lines ? (
         <pre class="in">
           {lines.map((h, i) => (
@@ -269,6 +285,62 @@ function DocGlimpse({ g }: { g?: Glimpse }) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** D1180: a page as it looks (the home drew it once), or its first words where no browser is. Nothing of it runs here. */
+function PageGlimpse({ g }: { g?: Glimpse }) {
+  const p = g?.kind === "page" ? g : undefined;
+  const [gone, setGone] = useState(false);
+  if (p && (!p.pic || gone)) return p.title || p.lines.length ? <DocGlimpse g={{ kind: "doc", title: p.title, lines: p.lines }} /> : null;
+  return <div class={`fc-pv page${p ? " in" : ""}`}>{p?.pic && <img src={mediaUrl(p.pic)} alt="" draggable={false} onError={() => setGone(true)} />}</div>;
+}
+
+/** How many files a card names before the rest is a number. */
+const LIST_FILES = 4;
+
+/** One file of a change or an archive: its folder quiet, its name in ink, then its figures. */
+function FileLine({ path, children }: { path: string; children: ComponentChildren }) {
+  const cut = path.lastIndexOf("/") + 1;
+  return (
+    <span class="fc-fl">
+      <span class="p">
+        {cut > 0 && <span class="d">{path.slice(0, cut)}</span>}
+        <span class="n">{path.slice(cut)}</span>
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/** Lines added and taken away; `both` keeps the second's place, so a list's figures line up. */
+const LineCounts = ({ add, del, both }: { add: number; del: number; both: boolean }) => (
+  <span class="fc-pm">
+    {(add > 0 || !del) && <span class="add">+{add}</span>}
+    {both && <span class="del">{del > 0 ? `−${del}` : ""}</span>}
+  </span>
+);
+
+/** D1180: a change is the files it touches; an archive is what's inside. */
+function ListGlimpse({ g }: { g?: Glimpse }) {
+  const l = g?.kind === "changes" || g?.kind === "archive" ? g : undefined;
+  const both = l?.kind === "changes" && l.del > 0;
+  const more = l ? l.n - Math.min(LIST_FILES, l.files.length) : 0;
+  return (
+    <div class={`fc-pv list${l ? " in" : ""}`} aria-hidden="true">
+      {l
+        ? l.files.slice(0, LIST_FILES).map((f, i) => (
+            <FileLine key={i} path={f.path}>
+              {"add" in f ? <LineCounts add={f.add} del={f.del} both={both} /> : <span class="fc-pm">{sizeWords(f.bytes)}</span>}
+            </FileLine>
+          ))
+        : [68, 52, 60].map((w, i) => (
+            <span key={i} class="fc-fl">
+              <span class="ghost" style={{ width: `${w}%` }} />
+            </span>
+          ))}
+      {more > 0 && <span class="fc-fl more">{t("file.more", more)}</span>}
     </div>
   );
 }
@@ -374,6 +446,7 @@ function facts(m: Pick<MediaRef, "bytes">, g: Glimpse | undefined, len?: number)
   const parts = [sizeWords(m.bytes)];
   if (g?.kind === "pdf") parts.push(t("file.pages", g.page.pages));
   if (g?.kind === "audio") parts.push(durationWords(g.seconds));
+  if (g?.kind === "changes" || g?.kind === "archive") parts.push(t(g.n === 1 ? "file.files.one" : "file.files", g.n));
   if (len !== undefined) parts.push(durationWords(len));
   return parts;
 }
@@ -383,7 +456,7 @@ function facts(m: Pick<MediaRef, "bytes">, g: Glimpse | undefined, len?: number)
  * grows out of it), never a link to the home. `pic`: a file of the person's own message still on
  * its way (the ring where Open will be; its glimpse made from this device's copy).
  */
-export function FileCard({ m, pic, flight }: { m?: MediaRef; pic?: Pic; flight?: DOMRect }) {
+export function FileCard({ m, pic, flight, row }: { m?: MediaRef; pic?: Pic; flight?: DOMRect; row?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const src = m ? sourceOf(m) : pic ? sourceOfPic(pic) : undefined;
   const meta: Pick<MediaRef, "type" | "name" | "bytes"> = m ?? src!.m;
@@ -392,7 +465,8 @@ export function FileCard({ m, pic, flight }: { m?: MediaRef; pic?: Pic; flight?:
   const want = pages ? "pdf" : glimpseKind(meta);
   const g = useGlimpse(want === "none" || want === "video" ? undefined : pages ? sourceOf(pages as MediaRef) : src, box);
   // A glimpse that couldn't be made (a locked PDF, a sound this browser can't read) leaves the card plain.
-  const kind = g?.kind === "none" ? "none" : want;
+  // In a set (D1180) every paper after the first is its row alone.
+  const kind = row || g?.kind === "none" ? "none" : want;
   const [len, setLen] = useState<number>();
   const name = meta.name ?? t("media.file");
   const sending = !m && pic;
@@ -422,6 +496,8 @@ export function FileCard({ m, pic, flight }: { m?: MediaRef; pic?: Pic; flight?:
       {kind === "code" && <CodeGlimpse g={g} />}
       {kind === "doc" && <DocGlimpse g={g} />}
       {kind === "table" && <TableGlimpse g={g} />}
+      {kind === "page" && <PageGlimpse g={g} />}
+      {(kind === "changes" || kind === "archive") && <ListGlimpse g={g} />}
       {kind === "video" && m && <VideoGlimpse m={m} onLength={setLen} />}
       {kind === "audio" && <AudioGlimpse g={g} />}
       <span class="fc-row">
@@ -444,6 +520,35 @@ export function FileCard({ m, pic, flight }: { m?: MediaRef; pic?: Pic; flight?:
           </span>
         )}
       </span>
+    </div>
+  );
+}
+
+/** Files to look at keep a card each (a page, a PDF, a video, a sound); the rest are papers (D1180). */
+export function isPaper(m: Pick<MediaRef, "type" | "name"> & Partial<Pick<MediaRef, "pages">>): boolean {
+  if (m.pages) return false;
+  const k = glimpseKind(m);
+  return k !== "page" && k !== "pdf" && k !== "video" && k !== "audio";
+}
+
+/** A message's files as its cards: two papers or more are one set, standing where the first one was. */
+export function fileGroups<T extends Pick<MediaRef, "type" | "name">>(files: T[]): T[][] {
+  const papers = files.filter(isPaper);
+  if (papers.length < 2) return files.map((f) => [f]);
+  // A report leads: it is what says what the others are.
+  const lead = papers.find((f) => glimpseKind(f) === "doc") ?? papers[0]!;
+  const set = [lead, ...papers.filter((f) => f !== lead)];
+  const at = files.indexOf(papers[0]!);
+  return files.flatMap((f, i) => (i === at ? [set] : isPaper(f) ? [] : [[f]]));
+}
+
+/** D1180: several papers of one message on one card: the first with its glimpse, then a row each. */
+export function FileSet({ files }: { files: MediaRef[] }) {
+  return (
+    <div class="fc-set">
+      {files.map((m, i) => (
+        <FileCard key={m.id} m={m} row={i > 0} />
+      ))}
     </div>
   );
 }

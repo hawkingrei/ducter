@@ -16,6 +16,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"math"
 
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // decode WebP
@@ -56,7 +57,7 @@ const (
 // orientation), scales it down and encodes it again: the JPEG it makes
 // carries no EXIF, so no location leaves the Mac.
 func Prepare(data []byte) (*Prepared, error) {
-	img, format, err := image.Decode(bytes.NewReader(data))
+	img, format, err := decode(data)
 	if err != nil {
 		return nil, ErrNotImage
 	}
@@ -224,8 +225,38 @@ func orient(img image.Image, o int) image.Image {
 
 // Decode reads a picture the home sent (JPEG, PNG, GIF, WebP).
 func Decode(data []byte) (image.Image, error) {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := decode(data)
 	return img, err
+}
+
+// decode is image.Decode with a WebP's true colours: a lossy WebP holds
+// video-range YCbCr (black 16, white 235), and Go reads it as a JPEG's
+// full range, so its white came out grey (golang/go's x/image/webp).
+func decode(data []byte) (image.Image, string, error) {
+	img, format, err := image.Decode(bytes.NewReader(data))
+	if err == nil && format == "webp" {
+		switch m := img.(type) {
+		case *image.YCbCr:
+			fullRange(m)
+		case *image.NYCbCrA:
+			fullRange(&m.YCbCr)
+		}
+	}
+	return img, format, err
+}
+
+func fullRange(m *image.YCbCr) {
+	var y, c [256]uint8
+	for i := range 256 {
+		y[i] = uint8(min(255, max(0, ((i-16)*255+109)/219)))
+		c[i] = uint8(min(255, max(0, int(math.Round(128+float64(i-128)*255/224)))))
+	}
+	for i, v := range m.Y {
+		m.Y[i] = y[v]
+	}
+	for i := range m.Cb {
+		m.Cb[i], m.Cr[i] = c[m.Cb[i]], c[m.Cr[i]]
+	}
 }
 
 // PNG encodes img as PNG (the pasteboard and drag-out take PNG).

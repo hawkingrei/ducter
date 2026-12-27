@@ -114,14 +114,20 @@ export function createTeamHands(o: {
   /** The cards this home made and has not carried out yet (asked, resolved-hold, or resolved-go). */
   const pending = new Set<string>();
 
-  const giveLocal = (keepId: string, helper: Helper, text: string, from: HandoffFromChat): HandoffBody => {
+  const giveLocal = (keepId: string, helper: Helper, text: string, from: HandoffFromChat, replay = false): HandoffBody => {
     const hs = o.handoffs();
     if (!hs) throw new Error("no hand-off store");
+    // D1181: one Go hands once, whatever became of the record since. At a start every answered card is
+    // read again, and a settled record (its PR merged) looked like none: the same work was handed,
+    // and told, at every start. A record from before the card's id was kept is known by who, whom and the words.
+    const same = (h: HandoffBody) => h.to.helper === helper.id && h.from.chat === from.chat && h.from.who?.toLowerCase() === from.who.toLowerCase() && h.said === text;
+    const given = from.decision ? hs.all().find((h) => h.from.decision === from.decision || (replay && !h.from.decision && same(h))) : undefined;
+    if (given) return given;
     // A replay of a resolution already handed (a restart between the resolution and the hand, or
     // the same ask handed twice) finds the open record from this teammate to this Auto: nothing
     // new is written (D609's one record per item).
-    const exists = hs.all().some((h) => handoffOpen(h.state) && h.to.helper === helper.id && h.from.chat === from.chat && h.from.who?.toLowerCase() === from.who.toLowerCase() && h.said === text);
-    if (exists) return hs.all().find((h) => handoffOpen(h.state) && h.to.helper === helper.id && h.from.chat === from.chat && h.from.who?.toLowerCase() === from.who.toLowerCase() && h.said === text)!;
+    const open = hs.all().find((h) => handoffOpen(h.state) && same(h));
+    if (open) return open;
     return hs.giveLocal({ helper, text, fromName: from.name, fromChat: from }).handoff;
   };
 
@@ -164,12 +170,12 @@ export function createTeamHands(o: {
     return { asked: decisionId };
   };
 
-  const hand = (d: Bodies["decision"]): void => {
+  const hand = (d: Bodies["decision"], replay = false): void => {
     const hf = d.handFrom!;
     const helper = { id: hf.helper, name: hf.auto } as Helper;
     // The person's Go on the card hands it: the record's from names the chat app and the
     // teammate. (A rule is never consulted here — the card's Go is the person's own.)
-    giveLocal(hf.keepId, helper, hf.text, hf);
+    giveLocal(hf.keepId, helper, hf.text, { ...hf, decision: d.decisionId }, replay);
   };
 
   const unsubscribe = log.subscribe((e) => {
@@ -204,7 +210,7 @@ export function createTeamHands(o: {
       if (r.option === "go") {
         pending.delete(r.decisionId);
         try {
-          hand(d);
+          hand(d, true);
         } catch (err) {
           console.warn(`[team-hands] replay of ${r.decisionId} failed:`, (err as Error).message);
         }

@@ -55,6 +55,11 @@ hears **Go** with the words and that the step needs no question from now on; the
 turn wakes on it. The person's words are only theirs: their messages, card replies, words typed to a
 task, never a report's or another agent's. Merging stays the person's (their Merge, or a card).
 
+**What the person typed into another task comes too (D1181, `partner/src/carried-words.ts`).** When a task
+`replaces` one, or its brief names one, code adds the lines the person typed there, word for word, that task's last
+report when it is the one replaced, and where to read the rest (`log_read`). Only the person's lines are marked as
+theirs. The partner writes what changes now, never a retelling.
+
 ### What Ducter adds to a task's start (D907)
 
 A task's window is for its work. What Ducter itself puts in front of every task (not the

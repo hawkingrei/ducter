@@ -149,6 +149,10 @@ person's Autos, from their words and the Auto's title and instructions — no ph
 - Deferred: returned/declined said back to a chat-app teammate, a per-day bound on teammate mentions
   themselves, and Feishu/DingTalk/WeCom group/thread delivery (their adapters are direct-only today).
 
+**One Go hands once (D1181).** The record keeps the card it came from (`from.decision`). At a start the answered
+cards are read again, for a Go cut off before it was handed; a card whose record is there, open or long over, is
+left alone.
+
 ## 4. What the person sees
 
 - **On the helper's Keep:** 手上的事 is one card. Inside it, a small section head (the shared

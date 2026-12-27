@@ -41,6 +41,7 @@ type fakeHome struct {
 	mu     sync.Mutex
 	srv    *httptest.Server
 	files  map[string][]byte
+	looks  map[string]string // D1180: what the home says a file is (JSON), by id; none: an older home
 	fail   bool
 	copied [][]byte
 	saved  []string
@@ -57,7 +58,7 @@ type fakeHome struct {
 }
 
 func newFakeHome(t *testing.T) *fakeHome {
-	h := &fakeHome{files: map[string][]byte{}, gets: map[string]int{}}
+	h := &fakeHome{files: map[string][]byte{}, looks: map[string]string{}, gets: map[string]int{}}
 	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -78,6 +79,11 @@ func newFakeHome(t *testing.T) *fakeHome {
 			return
 		}
 		id := strings.TrimPrefix(r.URL.Path, "/media/")
+		if l := h.looks[id]; l != "" && r.URL.Query().Get("look") == "1" {
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, l)
+			return
+		}
 		h.gets[id]++
 		if b, ok := h.files[id]; ok {
 			w.Write(b)

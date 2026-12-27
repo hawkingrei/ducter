@@ -25,6 +25,7 @@ export * from "./browser-exit.ts";
 import type { ExitInput, ExitProblem, ExitView } from "./browser-exit.ts";
 export * from "./phone.ts";
 export * from "./media.ts";
+export * from "./file-look.ts";
 export * from "./page-view.ts";
 export * from "./mailbox.ts";
 export * from "./phone-use.ts";

@@ -3,7 +3,7 @@
 // the background for a day, a first screen painted from the glance cache) asks the home for new
 // ones over its own connection, and every picture and file is fetched with the newest key it has.
 // Nothing here ever puts a key anywhere but a fetch or an <img> of this page.
-import { keyStale, MEDIA_KEY, mediaPath } from "@ducter/protocol";
+import { keyStale, MEDIA_KEY, mediaPath, readLook, type FileLook } from "@ducter/protocol";
 import { A } from "./app.ts";
 import { heldFile } from "./filelink-ask.ts";
 
@@ -57,4 +57,25 @@ export async function mediaFetch(r: { id: string; k: string }, init?: RequestIni
   if (res.status !== 404 && res.status !== 403) return res;
   await refreshKeys([r.id]);
   return fetch(mediaUrl(r), init);
+}
+
+const looks = new Map<string, Promise<FileLook>>();
+/** D1180: what a file is before it is opened (a page's picture, a change's files, an archive's), asked of the home once. */
+export function fileLook(r: { id: string; k: string }): Promise<FileLook> {
+  let p = looks.get(r.id);
+  if (!p) {
+    const ask = () => fetch(`${mediaUrl(r)}&look=1`);
+    p = (async () => {
+      let res = await ask();
+      if (res.status === 404 || res.status === 403) await refreshKeys([r.id]), (res = await ask());
+      if (!res.ok) throw new Error(String(res.status));
+      // An older home sends the file itself: its type says so before a byte of it is read.
+      if (!/^application\/json/.test(res.headers.get("content-type") ?? "")) return void res.body?.cancel().catch(() => {}), readLook(null);
+      return readLook(await res.json());
+    })();
+    looks.set(r.id, p);
+    // A drop is asked again when the card is next drawn.
+    p.catch(() => looks.delete(r.id));
+  }
+  return p;
 }

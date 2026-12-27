@@ -2,6 +2,7 @@ package views
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,8 +17,10 @@ import (
 // is the family's colour and says the extension: PDF, TS, DOCX), its name,
 // its size and its pages once known, and Open; above that, where the file
 // has one, a glimpse of it: a PDF's first page on white paper, or code's
-// and text's first lines. A glimpse is made once, off the UI thread, and
-// kept by the file's id.
+// and text's first lines. D1180: a page (HTML) is a picture of itself, a
+// change the files it touches, an archive what's inside (the home's look),
+// and several papers in one message are one card with a row each. A
+// glimpse is made once, off the UI thread, and kept by the file's id.
 
 // glimpse is what a card shows of its file, once made.
 type glimpse struct {
@@ -27,6 +30,7 @@ type glimpse struct {
 	pages         int
 	title         string     // D567: a report's title, its lines its words
 	rows          [][]string // a table's first rows
+	look          protocol.FileLook
 	// head is the file's first bytes as the card fetched them: opening it shows them at once
 	// (the whole of a small file), never a second wait for what is already here.
 	head []byte
@@ -53,10 +57,14 @@ const glimpseLines = 7
 const cardWidth = 352
 
 // glimpseKindOf is what a card shows above its line: "pdf", "doc" (a
-// report's rendered start, D567), "table" (its first rows), "code" or "".
+// report's rendered start, D567), "table" (its first rows), "code", a look
+// (D1180: "page", "changes", "archive") or "".
 func glimpseKindOf(ref protocol.MediaRef) string {
 	if ref.Pages != nil { // D439: an Office file shown with its PDF
 		return "pdf"
+	}
+	if k := ref.LookKind(); k != "" { // D1180: the home says what these are
+		return k
 	}
 	switch ref.Family() {
 	case protocol.FamPDF:
@@ -67,7 +75,7 @@ func glimpseKindOf(ref protocol.MediaRef) string {
 			return "doc"
 		case protocol.FileTable:
 			return "table"
-		case protocol.FileText, protocol.FilePage:
+		case protocol.FileText:
 			return "code"
 		}
 	}
@@ -97,8 +105,26 @@ func (a *App) glimpseOf(ref protocol.MediaRef) *glimpse {
 	var rows [][]string
 	pages := 0
 	var head []byte
+	var look protocol.FileLook
 	a.later(func() {
 		switch kind {
+		case protocol.LookPage, protocol.LookChanges, protocol.LookArchive:
+			l, err := home.Look(context.Background(), ref.Path())
+			if err != nil {
+				return
+			}
+			look, title, lines = l, l.Title, l.Lines
+			if l.Pic != nil {
+				if b, err := home.Fetch(context.Background(), l.Pic.Path()); err == nil {
+					if img, err := media.Decode(b); err == nil {
+						page = ui.NewBitmap(img)
+					}
+				}
+			}
+			// A small one is here whole, so Open is instant (D1093).
+			if kind != protocol.LookArchive && ref.Bytes > 0 && ref.Bytes <= glimpseWhole {
+				head, _ = home.FetchHead(context.Background(), ref.Path(), ref.Bytes)
+			}
 		case "doc", "table":
 			data, err := home.FetchHead(context.Background(), ref.Path(), glimpseLimit(ref))
 			if err != nil {
@@ -148,7 +174,7 @@ func (a *App) glimpseOf(ref protocol.MediaRef) *glimpse {
 		}
 	}, func() {
 		g.loading, g.done = false, true
-		g.lines, g.page, g.pages, g.title, g.rows, g.head = lines, page, pages, title, rows, head
+		g.lines, g.page, g.pages, g.title, g.rows, g.head, g.look = lines, page, pages, title, rows, head, look
 	})
 	return g
 }
@@ -239,29 +265,58 @@ func (a *App) fileBadge(c *ui.Context, ref protocol.MediaRef, w float32) {
 // over its line (badge, name, size and pages, Open). The whole card is a
 // clay button; it opens the file inside Ducter, the viewer growing out of
 // it (never the home's address).
-func (a *App) fileCard(c *ui.Context, ref *protocol.MediaRef) {
+func (a *App) fileCard(c *ui.Context, ref *protocol.MediaRef) { a.fileCardIn(c, ref, false, false) }
+
+// fileCardIn is a card alone, or one of a set's (D1180): on the set's own
+// sheet, with no ledge of its own, and after the first its row alone.
+func (a *App) fileCardIn(c *ui.Context, ref *protocol.MediaRef, inSet, row bool) {
 	t := a.T
 	name := firstNonEmpty(ref.Name, a.L.T("media.file"))
 	g := a.glimpseOf(*ref)
 	kind := glimpseKindOf(*ref)
-	if g.done && g.page == nil && len(g.lines) == 0 && g.title == "" && len(g.rows) == 0 {
+	if row || (g.done && g.page == nil && len(g.lines) == 0 && g.title == "" && len(g.rows) == 0 && len(g.look.Files) == 0) {
 		kind = "" // a glimpse that couldn't be made leaves the card plain
+	}
+	if kind == protocol.LookPage && g.done && g.page == nil {
+		kind = "doc" // no browser there to draw it: the page's first words, never its code
 	}
 	card := ui.Column(c.Key("file:" + ref.ID)).Width(cardWidth).MaxWidth(cardWidth).Shrink(1).
 		Radius(t.RadiusMD).Background(t.Surface).Clip().Role(ui.RoleButton).Label(a.L.T("media.fileOpen", name)).Cursor(ui.CursorPointer).Focusable()
-	lift, sink := t.Raised.Y-1, float32(0)
-	if card.Pressed() {
-		lift, sink = 1, t.Raised.Y-2
-	} else if card.Hovered() {
-		card.Background(t.SurfaceRaised)
+	if inSet {
+		// The set's sheet has the ledge; a part of it only tints under the hand.
+		card.Radius(0)
+		if card.Pressed() {
+			card.Background(t.Sunken)
+		} else if card.Hovered() {
+			card.Background(t.SurfaceRaised)
+		}
+	} else {
+		lift, sink := t.Raised.Y-1, float32(0)
+		if card.Pressed() {
+			lift, sink = 1, t.Raised.Y-2
+		} else if card.Hovered() {
+			card.Background(t.SurfaceRaised)
+		}
+		card.Shadow(0, lift, 0, 0, t.Raised.Color).AnimatePose(ui.Pose{Y: sink}, t.Snappy)
 	}
-	card.Shadow(0, lift, 0, 0, t.Raised.Color).AnimatePose(ui.Pose{Y: sink}, t.Snappy)
 	open := card.Clicked()
 	// D578: it drags out as the file, and right-click has Open, Save a copy and Show in Finder.
 	a.fileDrag(card, *ref)
 	a.fileMenu(c, card, *ref)
 	card.Children(func() {
 		switch kind {
+		case protocol.LookPage:
+			// D1180: the page itself, its top, edge to edge. Nothing of it runs here.
+			ui.Box(c.Key("pv")).Height(cardWidth / 2).Background(t.Sunken).Clip().Children(func() {
+				if g.page != nil {
+					img := ui.Image(c.Key("pg"), g.page).Fill().Fit(ui.Cover).ObjectPosition(0.5, 0).AccessHidden(true)
+					if !c.Preferences().ReduceMotion {
+						img.Opacity(img.Animate("fade", 1, t.EnterDur))
+					}
+				}
+			})
+		case protocol.LookChanges, protocol.LookArchive:
+			a.listGlimpse(c, g)
 		case "pdf":
 			ui.Box(c.Key("pv")).Height(144).Background(t.Sunken).Padding(12, 18, 0, 18).Clip().Children(func() {
 				paper := ui.Box(c).Fill().Background(t.PDFPage).Radius(4, 4, 0, 0).Shadow(0, 0, 0, 1, t.LineSoft).Clip()
@@ -352,7 +407,7 @@ func (a *App) fileCard(c *ui.Context, ref *protocol.MediaRef) {
 				if g.pages > 0 {
 					pages = a.L.T("file.pages", g.pages)
 				}
-				a.facts(c, t.XS, t.InkMuted, protocol.SizeWords(ref.Bytes), pages) // D291
+				a.facts(c, t.XS, t.InkMuted, protocol.SizeWords(ref.Bytes), pages, a.filesWord(g.look)) // D291
 			})
 			uiText(c, a.L.T("media.open")).FontSize(t.SM).FontWeight(800).TextColor(t.InkSoft).Shrink(0)
 		})
@@ -363,6 +418,142 @@ func (a *App) fileCard(c *ui.Context, ref *protocol.MediaRef) {
 	if open {
 		a.OpenFile(*ref, card.Bounds())
 	}
+}
+
+// listFiles is how many files a card names before the rest is a number.
+const listFiles = 4
+
+// filesWord is how many files a change touches or an archive holds.
+func (a *App) filesWord(l protocol.FileLook) string {
+	switch {
+	case len(l.Files) == 0:
+		return ""
+	case l.N == 1:
+		return a.L.T("file.files.one")
+	}
+	return a.L.T("file.files", l.N)
+}
+
+// listGlimpse (D1180): a change is the files it touches with the lines it
+// adds and takes away; an archive is what's inside. The folder is quiet,
+// the name in ink, the figures lined up at the end.
+func (a *App) listGlimpse(c *ui.Context, g *glimpse) {
+	t := a.T
+	ui.Column(c.Key("pv")).Background(t.Sunken).Padding(10, 14).Gap(4).AccessHidden(true).Children(func() {
+		if !g.done {
+			for _, w := range []float32{0.68, 0.52, 0.6} {
+				ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Height(9).Width((cardWidth - 28) * w).Radius(4).Background(t.LineSoft)
+				})
+			}
+			return
+		}
+		figure := func(s string, col ui.Color, w float32) {
+			uiText(c, s).FontSize(t.XS).FontWeight(600).FontFeatures("tnum").TextColor(col).MinWidth(w).TextAlign(ui.End).SingleLine().Shrink(0)
+		}
+		l := g.look
+		for i, f := range l.Files {
+			if i == listFiles {
+				break
+			}
+			ui.Row(c.Key(i)).Height(20).AlignItems(ui.Center).Gap(t.S3).Children(func() {
+				cut := strings.LastIndexByte(f.Path, '/') + 1
+				ui.Row(c).Grow(1).MinWidth(0).Children(func() {
+					if cut > 0 {
+						uiText(c, f.Path[:cut]).FontSize(t.XS).TextColor(t.InkMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+					}
+					uiText(c, f.Path[cut:]).FontSize(t.XS).FontWeight(700).TextColor(t.Ink).SingleLine().Shrink(0).MaxWidth(cardWidth - 120)
+				})
+				if l.Kind == protocol.LookArchive {
+					figure(protocol.SizeWords(f.Bytes), t.InkMuted, 0)
+					return
+				}
+				ui.Row(c).Gap(t.S2).Shrink(0).Children(func() {
+					if f.Add > 0 || f.Del == 0 {
+						figure("+"+strconv.Itoa(f.Add), t.AddedInk, 0)
+					}
+					if l.Del > 0 { // the second's place is kept, so the list's figures line up
+						del := ""
+						if f.Del > 0 {
+							del = "−" + strconv.Itoa(f.Del)
+						}
+						figure(del, t.DeletedInk, 28)
+					}
+				})
+			})
+		}
+		if more := l.N - min(listFiles, len(l.Files)); more > 0 {
+			ui.Row(c.Key("more")).Height(20).AlignItems(ui.Center).Children(func() {
+				uiText(c, a.L.T("file.more", more)).FontSize(t.XS).TextColor(t.InkMuted)
+			})
+		}
+	})
+}
+
+// isPaper: files to look at keep a card each (a page, a PDF, a video, a
+// sound); the rest are papers (D1180).
+func isPaper(ref protocol.MediaRef) bool {
+	switch glimpseKindOf(ref) {
+	case protocol.LookPage, "pdf":
+		return false
+	}
+	fam := ref.Family()
+	return fam != protocol.FamVideo && fam != protocol.FamAudio
+}
+
+// fileGroups is a message's files as its cards (filecard.tsx): two papers
+// or more are one set, standing where the first one was, a report leading.
+func fileGroups(files []protocol.MediaRef) [][]protocol.MediaRef {
+	var papers []protocol.MediaRef
+	lead := -1
+	for _, f := range files {
+		if isPaper(f) {
+			if lead < 0 && glimpseKindOf(f) == "doc" {
+				lead = len(papers)
+			}
+			papers = append(papers, f)
+		}
+	}
+	var out [][]protocol.MediaRef
+	if len(papers) < 2 {
+		for _, f := range files {
+			out = append(out, []protocol.MediaRef{f})
+		}
+		return out
+	}
+	if lead > 0 {
+		l := papers[lead]
+		papers = append([]protocol.MediaRef{l}, append(append([]protocol.MediaRef{}, papers[:lead]...), papers[lead+1:]...)...)
+	}
+	placed := false
+	for _, f := range files {
+		switch {
+		case !isPaper(f):
+			out = append(out, []protocol.MediaRef{f})
+		case !placed:
+			out, placed = append(out, papers), true
+		}
+	}
+	return out
+}
+
+// fileSet is several papers of one message on one clay sheet: the first
+// with its glimpse, then a row each, a hairline between.
+func (a *App) fileSet(c *ui.Context, files []protocol.MediaRef) {
+	if len(files) == 1 {
+		a.fileCard(c, &files[0])
+		return
+	}
+	t := a.T
+	ui.Column(c.Key("file-set:"+files[0].ID)).Width(cardWidth).MaxWidth(cardWidth).Shrink(1).Radius(t.RadiusMD).Background(t.Surface).Clip().
+		Shadow(0, t.Raised.Y-1, 0, 0, t.Raised.Color).Children(func() {
+		for i := range files {
+			if i > 0 {
+				ui.Box(c.Key("hair:" + files[i].ID)).Height(1).Background(t.LineSoft)
+			}
+			a.fileCardIn(c, &files[i], true, i > 0)
+		}
+	})
 }
 
 // sendingFileCard is a file of the person's own message on its way (D259):

@@ -13,13 +13,14 @@ import { createFreeBudget } from "./free-budget.ts";
 import { createFreshLook, diffFromWorkbench } from "./fresh-look.ts";
 import { createDocCheck } from "./doc-check.ts";
 import { createMediaStore } from "./media.ts";
+import { appCheckChrome } from "./app-check.ts";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname as osHostname, tmpdir } from "node:os";
 import { thisComputer } from "./this-computer.ts";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { describeTrigger } from "./schedule.ts";
 import { randomBytes } from "node:crypto";
-import { isAuto, pinHolds, githubRepoOfUrl, prLink, pushLineNeeded, readBack, runThreadWords } from "@ducter/protocol";
+import { isAuto, lookKind, pinHolds, githubRepoOfUrl, prLink, pushLineNeeded, readBack, runThreadWords } from "@ducter/protocol";
 import { APP_SANDBOX, accountKey, accountOfKey, moreAccounts, appCsp, appTasks, HARNESSES, HARNESS_IDS, TASK_STEP_ACTIONS, MEM_AUTO_SESSION, MEM_BRIDGE_SKILL,MEM_CONNECT_TOOLS, agentBack, fill, harnessName, normalizeTag, sameComputer, pickTag, taskAgentError, words, type Bodies, type KeepBody, type HarnessId, type LangTag, type HelperWork, type LogEvent, type OnHand, type PartnerAsk, type Place, type StandingAction, type TaskCard, type TaskNeeds, type MoveControl, type MoveState } from "@ducter/protocol";
 import { intlLocale, talkLang } from "./lang.ts";
 import { askComputer } from "./ask-computer.ts";
@@ -2515,7 +2516,12 @@ export function startCore(opts: CoreOptions = {}): Core {
   settings.onChange(() => wmSection.settingsMoved());
   log.subscribe(() => wmSection.poke());
   // D206: pictures and files, content-addressed on the home (media.ts).
-  const media = createMediaStore(dataDir);
+  const media = createMediaStore(dataDir, { chrome: () => appCheckChrome(dataDir) });
+  // D1180: a page in a message is drawn as it is said, so its card has its picture when it is seen.
+  log.subscribe((e) => {
+    if (e.kind !== "ai_msg") return;
+    for (const m of (e as LogEvent<"ai_msg">).body.media ?? []) if (lookKind(m) === "page") void media.look(m.id).catch(() => {});
+  });
   mediaRef.store = media;
   moveInMedia = media;
   // D293: its ways to be reached (the address book, reach-book.ts); the home's own key is made above.

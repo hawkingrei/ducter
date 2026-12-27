@@ -271,6 +271,20 @@ again.
   within a screen, one PDF at a time, and kept by the file's id; one that can't be made leaves the
   card plain. A file on its way makes it from this device's copy. The Mac draws the PDF page and
   the first lines; a video's frame and a waveform are the web's for now.
+- **What the home says a file is (D1180).** Three kinds are worked out once on the home
+  (`GET /media/<id>?k=&look=1`, `protocol/src/file-look.ts`, `core/src/media-look.ts`, kept in `media/looks/`)
+  and only drawn by the clients: a page (HTML) is a picture of its top, 2:1, edge to edge; a change the files
+  it touches (the folder quiet, the name in ink, `+` and `−`), an archive the files inside with their sizes.
+  Four rows, then **还有 {n} 个 / {n} more**, and **{n} 个文件 / {n} files** on the card's line. The home's own Chrome draws a page as
+  it is said, under the viewer's policy, able to reach nothing else; without one, its title and first lines on
+  paper. A page's code is never a glimpse, and an older home's card stays plain.
+- **Papers of one message are one card (D1180, `fileGroups`).** Two or more reports, tables, data, code, changes
+  or archives stand on one clay sheet where the first was: a report leads with its glimpse, then a row each (badge,
+  name, size, Open) under a hairline. A page, a PDF, a video and a sound keep a card of their own. Save to
+  Nowledge Mem under it is the first one's; the others are kept from the viewer, and one that waits or
+  failed says so under the card too.
+- **Opened (D1180):** a change has its added and removed lines on their own ground; a zip is the list of
+  what's inside, read and never unpacked, with Save a copy in the foot bar.
 - **Kept in Nowledge Mem (D566, `made.md`):** under a card Ducter made, one quiet line on the
   card's own left edge, outside it (the whole card opens the file): **存到 Nowledge Mem / Save to
   Nowledge Mem**, saving, **已存进 Nowledge Mem / In Nowledge Mem** and **去看 / Open**, or why not with its

@@ -75,6 +75,33 @@ describe("D837: a teammate hands an item to an Auto", () => {
     expect(h.said).toContain("11441");
   });
 
+  // D1181: on the author's server two old asks were handed again at each of 30 starts, since their
+  // records had settled (the PR merged): 31 messages to a finished task, and the person told each time.
+  test("one Go hands once: the record settled, and the home started again twice, nothing is handed again", async () => {
+    const t = tempDir();
+    stops.push(t.cleanup);
+    const first = boot(t.dir);
+    const r = await first.core.keeps.change(first.keep.keepId, { hand: "接手 mem#11441" }, { by: "partner", from: FROM });
+    first.core.decisions.decide((r.ok ? r.asked : undefined)!, "go");
+    const h = records(first.core)[0]!;
+    expect(h.from.decision).toBeString();
+    first.core.log.append({ stream: "channel", origin: "system", kind: "handoff", body: { ...h, state: "settled", settledBy: "merged" } } as never);
+    // And one from before the card's id was kept on the record.
+    const r2 = await first.core.keeps.change(first.keep.keepId, { hand: "接手 mem#11500" }, { by: "partner", from: FROM });
+    first.core.decisions.decide((r2.ok ? r2.asked : undefined)!, "go");
+    const { decision: _d, ...from } = records(first.core).find((x) => x.said.includes("11500"))!.from;
+    first.core.log.append({ stream: "channel", origin: "system", kind: "handoff", body: { ...records(first.core).find((x) => x.said.includes("11500"))!, from, state: "settled", settledBy: "merged" } } as never);
+    const told = (core: typeof first.core) => core.log.read({ stream: "channel", kinds: ["bridge_msg"], limit: 100 }).length;
+    const before = told(first.core);
+    await first.core.stop();
+    for (let i = 0; i < 2; i++) {
+      const again = startCore({ dataDir: t.dir, port: 0, batchMs: 5, deviceProbes: { cua: async () => ({ missing: "test" }), harnesses: async () => [], kind: async () => "laptop" } });
+      expect(again.handoffs.all()).toHaveLength(2);
+      expect(told(again)).toBe(before);
+      await again.stop();
+    }
+  });
+
   test("Not now hands nothing and tells the teammate nothing", async () => {
     const t = tempDir();
     stops.push(t.cleanup);

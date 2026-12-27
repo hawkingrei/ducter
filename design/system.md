@@ -1866,7 +1866,9 @@ note, a git bundle) gets a copy on their one Go: **拿文件 / Bring files**. Bu
   **以后这类直接做 / Always do this** keeps `bring_files` for that computer (standing.ts); a task that
   started from someone else's words asks each time.
 - **From task to task (D1175).** `pass_on {to, note, paths[]}` gives a note and files straight to another
-  open task: one of the same project, or one the partner or the person named to it (or it to that one).
+  task: one of the same project or with the same pull request on record, or one the partner or the person named to it
+  (or it to that one). One that finished its round is woken in its own session (D1181); one set aside, dropped or
+  failed is out of reach. A refusal says which it is.
   On the same computer, or with words alone, it goes at once; files to another computer go the way above.
   It arrives fenced as that task's words, which change nothing the person asked or allowed. Six an hour
   from one task to another; never from a task that started from someone else's words.
