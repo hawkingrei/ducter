@@ -1,6 +1,7 @@
 // D622: the partner in the person's own Feishu / Lark app (企业自建应用), over the long
 // connection, against a fake open platform. No real tenant is used.
 import { afterEach, expect, test } from "bun:test";
+import { decodeFeishuFrame, feishuAck } from "../src/channels/feishu.ts";
 import { channelRig, waitFor } from "./channels-rig.ts";
 
 let rig: ReturnType<typeof channelRig> | undefined;
@@ -105,4 +106,18 @@ test("a missing bot capability is 'setup', not a refused key, and no live connec
   const r = await hub.connect("feishu", { appId: fs.appId, appSecret: fs.appSecret });
   expect(r).toEqual({ ok: false, reason: "setup" });
   expect(feishuView().state).toBe("off");
+});
+
+test("Feishu decodes events and echoes uint64 IDs byte for byte in ACKs", () => {
+  // Independent wire fixtures. The low bit of each large ID would be lost in a JS number.
+  const max = [255, 255, 255, 255, 255, 255, 255, 255, 255, 1];
+  const large = [129, 128, 128, 128, 128, 128, 128, 128, 16]; // 2^60 + 1
+  for (const ids of [[8, 128, 128, 128, 128, 16, 16, ...large], [8, ...max, 16, ...max]]) {
+    const frame = decodeFeishuFrame(Uint8Array.from([...ids, 24, 7, 32, 1, 66, 2, 123, 125]));
+    expect(frame.method).toBe(1);
+    expect(frame.service).toBe(7);
+    expect(new TextDecoder().decode(frame.payload)).toBe("{}");
+    const reply = feishuAck(frame, 2);
+    expect([...reply.slice(0, ids.length)]).toEqual(ids);
+  }
 });

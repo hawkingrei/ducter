@@ -95,8 +95,8 @@ type FeishuEvent = {
 // ---------- the long connection's protobuf Frame ----------
 
 export interface FeishuFrame {
-  seqId: number;
-  logId: number;
+  seqId: number | bigint;
+  logId: number | bigint;
   service: number;
   method: number;
   /** The header { key, value } pairs, in order. */
@@ -107,14 +107,13 @@ export interface FeishuFrame {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function varint(out: number[], n: number) {
-  let v = Math.max(0, Math.floor(n));
-  for (;;) {
-    const b = v & 0x7f;
-    v = Math.floor(v / 128);
-    out.push(v ? b | 0x80 : b);
-    if (!v) return;
+function varint(out: number[], n: number | bigint) {
+  let v = BigInt(n);
+  while (v >= 128n) {
+    out.push(Number(v & 127n) | 128);
+    v >>= 7n;
   }
+  out.push(Number(v));
 }
 function tag(out: number[], field: number, wire: number) {
   varint(out, (field << 3) | wire);
@@ -147,17 +146,20 @@ export function encodeFeishuFrame(f: FeishuFrame): Uint8Array {
   return Uint8Array.from(out);
 }
 
-function readVarint(b: Uint8Array, at: { i: number }): number | undefined {
-  let v = 0;
-  let shift = 0;
-  for (;;) {
+// SeqID and LogID must survive a round trip through an ACK even above 2^53.
+function readUint64(b: Uint8Array, at: { i: number }): bigint | undefined {
+  let v = 0n;
+  for (let shift = 0n; shift <= 63n; shift += 7n) {
     const x = b[at.i++];
-    if (x === undefined) return undefined;
-    v += (x & 0x7f) * 2 ** shift;
-    if (!(x & 0x80)) return v;
-    shift += 7;
-    if (shift > 53) return undefined;
+    if (x === undefined || (shift === 63n && x > 1)) return undefined;
+    v |= BigInt(x & 127) << shift;
+    if (!(x & 128)) return v;
   }
+  return undefined;
+}
+function readVarint(b: Uint8Array, at: { i: number }): number | undefined {
+  const v = readUint64(b, at);
+  return v === undefined || v > Number.MAX_SAFE_INTEGER ? undefined : Number(v);
 }
 function readHeader(b: Uint8Array): [string, string] {
   let key = "";
@@ -192,12 +194,12 @@ export function decodeFeishuFrame(b: Uint8Array): FeishuFrame {
     const field = Math.floor(t / 8);
     const wire = t & 7;
     if (wire === 0) {
-      const v = readVarint(b, at);
+      const v = readUint64(b, at);
       if (v === undefined) break;
       if (field === 1) f.seqId = v;
       else if (field === 2) f.logId = v;
-      else if (field === 3) f.service = v;
-      else if (field === 4) f.method = v;
+      else if (field === 3) f.service = Number(v);
+      else if (field === 4) f.method = Number(v);
     } else if (wire === 2) {
       const n = readVarint(b, at);
       if (n === undefined || at.i + n > b.length) break;

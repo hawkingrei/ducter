@@ -566,7 +566,8 @@ and the long-connection frame codec as the Go and Rust SDKs write it (research/2
   protobuf frames encoded and decoded in `feishu.ts`.
 - **The frames.** A `Frame` is `seq_id = 1`, `log_id = 2`, `service = 3`, `method = 4`,
   `headers = 5` (each a `key = 1, value = 2` message), `payload = 8`. `method 0` is control (ping,
-  pong); `method 1` is an event. Every data frame is acked by echoing its ids, service, method and
+  pong); `method 1` is an event. Both IDs are unsigned 64-bit integers. Preserve all bits through decoding and replies.
+  Every data frame is acked by echoing its ids, service, method and
   headers plus `biz_rt`, with `{"code":200,"headers":null,"data":null}`; the ack goes out within
   3 s or Feishu sends the event again. A ping goes out every `PingInterval`. A payload split over
   several frames carries `sum`, `seq` and one `message_id`; they are joined in order.
