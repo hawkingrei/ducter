@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.300 - 2026-12-27
+
+<!-- whats-new
+zh: 手机上点开视频就直接播放，不用先全屏
+en: Tap a video on your phone and it plays right there, no full screen needed
+-->
+
+**Videos and sounds**
+- Tap a video and it plays at once, right where it opens. Before, it opened as a blank box, and a tall phone recording ran
+  off the screen with its controls.
+- The whole picture shows, with the controls under it: drag to any moment, 1.5× and 2× speed, sound, full screen. Leave
+  full screen and it goes on playing. Pull it down to close.
+- Videos inside an HTML page play in place on an iPhone too.
+- The Android app can show a video in full screen. Update the app for this one.
+- Starting one sound pauses the other.
+
+**Everyday use**
+- Restarting Ducter with a lot of history takes less time. The first start after this update still prepares for it.
+
 ## 0.1.299 - 2026-12-27
 
 <!-- whats-new

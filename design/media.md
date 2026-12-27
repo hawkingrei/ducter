@@ -309,9 +309,15 @@ is read where it was handed over.
   `markdown.View`); CSV/TSV as a table (header row stays, numbers on the right; the Mac draws it
   as a Markdown table); an HTML file as its page (below); text, JSON and code with line numbers and colours (the web:
   the workbench's `.code.view` and `hl.ts`, drawn in 300-line blocks with `content-visibility`;
-  the Mac: MyGo's editor, read only); the web: an SVG as a picture, a video playing. Anything
+  the Mac: MyGo's editor, read only); the web: an SVG as a picture, a video or a sound playing (D1179, below). Anything
   else (Office, zip) says **这种文件在 Ducter 里还打不开** with Save a copy; the Mac adds **在 Mac
   上打开**, a copy in the user's own temporary folder (0600) opened by `Shell.OpenPath`.
+- **A video or a sound (D1179, `player.tsx`).** The tap that opens it plays it: `primePlay` starts the
+  element inside the tap with the card's frame as its poster, and the viewer takes it over. The
+  whole picture stands on the sunken ground with its controls under it: position, **播放 / Play**,
+  time, speed (1×, 1.5×, 2×), **静音 / Mute**, **全屏 / Full screen**. A tap on the picture plays and
+  pauses; pulling it down closes; leaving full screen goes on playing. One sound at a time. A key out
+  of time is renewed once and it goes on from where it was; what can't play says so with **重试 / Retry**.
 - **A PDF's pages (D242).** One under the other, each a sheet of white paper (`--pdf-page`,
   `PDFPage`: printed matter stays white in every theme) on the sunken ground at the reading width;
   the head says **{n} 页 / {n} pages**. The web draws with pdf.js (Mozilla, Apache-2.0, 4.10.38:

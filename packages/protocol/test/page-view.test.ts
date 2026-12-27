@@ -74,3 +74,8 @@ test("a page that loads parts from elsewhere is told apart from one whole in its
   expect(pageReachesOut(`<img src="//example.org/a.png">`)).toBe(true);
   expect(pageReachesOut(`<style>@import url("x.css");</style>`)).toBe(true);
 });
+
+test("D1179: a page's videos play where they stand: an iPhone plays one without the mark only in full screen", () => {
+  expect(PAGE_LINK_JS).toContain('"video:not([playsinline])"');
+  expect(PAGE_LINK_JS).toContain("MutationObserver");
+});

@@ -13,6 +13,7 @@ import { keepClauses } from "./format.ts";
 import { hlLines } from "./hl.ts";
 import { mediaFetch, mediaUrl } from "./media-fresh.ts";
 import { openFile, readHead } from "./fileview.tsx";
+import { solo } from "./player.tsx";
 import { pdfFirstPage, type FirstPage } from "./fileview-pdf.tsx";
 import type { Pic } from "./media-up.ts";
 
@@ -333,10 +334,11 @@ function AudioGlimpse({ g }: { g?: Glimpse }) {
       const au = new Audio(a.url);
       au.ontimeupdate = () => setAt(au.currentTime / Math.max(0.01, a.seconds));
       au.onended = () => (setPlaying(false), setAt(0));
+      au.onpause = () => setPlaying(false); // D1179: something else began to play
       el.current = au;
     }
     if (playing) el.current.pause(), setPlaying(false);
-    else void el.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    else solo(el.current), void el.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
   };
   const seek = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
     e.stopPropagation();
