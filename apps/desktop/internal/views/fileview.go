@@ -352,6 +352,10 @@ func (a *App) fileLinkSheet(c *ui.Context, fv *fileViewState) {
 // isn't shown here).
 func (a *App) loadFile(fv *fileViewState) {
 	if fileKind(fv.ref) == protocol.FileNone {
+		// D1180: an archive's list is its card's look, made now if the card didn't.
+		if fv.ref.LookKind() == protocol.LookArchive {
+			a.glimpseOf(fv.ref)
+		}
 		return
 	}
 	if fileKind(fv.ref) == protocol.FilePDF {
@@ -777,6 +781,9 @@ func (a *App) fileHead(c *ui.Context, fv *fileViewState, kind, name string) {
 					meta = append(meta, a.L.T("file.pages", n))
 				}
 			}
+			if l := a.inside(fv); l != nil {
+				meta = append(meta, a.filesWord(*l))
+			}
 			a.facts(c, t.XS, t.InkMuted, meta...) // D291: kind, size, lines, pages apart
 		})
 		if fileFindable(fv) {
@@ -835,7 +842,11 @@ func (a *App) fileBody(c *ui.Context, fv *fileViewState, kind string) {
 	t := a.T
 	switch {
 	case kind == protocol.FileNone:
-		a.fileNone(c, fv)
+		if l := a.inside(fv); l != nil {
+			a.archiveBody(c, *l)
+		} else {
+			a.fileNone(c, fv)
+		}
 		return
 	case fv.failed:
 		ui.Column(c.Key("fv-failed")).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(t.S3).Children(func() {
@@ -885,6 +896,9 @@ func (a *App) fileBody(c *ui.Context, fv *fileViewState, kind string) {
 			// Read only: no caret, so no line is "current" (D242).
 			fv.st = &editor.State{Buffer: editor.NewBuffer(fv.text), ReadOnly: true, NoActiveLine: true}
 			fv.st.Buffer.SetLanguage(editor.LanguageFor(fv.ref.Name))
+			if fv.ref.LookKind() == protocol.LookChanges {
+				fv.st.LineBackgrounds = diffGrounds(fv.text, a.T.Added, a.T.Deleted, a.T.Sunken)
+			}
 		}
 		a.findMarks(fv)
 		ui.Column(c.Key("fv-text")).Fill().Background(t.SurfaceRaised).Children(func() {
@@ -924,6 +938,65 @@ func (a *App) fileBody(c *ui.Context, fv *fileViewState, kind string) {
 			})
 		})
 	})
+}
+
+// inside is an archive's list, once known (D1180).
+func (a *App) inside(fv *fileViewState) *protocol.FileLook {
+	if fv.ref.LookKind() != protocol.LookArchive {
+		return nil
+	}
+	if g := a.med().glimpses[fv.ref.ID]; g != nil && len(g.look.Files) > 0 {
+		return &g.look
+	}
+	return nil
+}
+
+// archiveBody is what's inside an archive (D1180): read, never unpacked;
+// Save a copy has the files.
+func (a *App) archiveBody(c *ui.Context, l protocol.FileLook) {
+	t := a.T
+	ui.Scroll(c.Key("fv-inside")).Fill().Role(ui.RoleList).Children(func() {
+		ui.Column(c).Padding(t.S2, 0).Children(func() {
+			for i, f := range l.Files {
+				name := f.Path[strings.LastIndexByte(f.Path, '/')+1:]
+				ui.Row(c.Key(i)).MinHeight(44).AlignItems(ui.Center).Gap(t.S3).Padding(4, t.S5).BorderWidth(0, 0, 1, 0).BorderColor(t.LineSoft).Children(func() {
+					a.fileBadge(c, protocol.MediaRef{Type: protocol.AnyFile, Name: name}, 20)
+					uiText(c, f.Path).FontSize(t.SM).TextColor(t.Ink).Grow(1).MinWidth(0)
+					uiText(c, protocol.SizeWords(f.Bytes)).FontSize(t.SM).TextColor(t.InkMuted).FontFeatures("tnum").Shrink(0)
+				})
+			}
+			if more := l.N - len(l.Files); more > 0 {
+				uiText(c, a.L.T("file.more", more)).FontSize(t.SM).TextColor(t.InkMuted).Padding(t.S3, t.S5)
+			}
+		})
+	})
+}
+
+// diffGrounds: a change reads as one, what it adds and takes away on their
+// own ground (D1180), as the workbench draws them.
+func diffGrounds(text string, add, del, hunk ui.Color) []editor.LineBackground {
+	var out []editor.LineBackground
+	for i, l := range strings.Split(text, "\n") {
+		var col ui.Color
+		switch {
+		case strings.HasPrefix(l, "+++ "), strings.HasPrefix(l, "--- "):
+			continue
+		case strings.HasPrefix(l, "+"):
+			col = add
+		case strings.HasPrefix(l, "-"):
+			col = del
+		case strings.HasPrefix(l, "@@"):
+			col = hunk
+		default:
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].Last == i-1 && out[n-1].Color == col {
+			out[n-1].Last = i
+			continue
+		}
+		out = append(out, editor.LineBackground{First: i, Last: i, Color: col})
+	}
+	return out
 }
 
 // fileNone: a kind Ducter can't show here, said plainly: the file as a
@@ -1027,7 +1100,7 @@ func (a *App) fileBarRow(c *ui.Context, fv *fileViewState, kind string) {
 			if a.button(c, a.L.T("file.save"), btnSecondary, t.ControlSM, t.Surface) {
 				a.saveFileCopy(*fv.office)
 			}
-		} else if kind != protocol.FileNone && !fv.pdfFailed {
+		} else if (kind != protocol.FileNone || a.inside(fv) != nil) && !fv.pdfFailed {
 			if a.button(c, a.L.T("file.save"), btnSecondary, t.ControlSM, t.Surface) {
 				a.saveFileCopy(fv.ref)
 			}

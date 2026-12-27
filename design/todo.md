@@ -106,6 +106,11 @@ line.
   D939) with an eval scenario from hel 2026-12-14 (the Mem bug question sent onto the #13485 review
   run); D1021 (5) makes sure its answer is said, not that it lands in the right place.
 - Bring files and `pass_on` live between two real computers, both on 0.1.298 or later (D1175; a slow link is tested between processes).
+- D1181's next two, measured first (research/328): (a) the 42 of about 105 steps D1135's silent check couldn't judge for want
+  of a goal, listed by how the task was opened, and the 32 of a shape it doesn't read; (b) a round says whether anything is new
+  for the person, code checks that against facts (a question, a file, a pull request that moved, a failure), and what would have been held
+  back is logged for a few days before anything is; a partner message about a task always carries `aboutTask`.
+- A file card's page picture on a real phone, and on a home without Chrome (D1180).
 - Two weeks after D1175: count again in the Log cards per delivery, goal tries that close no part, and rests that nobody ended (research/327 has the before).
 - The flow repository's `auto/access-requests.md` names the skill without its page: give it the
   standard three lines (D852), so a runtime without D1021 (2) finds it too.

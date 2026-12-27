@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.301 - 2026-12-27
+
+<!-- whats-new
+zh: 文件不用点开就看得出是什么，网页直接是一张图
+en: See what a file is before you open it: a web page shows as a picture
+-->
+
+**Files in the conversation**
+- A web page a task made shows as a picture of the page on its card, never its code.
+- A change shows the files it touches with the lines added and removed, and a zip shows what's inside. Opened, a
+  change has its lines in green and red, and a zip lists its files.
+- Several files in one message share one card, a row each, with the report first.
+- On a phone, the first lines of a code file fill their card again. On the Mac, some pictures looked slightly
+  grey, and now have their true colours.
+
+**Work that changes hands**
+- What you typed into a task goes along, word for word, when another task takes over its work. You don't have to say
+  it again.
+- One task can hand its work to another that has already finished its round, such as a new build to the task that
+  tests it, and to one on the same pull request.
+- Something a teammate handed over once is no longer handed over again each time Ducter starts, with a message to you
+  about old, finished work.
+
 ## 0.1.300 - 2026-12-27
 
 <!-- whats-new

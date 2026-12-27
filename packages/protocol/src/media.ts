@@ -497,6 +497,7 @@ export function secretFileName(name: string | undefined): boolean {
 /** D286: the few letters on a file's badge: its extension as a person knows it (PDF, TS, DOCX), at most 4. */
 export function fileBadge(m: { type: string; name?: string }): string {
   const ext = extOf(m.name);
+  if (ext === "patch") return "DIFF";
   if (ext && ext.length <= 4) return ext.toUpperCase();
   return (EXT_OF[m.type] ?? ext ?? "").toUpperCase().slice(0, 4);
 }

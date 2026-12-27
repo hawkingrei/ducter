@@ -178,6 +178,32 @@ func (h Home) FetchHead(ctx context.Context, path string, limit int64) ([]byte, 
 	return b, err
 }
 
+// Look asks the home what a file is before it is opened (D1180). An older
+// home answers with the file itself, which is no look.
+func (h Home) Look(ctx context.Context, path string) (protocol.FileLook, error) {
+	none := protocol.FileLook{Kind: protocol.LookNone}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.URL(path)+"&look=1", nil)
+	if err != nil {
+		return none, err
+	}
+	res, err := h.client().Do(req)
+	if err != nil {
+		return none, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return none, fmt.Errorf("media: %s", res.Status)
+	}
+	if !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+		return none, nil
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return none, err
+	}
+	return protocol.ReadLook(b), nil
+}
+
 func (h Home) fetch(ctx context.Context, path string, limit int64, got func(int64)) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.URL(path), nil)
 	if err != nil {

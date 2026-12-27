@@ -23,7 +23,8 @@ import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync,
 import { basename, extname, join } from "node:path";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { ANY_FILE, EXT_OF, FILE_TYPES, MEDIA_KEY, MEDIA_LIMITS, PAGE_LINK_JS, TEXT_EXTS, isImageType, pageDoc, pageHeaders, type MediaRef } from "@ducter/protocol";
+import { ANY_FILE, EXT_OF, FILE_TYPES, MEDIA_KEY, MEDIA_LIMITS, PAGE_LINK_JS, TEXT_EXTS, isImageType, pageDoc, pageHeaders, type FileLook, type MediaRef } from "@ducter/protocol";
+import { createLooks } from "./media-look.ts";
 
 export interface Sniffed {
   type: string;
@@ -173,6 +174,8 @@ export interface MediaStore {
   refs(ids: unknown): MediaRef[];
   /** The file a ref's bytes are in. */
   path(id: string): string | undefined;
+  /** D1180: what a file is before it is opened (a page's picture, a change's files, an archive's), made once. */
+  look(id: string): Promise<FileLook>;
   /** D259: the same bytes under the file's own name (a hard link in media/named/<id12>/), for an agent to read. */
   named(id: string): string | undefined;
   /** A key for id, good for at least MEDIA_KEY.hours from now. */
@@ -205,6 +208,8 @@ const json = (status: number, body: unknown) => Response.json(body, { status, he
 export interface MediaStoreOptions {
   /** The clock, in ms (tests). */
   now?: () => number;
+  /** D1180: the browser a page's picture is made with, asked when one is needed; none: its words. */
+  chrome?: () => string | undefined;
 }
 
 const HOUR = 3600_000;
@@ -374,7 +379,8 @@ export function createMediaStore(dataDir: string, opts: MediaStoreOptions = {}):
     return existsSync(f) ? f : undefined;
   };
 
-  return {
+  let looks: ReturnType<typeof createLooks> | undefined;
+  const self: MediaStore = {
     dir,
     put,
     putFile(path, o = {}) {
@@ -399,6 +405,13 @@ export function createMediaStore(dataDir: string, opts: MediaStoreOptions = {}):
       return out;
     },
     path: pathOf,
+    async look(id) {
+      const m = readMeta(id);
+      const f = pathOf(id);
+      if (!m || !f) return { kind: "none" };
+      looks ??= createLooks({ dir, put: (b) => put(b), get: (x) => self.get(x), ...(opts.chrome ? { chrome: opts.chrome } : {}) });
+      return looks.look(refOf(id, m), f);
+    },
     named(id) {
       const f = pathOf(id);
       if (!f) return undefined;
@@ -448,6 +461,10 @@ export function createMediaStore(dataDir: string, opts: MediaStoreOptions = {}):
         if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: ph });
         return squeezed(req, req.method === "HEAD" ? null : pageDoc(new Uint8Array(readFileSync(f))), ph);
       }
+      // D1180: what the file is, for its card (file-look.ts).
+      if (url.searchParams.get("look") === "1") {
+        return json(200, await self.look(id));
+      }
       const headers: Record<string, string> = {
         "content-type": meta.type,
         // The bytes behind an id never change.
@@ -494,4 +511,5 @@ export function createMediaStore(dataDir: string, opts: MediaStoreOptions = {}):
       }
     },
   };
+  return self;
 }

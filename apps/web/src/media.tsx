@@ -24,7 +24,7 @@ import { spoken } from "./format.ts";
 import { title } from "./store.ts";
 import { actualScaleOf, levelNext, navigatorEye, nextRotation, rotatedSize, showNavigator, stageClickCloses, stagePress, viewerCommand, viewerKey, viewerLevel, zoomLimit, picturesIn } from "./media-keys.ts";
 import { decode, draw, flights, localOf, type Pic, type ViewCtx } from "./media-up.ts";
-import { aliasGlimpse, FileBadge, FileCard } from "./filecard.tsx";
+import { aliasGlimpse, FileBadge, FileCard, fileGroups, FileSet } from "./filecard.tsx";
 import { MemKeep } from "./mem-keep.tsx";
 import { Btn, IconBtn } from "./controls.tsx";
 
@@ -228,17 +228,23 @@ export function MediaBlock({ media, pics, side, ctx }: { media?: MediaRef[]; pic
   return (
     <div class={`media on-${side}`}>
       <Pictures items={shown} side={side} onOpen={(s, el) => s.ref && openViewer(ctx, s.ref, el)} />
-      {files.map((m) =>
-        side === "user" ? (
-          <FileCard key={m.id} m={m} />
+      {fileGroups(files).map((set) => {
+        const m = set[0]!;
+        const card = set.length > 1 ? <FileSet files={set} /> : <FileCard m={m} />;
+        return side === "user" ? (
+          <div class="fc-keep" key={m.id}>
+            {card}
+          </div>
         ) : (
           // D566: what Ducter made can be kept in Nowledge Mem: one quiet line under its card.
           <div class="fc-keep" key={m.id}>
-            <FileCard m={m} />
+            {card}
             <MemKeep m={m} />
+            {/* The set's others are kept from the viewer; one that waits or failed says so here too. */}
+            {set.slice(1).map((x) => <MemKeep key={x.id} m={x} news />)}
           </div>
-        ),
-      )}
+        );
+      })}
       {sending.map((p) => (
         <SendingFile key={p.key} p={p} />
       ))}

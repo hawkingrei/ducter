@@ -37,6 +37,8 @@ export interface HandoffFromChat {
   thread?: string;
   /** The ask's message id in the chat app. */
   messageId?: string;
+  /** D1181: the card whose Go handed it. */
+  decision?: string;
 }
 
 /** Who gave it: one of the person's tasks, another agent in a Space, the person themselves, or a
@@ -57,6 +59,8 @@ export interface HandoffFrom {
   who?: string;
   /** D837: the thread the ask was made in (where the taken line goes back). */
   thread?: string;
+  /** D1181: the card whose Go handed it: one Go hands once, however often the home starts. */
+  decision?: string;
   /** D856: the conversation (one Slack thread) a bound channel delivered it in: each is its own item. */
   binding?: string;
 }

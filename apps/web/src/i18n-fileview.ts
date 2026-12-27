@@ -33,6 +33,10 @@ export const fileWords: { zh: Record<string, string>; en: Record<string, string>
     "file.link.unsupported": "这个 Ducter 还打不开链接里的文件。更新以后再试。",
     "media.copy.failed.text": "这里拷贝不了文字",
     // D242
+    // D1180: a change's files, or an archive's.
+    "file.files": "%d 个文件",
+    "file.files.one": "1 个文件",
+    "file.more": "还有 %d 个",
     "file.pages": "%d 页",
     "file.pages.one": "1 页",
     // #395: a page whose parts load from elsewhere (they never load here).
@@ -95,6 +99,9 @@ export const fileWords: { zh: Record<string, string>; en: Record<string, string>
     "file.link.unsupported": "This Ducter can't open linked files yet. Update it and try again.",
     "media.copy.failed.text": "Text can't be copied here",
     // D242
+    "file.files": "%d files",
+    "file.files.one": "1 file",
+    "file.more": "%d more",
     "file.pages": "%d pages",
     "file.pages.one": "1 page",
     "file.page.outside": "Some parts of this page are on the web or in other files and don't load here.",

@@ -50,6 +50,7 @@
 //   state.json keeps the session id, last activity, and the highest trigger seq a finished
 //   turn covered. On start, triggers after that seq (a turn cut off by the restart, or events
 //   that arrived while down) are queued again; user messages that already got a reply are not.
+import { carriedWords } from "./carried-words.ts";
 import { APP_GUIDE } from "./app-guide.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -3687,7 +3688,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       const effort = raw.effort === "high" || raw.effort === "low" ? raw.effort : undefined;
       // D426: the things this task does of what the message asked, listed in its brief and under the message.
       const askWords = askList(raw.asks);
-      const brief = redactSecrets(withVerbatim(args.brief, userTexts), userTexts) + (effort === "high" ? CAREFUL_BRIEF : "") + asksBrief(askWords);
+      const own = redactSecrets(withVerbatim(args.brief, userTexts), userTexts);
+      // D1181: what the person typed into the task this one carries on (or names) goes with it.
+      const brief = own + carriedWords(core, core.persona.id, own, replaces) + (effort === "high" ? CAREFUL_BRIEF : "") + asksBrief(askWords);
       const lineUp = (taskId: string, heldKey?: string) => {
         if (askWords.length) return linesUnder(t, taskId, askWords, heldKey);
         // D426's floor: a second task for one message, with no asks named: each task of the turn

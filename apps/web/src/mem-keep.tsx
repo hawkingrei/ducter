@@ -90,10 +90,10 @@ function Trouble({ m, cls }: { m: MediaRef; cls: string }) {
   );
 }
 
-/** The quiet line under a file card. */
-export function MemKeep({ m }: { m: MediaRef }) {
+/** The quiet line under a file card; `news`: only while it waits or once it failed. */
+export function MemKeep({ m, news }: { m: MediaRef; news?: boolean }) {
   const look = keepLook(m);
-  if (!look) return null;
+  if (!look || (news && (look === "save" || look === "saved"))) return null;
   if (look === "failed") return <Trouble m={m} cls="memkeep is-failed" />;
   const saved = A.mem?.files?.[m.id];
   return (

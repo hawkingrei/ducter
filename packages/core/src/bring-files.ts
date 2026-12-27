@@ -9,7 +9,7 @@
 // shared folder, no path the person has to find. Who judges what (principle 21): the model says
 // which files the work needs and where; code checks they are there, that both computers are the
 // person's own, that none is on the never-list, and only the person's own tap brings them.
-import type { Bodies } from "@ducter/protocol";
+import type { Bodies, TaskCard } from "@ducter/protocol";
 import { isOldOp, type LogStore, type WorkerLinks } from "@ducter/protocol/src/internal.ts";
 import type { MediaRef } from "@ducter/protocol/src/media.ts";
 import type { KeyComputer } from "@ducter/protocol/src/key-copy.ts";
@@ -291,13 +291,17 @@ export function createBringFiles(o: {
         return x.role === "user" && (x.from === "partner" || x.from === "user") && (x.text ?? "").includes(of!);
       }),
     );
-  const works = (id: string) => {
-    const c = tasks.get(id);
-    return c && !ENDED.has(c.attention) ? c : undefined;
-  };
-  const beside = (taskId: string) => {
-    const me = tasks.get(taskId)!;
-    return tasks.list().filter((c) => c.taskId !== taskId && c.persona === me.persona && works(c.taskId) && ((!!me.projectKey && c.projectKey === me.projectKey) || introduced(taskId, c.taskId)));
+  /** One of their pull requests is the other's too (as Ducter reads them): the same work, by the world's own record. */
+  const samePr = (a: TaskCard, b: TaskCard) => !!a.prs?.some((p) => !p.letGo && b.prs?.some((q) => !q.letGo && q.pr.toLowerCase() === p.pr.toLowerCase()));
+  /** D1181: a task that finished its round is still the one to hand the next build to: words to it
+   *  wake it in its own session. Set aside, dropped or failed, it is not. */
+  const GONE = new Set(["failed", "dropped", "superseded"]);
+  const linked = (me: TaskCard, c: TaskCard) => (!!me.projectKey && c.projectKey === me.projectKey) || samePr(me, c) || introduced(me.taskId, c.taskId);
+  const beside = (me: TaskCard) => {
+    const all = tasks.list().filter((c) => c.taskId !== me.taskId && c.persona === me.persona && !GONE.has(c.attention));
+    const at = (c: TaskCard) => Date.parse(c.updatedAt ?? "") || 0;
+    const done = all.filter((c) => c.attention === "done").sort((x, y) => at(y) - at(x));
+    return [...all.filter((c) => c.attention !== "done"), ...done.slice(0, 40)].filter((c) => linked(me, c)).slice(0, 12);
   };
   const passes = new Map<string, number[]>();
 
@@ -318,11 +322,18 @@ export function createBringFiles(o: {
       const taskId = ctx.taskId!;
       const me = tasks.get(taskId);
       if (!me) throw new Error("this task isn't known to Ducter");
-      const near = beside(taskId);
       const said = clip(args.to, 80);
-      const to = near.find((c) => c.taskId === said) ?? near.find((c) => c.title === said);
-      const list = near.length ? ` You can hand to: ${near.map((c) => `${c.taskId} "${clip(c.title, 60)}" on ${nameOf(deviceOf(c.taskId))}`).join("; ")}.` : " No open task works with yours: put it in your report.";
-      if (!to) return `"${said}" isn't an open task that works with yours.${list}`;
+      const named = tasks.get(said) ?? tasks.list().find((c) => c.taskId !== taskId && c.persona === me.persona && !GONE.has(c.attention) && c.title === said);
+      const to = named && named.taskId !== taskId && named.persona === me.persona && !GONE.has(named.attention) && linked(me, named) ? named : undefined;
+      if (!to) {
+        const why =
+          !named || named.persona !== me.persona ? `There is no task "${said}".`
+          : named.taskId === taskId ? "That is your own task."
+          : GONE.has(named.attention) ? `"${named.title}" is over (${named.attention === "superseded" ? "another task carries its work" : named.attention}), so nothing can reach it.`
+          : `Nothing says "${named.title}" works with yours: not the same project or pull request, and neither task was told of the other.`;
+        const near = beside(me);
+        return `${why}${near.length ? ` You can hand to: ${near.map((c) => `${c.taskId} "${clip(c.title, 60)}" on ${nameOf(deviceOf(c.taskId))}${c.attention === "done" ? " (finished; this wakes it)" : ""}`).join("; ")}.` : " Put it in your report instead, saying which task it is for."}`;
+      }
       if (me.untrusted) return "This task started from someone else's words, so what it makes goes to the person first: put it in your report.";
       const words = String(args.note ?? "").trim().slice(0, 6000);
       if (!words) return "Say what it is and what to do with it, in note.";

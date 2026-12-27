@@ -312,7 +312,7 @@ export function createHandoffs(o: {
       const from: HandoffFrom = a.fromTask
         ? { task: a.fromTask, name: a.fromName, ...(title ? { taskTitle: title } : {}) }
         : a.fromChat
-          ? { name: a.fromChat.name, chat: a.fromChat.chat, who: a.fromChat.who, ...(a.fromChat.thread ? { thread: a.fromChat.thread } : {}), ...(a.fromChat.messageId ? { messageId: a.fromChat.messageId } : {}) }
+          ? { name: a.fromChat.name, chat: a.fromChat.chat, who: a.fromChat.who, ...(a.fromChat.thread ? { thread: a.fromChat.thread } : {}), ...(a.fromChat.messageId ? { messageId: a.fromChat.messageId } : {}), ...(a.fromChat.decision ? { decision: a.fromChat.decision } : {}) }
           : { name: a.fromName };
       const all = items.map((item) => join({ from, to: { helper: helper.id, name: helper.name }, item, said: a.text, ...(a.ask ? { ask: a.ask } : {}), messageId, at, ...(a.persona ? { persona: a.persona } : {}), ...(a.goal ? { goal: a.goal } : {}) }));
       const r = { handoff: all[0]!.handoff, created: all.some((x) => x.created) };

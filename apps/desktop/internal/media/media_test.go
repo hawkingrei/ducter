@@ -3,6 +3,7 @@ package media
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -165,5 +166,32 @@ func TestHTTPBase(t *testing.T) {
 	}
 	if u := (Home{Base: "http://h:1/"}).URL(protocol.MediaPath("abc", "k")); u != "http://h:1/media/abc?k=k" {
 		t.Errorf("url %s", u)
+	}
+}
+
+// A lossy WebP's white is white and its red the red it was (D1180: page
+// pictures came out grey on the Mac).
+func TestWebPColours(t *testing.T) {
+	for _, c := range []struct {
+		b64     string
+		r, g, b int
+	}{
+		{"UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAUAmJaQAA3AA/vz0AAA=", 255, 255, 255},
+		{"UklGRkAAAABXRUJQVlA4IDQAAAAQAgCdASoQABAAAIAIJaACdLoB+AH6AAPIAP7zpP//RM5HO93/SVv/7sCLKl6//91YAAAA", 230, 60, 40},
+	} {
+		raw, err := base64.StdEncoding.DecodeString(c.b64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := Decode(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, g, b, _ := img.At(8, 8).RGBA()
+		for i, d := range []int{int(r>>8) - c.r, int(g>>8) - c.g, int(b>>8) - c.b} {
+			if d < -6 || d > 6 {
+				t.Errorf("channel %d is off by %d in %d,%d,%d", i, d, r>>8, g>>8, b>>8)
+			}
+		}
 	}
 }

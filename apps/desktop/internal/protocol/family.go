@@ -79,7 +79,9 @@ var extOfType = map[string]string{
 // Badge is the few letters on a file's badge: its extension (PDF, TS,
 // DOCX), at most 4.
 func (m MediaRef) Badge() string {
-	if ext := extOf(m.Name); ext != "" && len(ext) <= 4 {
+	if ext := extOf(m.Name); ext == "patch" {
+		return "DIFF"
+	} else if ext != "" && len(ext) <= 4 {
 		return strings.ToUpper(ext)
 	}
 	e := extOfType[m.Type]
