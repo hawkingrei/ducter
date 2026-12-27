@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.302 - 2026-12-27
+
+<!-- whats-new
+zh: 自动任务卡住时，先去查清楚，只在需要你时说一件事
+en: When an Auto is stuck, your partner looks first and asks only what needs you
+-->
+
+**When an Auto stays at one place**
+- You're no longer told that so many rounds finished nothing and asked whether to pause it. Your partner looks into what
+  holds it first.
+- If you or another task can move it, that one thing gets done or asked for, with its link: a pull request to merge, a
+  rule that leaves no way out. If it only waits for others, you hear nothing.
+- An Auto that watches something and finds nothing to do counts as doing its job.
+
 ## 0.1.301 - 2026-12-27
 
 <!-- whats-new

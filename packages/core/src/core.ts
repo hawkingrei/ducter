@@ -777,6 +777,8 @@ export function triggersPartner(e: LogEvent, decisionFor?: (id: string) => Bodie
   // there, the card says it, and an ask it carries is its own card.
   // A progress report wakes it only when it shows files (D746): they reach the conversation only with a turn.
   if (e.kind === "report") return reportMayWake(e.body as Bodies["report"]);
+  // D1182: an Auto whose rounds stay at one place: the partner looks into it before the person hears anything.
+  if (e.kind === "keep_stuck") return true;
   // D473: a failure Ducter couldn't mend by itself goes to the partner to rethink, with what was tried.
   if (e.kind === "mend") return (e.body as Bodies["mend"]).rung === "rethink";
   // An incoming Bridge message wakes the partner, unless it was set aside or predates Bridge (D170).

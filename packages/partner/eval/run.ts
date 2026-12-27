@@ -1587,6 +1587,7 @@ function describeStep(st: Step): string {
   if ("todosNew" in st) return `a look at GitHub found newly assigned issues: ${st.todosNew.refs.join(", ")}${st.todosNew.taken ? " (under the user's standing go: they start without asking)" : ""}`;
   if ("callEnded" in st) return `the call to ${st.callEnded.name} (${st.callEnded.to}) ended; the provider reported: ${st.callEnded.state}${st.callEnded.outcome ? `, "${st.callEnded.outcome}"` : ""}${st.callEnded.hint === "screening" ? " (Google Voice call screening answered)" : ""}`;
   if ("longRound" in st) return `task "${st.longRound.task}" (in rounds every ${st.longRound.everyMin} min) has been on this round for ${st.longRound.sinceMin} min; Ducter's loop keeper handed its facts to the partner to look at (nothing is known to be wrong)`;
+  if ("keepStuck" in st) return `the Auto run by task "${st.keepStuck.task}" stays at one place round after round; Ducter hands it to the partner to look into (a quick reading says: ${st.keepStuck.held}). The person sees nothing of this. Its last reports: ${st.keepStuck.reports.map((r) => `"${r}"`).join(" ")}`;
   if ("goalTell" in st) return `task "${st.goalTell.task}" keeps going toward "${st.goalTell.condition}"; Ducter tells the partner (${st.goalTell.tell.kind}) what its last report said: "${st.goalTell.tell.report}"`;
   if ("stopped" in st) return `task "${st.stopped.task}" ended a turn without a report, even after Ducter's nudge; the last thing it said: "${st.stopped.said}"; Ducter handed it to the partner`;
   if ("cantStart" in st) return `task "${st.cantStart.task}" couldn't start (${st.cantStart.line}); Ducter's own ladder had nothing left to try, so it handed the task to the partner`;
@@ -1688,6 +1689,13 @@ function applyStep(st: Exclude<Step, { peer: unknown }>, core: Core, idOf: Map<s
     }
     core.tasks.setState(taskId, "working", "hot");
     core.log.append({ stream: `task:${taskId}`, origin: "system", kind: "mend", body: { taskId, cls: "round", rung: "rethink", attempt: 1, tried: [], state: "ok", round: { since: ago(x.sinceMin), everyMs: x.everyMin * 60_000, reason: x.reason, earlier: x.earlier, steps, ...(x.waits?.length ? { waits: x.waits } : {}) } } });
+  } else if ("keepStuck" in st) {
+    // D1182: an Auto whose rounds stay at one place goes to the partner, never to the person as a card.
+    const taskId = tid(st.keepStuck.task);
+    const k = core.keeps!.all().find((x) => x.from.kind === "loop" && x.from.taskId === taskId);
+    if (!k) throw new Error("keepStuck: its task runs no rounds");
+    const at = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
+    core.log.append({ stream: `keep:${k.keepId}`, origin: "system", kind: "keep_stuck", body: { keepId: k.keepId, title: k.title, held: st.keepStuck.held, n: 6, since: at(6), taskId, wakes: st.keepStuck.wakes, reports: st.keepStuck.reports.map((text, i) => ({ at: at(i + 1), text })) } });
   } else if ("goalTell" in st) {
     const taskId = tid(st.goalTell.task);
     core.log.append({ stream: `task:${taskId}`, origin: "system", kind: "until", body: { taskId, condition: st.goalTell.condition, maxTries: 20, state: "on", tell: st.goalTell.tell } });
