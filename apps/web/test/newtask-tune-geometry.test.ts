@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -70,8 +70,7 @@ type Geo = {
 };
 
 describe("D698: the model step aligns with the pills and its list stays on the card", () => {
-  test("the step's first pill is on the pills' left edge at 390 and 1180, and the open list scrolls within the card at 390", async () => {
-    if (!CHROME) return; // a machine without Chrome skips the rendered geometry tests
+  rendered("the step's first pill is on the pills' left edge at 390 and 1180, and the open list scrolls within the card at 390", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 1180]) {
         for (const open of [false, true]) {
@@ -89,7 +88,7 @@ describe("D698: the model step aligns with the pills and its list stays on the c
         }
       }
     });
-  }, 90000);
+  });
 
   test("the step keeps no indent of its own and joins the pills' group", () => {
     expect(css).toContain(".nt-steps {");

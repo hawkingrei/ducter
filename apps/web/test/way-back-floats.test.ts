@@ -1,13 +1,13 @@
 // D1128: the way back floats over the transcript, in the conversation and in an opened task: the
 // transcript is as tall with it as without, so nothing moves as it comes and goes. The real client.
 //   DUCTER_SHOTS=<dir> also takes the pictures (DEMO_LANG, DARK=1).
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { CHROME, rendered, withChrome } from "./chrome-probe.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise<number>((ok) => {
@@ -47,7 +47,7 @@ describe.if(!!CHROME)("the way back floats", () => {
   });
 
   for (const w of [320, 390, 1000, 1400]) {
-    test(`${w}: the transcript keeps its height`, async () => {
+    rendered(`${w}: the transcript keeps its height`, async () => {
       await withChrome(async (tab) => {
         const shots = process.env.DUCTER_SHOTS;
         const phone = w < 1000;
@@ -100,6 +100,6 @@ describe.if(!!CHROME)("the way back floats", () => {
           }
         }
       });
-    }, 60_000);
+    });
   }
 });

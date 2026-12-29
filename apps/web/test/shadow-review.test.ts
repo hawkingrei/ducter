@@ -4,11 +4,10 @@
 // out by the real app.css in headless Chrome at 320, 390 and 1180, spills nothing and keeps its
 // three answers inside it. The Mac's: apps/desktop/internal/views/shadow_test.go.
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { shadowWords } from "../src/i18n-shadow.ts";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const read = (p: string) => readFileSync(join(import.meta.dir, "..", p), "utf8");
 
@@ -78,28 +77,10 @@ const page = (w: number) =>
   }
   </script></body></html>`;
 
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  return undefined;
-}
-
-const browser = chrome();
-(browser ? describe : describe.skip)("a review row under the real app.css", () => {
+describe("a review row under the real app.css", () => {
   for (const w of [320, 390, 1180])
-    test(`at ${w}: nothing spills, no label clipped, no sideways scroll`, () => {
-      const dir = mkdtempSync(join(tmpdir(), "ducter-shadow-geometry-"));
-      const file = join(dir, "shadow.html");
-      try {
-        writeFileSync(file, page(w));
-        const run = spawnSync(browser!, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, "profile")}`, "--virtual-time-budget=2000", `--window-size=${w},1400`, "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-        const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(`${run.stdout ?? ""}`);
-        if (!m) throw new Error(`Chrome drew no result (status ${run.status})`);
-        const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')) as { bad: string[] };
-        expect(got.bad).toEqual([]);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+    rendered(`at ${w}: nothing spills, no label clipped, no sideways scroll`, async () => {
+      const got = await drawn<{ bad: string[] }>(page(w), { width: w, height: 1400 });
+      expect(got.bad).toEqual([]);
     });
 });

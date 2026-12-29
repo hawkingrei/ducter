@@ -5,12 +5,11 @@
 // both languages, and the calm under eight. With Chrome, the real app.css lays a table out at the
 // board's widths for 390, 1000, 1180 and 1400 and no fixed cell runs past its track.
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { strings } from "../src/i18n.ts";
 import { keyWords } from "../src/keys-label.ts";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 const now = Date.now();
@@ -222,20 +221,9 @@ describe("D662: the table's CSS", () => {
   });
 });
 
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, "/usr/bin/google-chrome", "/usr/bin/chromium"].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of ["google-chrome", "chromium"]) {
-    const found = Bun.which(n);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 // The board's room at each window (the sidebar and the gutters taken off), as the demo measured it;
 // under listShape's line a row is the board's two.
-const ROOM: [number, number, string][] = [[390, 358, ""], [1000, 952, "20px minmax(280px, 3fr) minmax(160px, 2fr) 112px 156px 116px"], [1180, 890, "20px minmax(280px, 3fr) minmax(160px, 2fr) 156px 116px"], [1400, 1060, "20px minmax(280px, 3fr) minmax(160px, 2fr) 112px 104px 156px 116px"]];
+const ROOM: [number, number, string][] = [[390, 358, ""], [500, 358, ""], [1000, 952, "20px minmax(280px, 3fr) minmax(160px, 2fr) 112px 156px 116px"], [1180, 890, "20px minmax(280px, 3fr) minmax(160px, 2fr) 156px 116px"], [1400, 1060, "20px minmax(280px, 3fr) minmax(160px, 2fr) 112px 104px 156px 116px"]];
 const LONG = "openclaw-memory-integration-experiments";
 const MARK = `<span class="rmark k-working"><span class="peb"></span></span>`;
 const CHIP = `<span class="ochip sm"><b>#11230</b><span>检查 11/14</span></span>`;
@@ -248,53 +236,37 @@ const table = (w: number, room: number, grid: string) =>
   Array.from({ length: 5 }, (_, i) => (grid ? line(i, grid.split(/ (?![^(]*\))/).length) : two(i))).join("") +
   `</div><div class="sel-bar" role="toolbar"><b>已选 8 个</b><span class="bulk-ask">8 个里 2 个正在做，会做完这一轮再停。</span><button class="btn secondary sm"><span class="lbl">就这样</span></button><button class="btn text sm"><span class="lbl">先不</span></button></div></div></div>`;
 
-const browser = chrome();
-if (!browser) {
-  test.skip("the list's table fits 390, 1000, 1180 and 1400 (no Chrome here)", () => {});
-} else {
-  test("the list's table fits 390, 1000, 1180 and 1400 (rendered in Chrome)", () => {
-    for (const [w, room, grid] of ROOM) {
-      const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${table(w, room, grid)}<pre id="result"></pre><script>
+rendered("the list's table fits 390, 500, 1000, 1180 and 1400 (rendered in Chrome)", async () => {
+  for (const [w, room, grid] of ROOM) {
+    const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${table(w, room, grid)}<pre id="result"></pre><script>
 {
-  const bad = [];
-  const page = document.querySelector("[data-w]");
-  const box = page.getBoundingClientRect();
-  for (const el of page.querySelectorAll(".otable, .lrow, .otable-head, .sel-bar")) {
-    const r = el.getBoundingClientRect();
-    if (r.right > box.right + 1) bad.push(el.className + " runs to " + r.right.toFixed(1) + " past " + box.right.toFixed(1));
-    if (el.scrollWidth > el.clientWidth + 1) bad.push(el.className + " scrollWidth " + el.scrollWidth + " > " + el.clientWidth);
-  }
-  // The fixed cells say all of what they hold: age, PR and CI are never cut.
-  for (const el of page.querySelectorAll(".c-age, .c-pr, .tm, .tr-facts")) {
-    if (getComputedStyle(el).display === "none") continue;
-    if (el.scrollWidth > el.clientWidth + 1) bad.push(el.className + " cut: " + el.textContent);
-  }
-  for (const el of page.querySelectorAll(".lrow:not(.two)")) {
-    const h = el.getBoundingClientRect().height;
-    if (Math.abs(h - 40) > 0.5) bad.push("row " + h + " tall");
-  }
-  // D1152: the title is never squeezed; a two-line row is two lines and a thumb tall.
-  for (const el of page.querySelectorAll(".c-title")) if (el.getBoundingClientRect().width < 280) bad.push("title " + el.getBoundingClientRect().width);
-  for (const el of page.querySelectorAll(".lrow.two")) {
-    const h = el.getBoundingClientRect().height;
-    if (h < 44 || h > 72) bad.push("two-line row " + h + " tall");
-  }
-  document.getElementById("result").textContent = JSON.stringify({ bad });
+const bad = [];
+const page = document.querySelector("[data-w]");
+const box = page.getBoundingClientRect();
+for (const el of page.querySelectorAll(".otable, .lrow, .otable-head, .sel-bar")) {
+  const r = el.getBoundingClientRect();
+  if (r.right > box.right + 1) bad.push(el.className + " runs to " + r.right.toFixed(1) + " past " + box.right.toFixed(1));
+  if (el.scrollWidth > el.clientWidth + 1) bad.push(el.className + " scrollWidth " + el.scrollWidth + " > " + el.clientWidth);
+}
+// The fixed cells say all of what they hold: age, PR and CI are never cut.
+for (const el of page.querySelectorAll(".c-age, .c-pr, .tm, .tr-facts")) {
+  if (getComputedStyle(el).display === "none") continue;
+  if (el.scrollWidth > el.clientWidth + 1) bad.push(el.className + " cut: " + el.textContent);
+}
+for (const el of page.querySelectorAll(".lrow:not(.two)")) {
+  const h = el.getBoundingClientRect().height;
+  if (Math.abs(h - 40) > 0.5) bad.push("row " + h + " tall");
+}
+// D1152: the title is never squeezed; a two-line row is two lines and a thumb tall. On a phone its title may take a second.
+for (const el of page.querySelectorAll(".c-title")) if (el.getBoundingClientRect().width < 280) bad.push("title " + el.getBoundingClientRect().width);
+for (const el of page.querySelectorAll(".lrow.two")) {
+  const h = el.getBoundingClientRect().height;
+  if (h < 44 || h > (innerWidth <= 480 ? 96 : 72)) bad.push("two-line row " + h + " tall");
+}
+document.getElementById("result").textContent = JSON.stringify({ bad });
 }
 </script></body></html>`;
-      const dir = mkdtempSync(join(tmpdir(), "ducter-list-geometry-"));
-      const file = join(dir, "list.html");
-      try {
-        writeFileSync(file, html);
-        const run = spawnSync(browser, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, "profile")}`, "--virtual-time-budget=2000", `--window-size=${w},1200`, "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-        const out = `${run.stdout ?? ""}`;
-        const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-        if (!m) throw new Error(`Chrome drew no result at ${w} (status ${run.status}):\n${out.slice(-800)}`);
-        const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { bad: string[] };
-        expect({ w, bad: got.bad }).toEqual({ w, bad: [] });
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    }
-  });
-}
+    const got = await drawn<{ bad: string[] }>(html, { width: w, height: 1200 });
+    expect({ w, bad: got.bad }).toEqual({ w, bad: [] });
+  }
+});

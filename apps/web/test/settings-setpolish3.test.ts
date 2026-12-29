@@ -2,10 +2,8 @@
 // setpolish3_test.go: a count keeps its measure word, Feishu / Lark has its own mark, one update is
 // not a list, Memory's empty state is calm, and a long vault name stays one line.
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { keepClauses } from "../src/format.ts";
 import { strings } from "../src/i18n.ts";
 import { A } from "../src/app.ts";
@@ -13,6 +11,7 @@ import { brandOf } from "../src/brand.tsx";
 import { accountRowTitle } from "../src/accounts.tsx";
 import { chatWhere } from "../src/channels.tsx";
 import { importerCanInstall } from "../src/imports.tsx";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const src = (f: string) => readFileSync(join(import.meta.dir, "../src", f), "utf8");
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
@@ -179,18 +178,6 @@ test("a vault's name is one element on one line, cut with an ellipsis", () => {
   expect(css).toMatch(/\.chat-head \.src-name \{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/);
 });
 
-// ---- The rendered geometry at 390 and 1180 (headless Chrome, the real app.css) ----
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, "/usr/bin/google-chrome", "/usr/bin/chromium"].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
-    const found = Bun.which(n);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 const longName = "个人知识库（工作、生活和读书笔记）";
 const head = "我替你锁着 3 组登录信息、2 张卡、2 个密钥；填的时候我看不见，付款都先问你。";
 
@@ -203,67 +190,51 @@ function page(w: number): string {
 </div>`;
 }
 
-const browser = chrome();
-if (!browser) {
-  test.skip("the count, Memory's empty row and the vault name fit 390 and 1180 (no Chrome or Chromium here)", () => {});
-} else {
-  for (const w of [390, 1180]) {
-    test(`the count, Memory's empty row and the vault name fit ${w} (rendered in Chrome)`, () => {
-      const dir = mkdtempSync(join(tmpdir(), "ducter-setpolish3-"));
-      try {
-        const file = join(dir, `setpolish3-${w}.html`);
-        const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${page(w)}<pre id="result"></pre><script>
+for (const w of [390, 1180]) {
+  rendered(`the count, Memory's empty row and the vault name fit ${w} (rendered in Chrome)`, async () => {
+    const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${page(w)}<pre id="result"></pre><script>
 {
-  const bad = [];
-  const shot = document.querySelector(".shot");
-  const box = shot.getBoundingClientRect();
-  for (const el of shot.querySelectorAll(".pane-says, .chat-row, .chat-head, .avatar, .src-name")) {
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1)) bad.push(el.className + " " + r.left.toFixed(1) + ".." + r.right.toFixed(1));
-    if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !el.classList.contains("src-name")) bad.push(el.className + " scrollWidth " + el.scrollWidth + " > " + el.clientWidth);
-  }
-  const p = document.querySelector(".ps-say");
-  const node = p.firstChild;
-  const text = node.textContent;
-  const at = text.lastIndexOf("2");
-  const one = document.createRange(); one.setStart(node, at); one.setEnd(node, at + 1);
-  const two = document.createRange(); two.setStart(node, at + 2); two.setEnd(node, at + 3);
-  const a = one.getBoundingClientRect(), b = two.getBoundingClientRect();
-  const name = document.querySelector(".src-name");
-  const nr = name.getBoundingClientRect();
-  const lh = parseFloat(getComputedStyle(name).lineHeight) || 20;
-  document.getElementById("result").textContent = JSON.stringify({
-    w: ${w}, bad,
-    countTogether: Math.abs(a.top - b.top) < 1,
-    memDot: shot.querySelectorAll(".mem-dot").length,
-    avatars: shot.querySelectorAll(".chat-row .avatar").length,
-    nameOneLine: nr.height <= lh * 1.35,
-    nameCut: name.scrollWidth > name.clientWidth + 1,
-    nameEllipsis: getComputedStyle(name).textOverflow === "ellipsis" && getComputedStyle(name).overflowX !== "visible" && getComputedStyle(name).whiteSpace === "nowrap",
-    nameFull: name.title === ${JSON.stringify(longName)} && name.getAttribute("aria-label") === ${JSON.stringify(longName)},
-  });
+const bad = [];
+const shot = document.querySelector(".shot");
+const box = shot.getBoundingClientRect();
+for (const el of shot.querySelectorAll(".pane-says, .chat-row, .chat-head, .avatar, .src-name")) {
+const r = el.getBoundingClientRect();
+if (r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1)) bad.push(el.className + " " + r.left.toFixed(1) + ".." + r.right.toFixed(1));
+if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !el.classList.contains("src-name")) bad.push(el.className + " scrollWidth " + el.scrollWidth + " > " + el.clientWidth);
+}
+const p = document.querySelector(".ps-say");
+const node = p.firstChild;
+const text = node.textContent;
+const at = text.lastIndexOf("2");
+const one = document.createRange(); one.setStart(node, at); one.setEnd(node, at + 1);
+const two = document.createRange(); two.setStart(node, at + 2); two.setEnd(node, at + 3);
+const a = one.getBoundingClientRect(), b = two.getBoundingClientRect();
+const name = document.querySelector(".src-name");
+const nr = name.getBoundingClientRect();
+const lh = parseFloat(getComputedStyle(name).lineHeight) || 20;
+document.getElementById("result").textContent = JSON.stringify({
+  w: ${w}, bad,
+  countTogether: Math.abs(a.top - b.top) < 1,
+  memDot: shot.querySelectorAll(".mem-dot").length,
+  avatars: shot.querySelectorAll(".chat-row .avatar").length,
+  nameOneLine: nr.height <= lh * 1.35,
+  nameCut: name.scrollWidth > name.clientWidth + 1,
+  nameEllipsis: getComputedStyle(name).textOverflow === "ellipsis" && getComputedStyle(name).overflowX !== "visible" && getComputedStyle(name).whiteSpace === "nowrap",
+  nameFull: name.title === ${JSON.stringify(longName)} && name.getAttribute("aria-label") === ${JSON.stringify(longName)},
+});
 }
 </script></body></html>`;
-        writeFileSync(file, html);
-        const run = spawnSync(browser, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, `profile-${w}`)}`, "--virtual-time-budget=2000", `--window-size=${w + 40},1000`, "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-        const out = `${run.stdout ?? ""}`;
-        const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-        if (!m) throw new Error(`Chrome drew no result at ${w} (status ${run.status}):\n${out.slice(-1200)}\n${run.stderr?.slice(-1200) ?? ""}`);
-        const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { bad: string[]; countTogether: boolean; memDot: number; avatars: number; nameOneLine: boolean; nameCut: boolean; nameEllipsis: boolean; nameFull: boolean };
-        expect(got.bad).toEqual([]);
-        expect(got.countTogether).toBe(true);
-        expect(got.memDot).toBe(0);
-        expect(got.avatars).toBe(1);
-        expect(got.nameOneLine).toBe(true);
-        expect(got.nameFull).toBe(true);
-        // Whether the name overflows depends on the fonts where the test runs (CI's Linux Chrome is narrower):
-        // it is always one line, and ends in an ellipsis whenever it is cut.
-        expect(got.nameEllipsis).toBe(true);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    });
-  }
+    const got = await drawn<{ bad: string[]; countTogether: boolean; memDot: number; avatars: number; nameOneLine: boolean; nameCut: boolean; nameEllipsis: boolean; nameFull: boolean }>(html, { width: w + 40, height: 1000 });
+    expect(got.bad).toEqual([]);
+    expect(got.countTogether).toBe(true);
+    expect(got.memDot).toBe(0);
+    expect(got.avatars).toBe(1);
+    expect(got.nameOneLine).toBe(true);
+    expect(got.nameFull).toBe(true);
+    // Whether the name overflows depends on the fonts where the test runs (CI's Linux Chrome is narrower):
+    // it is always one line, and ends in an ellipsis whenever it is cut.
+    expect(got.nameEllipsis).toBe(true);
+  });
 }
 
 // Batch E, the lead's review: one left edge in each look's card (the title, its one line, 正在用 and
@@ -298,76 +269,63 @@ function lookPage(w: number): string {
 </div>`;
 }
 
-if (browser) {
-  for (const w of [390, 1180]) {
-    test(`a look card's children share one left x, and its preview is centred at ${w}`, () => {
-      const dir = mkdtempSync(join(tmpdir(), "ducter-setE-look-"));
-      try {
-        const file = join(dir, `look-${w}.html`);
-        const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${lookPage(w)}<pre id="result"></pre><script>
+for (const w of [390, 1180]) {
+  rendered(`a look card's children share one left x, and its preview is centred at ${w}`, async () => {
+    const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${lookPage(w)}<pre id="result"></pre><script>
 {
-  const cards = [...document.querySelectorAll(".plug-card")];
-  const card = (name) => cards.find((c) => c.querySelector(".plug-name").textContent === name);
-  const x = (el) => el.getBoundingClientRect().left;
-  const off = card("Pebble");
-  const on = card("苔");
-  const art = off.querySelector(".plug-art").getBoundingClientRect();
-  const preview = off.querySelector(".plug-preview").getBoundingClientRect();
-  const talk = off.querySelector(".pp-talk").getBoundingClientRect();
-  const pad = parseFloat(getComputedStyle(off.querySelector(".plug-preview")).paddingLeft);
-  const stone = off.querySelector(".stone").getBoundingClientRect();
-  const r = (c, sel) => c.querySelector(sel).getBoundingClientRect();
-  const insets = [preview.left - art.left, preview.top - art.top, art.right - preview.right, art.bottom - preview.bottom];
-  document.getElementById("result").textContent = JSON.stringify({
-    w: ${w},
-    title: x(off.querySelector(".plug-name")),
-    char: x(off.querySelector(".plug-char-words")),
-    preview: x(off.querySelector(".plug-foot .btn.text .lbl")),
-    onTitle: x(on.querySelector(".plug-name")),
-    on: x(on.querySelector(".plug-on")),
-    insets,
-    pad,
-    topGap: talk.top - preview.top - pad,
-    bottomGap: preview.bottom - pad - talk.bottom,
-    inside: preview.top >= art.top - .5 && preview.bottom <= art.bottom + .5 && preview.left >= art.left - .5 && preview.right <= art.right + .5,
-    stoneInside: stone.top >= preview.top && stone.bottom <= preview.bottom,
-    noOverflow: off.querySelector(".plug-preview").scrollHeight <= off.querySelector(".plug-preview").clientHeight + 1,
-    textPad: parseFloat(getComputedStyle(off.querySelector(".plug-foot .btn.text")).paddingLeft),
-    textPull: parseFloat(getComputedStyle(off.querySelector(".plug-foot .btn.text")).marginLeft),
-    footPad: parseFloat(getComputedStyle(off.querySelector(".plug-foot")).paddingLeft),
-    wordsPad: parseFloat(getComputedStyle(off.querySelector(".plug-words")).paddingLeft),
-  });
+const cards = [...document.querySelectorAll(".plug-card")];
+const card = (name) => cards.find((c) => c.querySelector(".plug-name").textContent === name);
+const x = (el) => el.getBoundingClientRect().left;
+const off = card("Pebble");
+const on = card("苔");
+const art = off.querySelector(".plug-art").getBoundingClientRect();
+const preview = off.querySelector(".plug-preview").getBoundingClientRect();
+const talk = off.querySelector(".pp-talk").getBoundingClientRect();
+const pad = parseFloat(getComputedStyle(off.querySelector(".plug-preview")).paddingLeft);
+const stone = off.querySelector(".stone").getBoundingClientRect();
+const r = (c, sel) => c.querySelector(sel).getBoundingClientRect();
+const insets = [preview.left - art.left, preview.top - art.top, art.right - preview.right, art.bottom - preview.bottom];
+document.getElementById("result").textContent = JSON.stringify({
+w: ${w},
+title: x(off.querySelector(".plug-name")),
+char: x(off.querySelector(".plug-char-words")),
+preview: x(off.querySelector(".plug-foot .btn.text .lbl")),
+onTitle: x(on.querySelector(".plug-name")),
+on: x(on.querySelector(".plug-on")),
+insets,
+pad,
+topGap: talk.top - preview.top - pad,
+bottomGap: preview.bottom - pad - talk.bottom,
+inside: preview.top >= art.top - .5 && preview.bottom <= art.bottom + .5 && preview.left >= art.left - .5 && preview.right <= art.right + .5,
+stoneInside: stone.top >= preview.top && stone.bottom <= preview.bottom,
+noOverflow: off.querySelector(".plug-preview").scrollHeight <= off.querySelector(".plug-preview").clientHeight + 1,
+textPad: parseFloat(getComputedStyle(off.querySelector(".plug-foot .btn.text")).paddingLeft),
+textPull: parseFloat(getComputedStyle(off.querySelector(".plug-foot .btn.text")).marginLeft),
+footPad: parseFloat(getComputedStyle(off.querySelector(".plug-foot")).paddingLeft),
+wordsPad: parseFloat(getComputedStyle(off.querySelector(".plug-words")).paddingLeft),
+});
 }
 </script></body></html>`;
-        writeFileSync(file, html);
-        const run = spawnSync(browser, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, `profile-${w}`)}`, "--virtual-time-budget=2000", `--window-size=${w + 40},1000`, "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-        const out = `${run.stdout ?? ""}`;
-        const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-        if (!m) throw new Error(`Chrome drew no result at ${w} (status ${run.status}):\n${out.slice(-1200)}\n${run.stderr?.slice(-1200) ?? ""}`);
-        const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as {
-          title: number; char: number; preview: number; onTitle: number; on: number;
-          insets: number[]; pad: number; topGap: number; bottomGap: number; inside: boolean; stoneInside: boolean; noOverflow: boolean; textPad: number; textPull: number; footPad: number; wordsPad: number;
-        };
-        // One left edge: the title, its line, the 预览 words, and 正在用 on the chosen card.
-        for (const [name, v] of [["line", got.char], ["预览", got.preview]] as const) {
-          expect(Math.abs(v - got.title), `${w}: the ${name} starts at ${v}, the title at ${got.title}`).toBeLessThanOrEqual(1);
-        }
-        expect(Math.abs(got.on - got.onTitle), `${w}: 正在用 starts at ${got.on}, the title at ${got.onTitle}`).toBeLessThanOrEqual(1);
-        // The text button keeps its hit area, its words on the title's x (the foot pulls the
-        // button's own side padding left, never the words).
-        expect(got.textPad).toBe(10);
-        expect(got.textPull).toBe(-10);
-        expect(got.footPad).toBe(got.wordsPad);
-        // The miniature is inset evenly on all four sides, fully inside the stage, and its talk is
-        // centred in the panel (never jammed against the foot, never with an empty top).
-        for (const inset of got.insets) expect(Math.abs(inset - got.pad), `${w}: preview insets ${got.insets}`).toBeLessThanOrEqual(0.6);
-        expect(got.inside).toBe(true);
-        expect(got.stoneInside).toBe(true);
-        expect(got.noOverflow).toBe(true);
-        expect(Math.abs(got.topGap - got.bottomGap), `${w}: talk is not centred (${got.topGap} top, ${got.bottomGap} bottom)`).toBeLessThanOrEqual(1);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    }, 30000);
-  }
+    const got = await drawn<{
+      title: number; char: number; preview: number; onTitle: number; on: number
+      insets: number[]; pad: number; topGap: number; bottomGap: number; inside: boolean; stoneInside: boolean; noOverflow: boolean; textPad: number; textPull: number; footPad: number; wordsPad: number;
+    }>(html, { width: w + 40, height: 1000 });
+    // One left edge: the title, its line, the 预览 words, and 正在用 on the chosen card.
+    for (const [name, v] of [["line", got.char], ["预览", got.preview]] as const) {
+      expect(Math.abs(v - got.title), `${w}: the ${name} starts at ${v}, the title at ${got.title}`).toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(got.on - got.onTitle), `${w}: 正在用 starts at ${got.on}, the title at ${got.onTitle}`).toBeLessThanOrEqual(1);
+    // The text button keeps its hit area, its words on the title's x (the foot pulls the
+    // button's own side padding left, never the words).
+    expect(got.textPad).toBe(10);
+    expect(got.textPull).toBe(-10);
+    expect(got.footPad).toBe(got.wordsPad);
+    // The miniature is inset evenly on all four sides, fully inside the stage, and its talk is
+    // centred in the panel (never jammed against the foot, never with an empty top).
+    for (const inset of got.insets) expect(Math.abs(inset - got.pad), `${w}: preview insets ${got.insets}`).toBeLessThanOrEqual(0.6);
+    expect(got.inside).toBe(true);
+    expect(got.stoneInside).toBe(true);
+    expect(got.noOverflow).toBe(true);
+    expect(Math.abs(got.topGap - got.bottomGap), `${w}: talk is not centred (${got.topGap} top, ${got.bottomGap} bottom)`).toBeLessThanOrEqual(1);
+  });
 }

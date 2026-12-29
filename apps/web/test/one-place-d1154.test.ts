@@ -1,13 +1,13 @@
 // D1154: Tasks is one place. From the real client in Chrome: a press on any sidebar row opens its task,
 // and every place has a drawn, tappable way out at every width (the author was stuck in 专注 on a phone,
 // saw one pinned task there, and pressed a pinned task that did nothing).
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHROME, withChrome, type Tab } from "./chrome-probe.ts";
+import { CHROME, rendered, type Tab, withChrome } from "./chrome-probe.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise<number>((ok) => {
@@ -69,7 +69,7 @@ describe.if(!!CHROME)("in the real client", () => {
   };
   const isAll = `/^#onhand/.test(location.hash) && document.querySelector(".onhand-list")`;
 
-  test("every row of the sidebar opens its task: pinned, in a group, already open, at work, finished", async () => {
+  rendered("every row of the sidebar opens its task: pinned, in a group, already open, at work, finished", async () => {
     await withChrome(async (tab) => {
       await start(tab, 1400, "onhand/full");
       await until(tab, "the sidebar", `document.querySelectorAll(".sb-row[data-sb]").length > 12`);
@@ -85,9 +85,9 @@ describe.if(!!CHROME)("in the real client", () => {
         await until(tab, `pressed ${k} again`, open);
       }
     });
-  }, 90_000);
+  });
 
-  test("⌘-click puts a task beside, as a pinned group with one Undo that takes it all back", async () => {
+  rendered("⌘-click puts a task beside, as a pinned group with one Undo that takes it all back", async () => {
     await withChrome(async (tab) => {
       await start(tab, 1400, "task=d1/full");
       await until(tab, "the task alone", `document.querySelector(".desk-col.lone") && !document.querySelector(".desk-col .ftabs")`);
@@ -98,9 +98,9 @@ describe.if(!!CHROME)("in the real client", () => {
       await press(tab, `document.querySelector(".toast button")`);
       await until(tab, "undone", `document.querySelector(".desk-col.lone") && ${sb} === ${before} && location.hash.startsWith("#task=d1")`);
     });
-  }, 60_000);
+  });
 
-  test("a task dragged to an edge, and one chosen from the list, stand beside; Undo takes each back", async () => {
+  rendered("a task dragged to an edge, and one chosen from the list, stand beside; Undo takes each back", async () => {
     await withChrome(async (tab) => {
       const mod = process.platform === "darwin" ? 4 : 2;
       await start(tab, 1400, "task=w2/full");
@@ -127,9 +127,9 @@ describe.if(!!CHROME)("in the real client", () => {
       await until(tab, "chosen beside", `document.querySelectorAll(".desk-col .ftabs").length === 2 && document.querySelector(".toast button")`);
       await undone();
     });
-  }, 60_000);
+  });
 
-  test("with no sidebar, Auto and the past stay one press away from All tasks", async () => {
+  rendered("with no sidebar, Auto and the past stay one press away from All tasks", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 820]) {
         await start(tab, w, "onhand");
@@ -137,9 +137,9 @@ describe.if(!!CHROME)("in the real client", () => {
         expect(await tab.probe<string[]>(`[...document.querySelectorAll(".past-links .past-link")].map((e) => e.textContent.replace(/\\d+/, "n"))`)).toEqual(["Auto n", "Past tasks", "Done for you"]);
       }
     });
-  }, 60_000);
+  });
 
-  test("a phone's first screen is the work: one quiet line over the first task, everything else in its menu", async () => {
+  rendered("a phone's first screen is the work: one quiet line over the first task, everything else in its menu", async () => {
     await withChrome(async (tab) => {
       const top = `document.querySelector('.onhand-list [data-row="n1"]')?.getBoundingClientRect().top`;
       for (const w of [320, 390, 820]) {
@@ -168,9 +168,9 @@ describe.if(!!CHROME)("in the real client", () => {
       await press(tab, `document.querySelector(".list-toolbar .btn")`);
       await until(tab, "the line again", menu);
     });
-  }, 60_000);
+  });
 
-  test("with no sidebar, Auto is a place in the menu, first after Tasks", async () => {
+  rendered("with no sidebar, Auto is a place in the menu, first after Tasks", async () => {
     await withChrome(async (tab) => {
       await start(tab, 390, "");
       await press(tab, `document.querySelector(".places-btn")`);
@@ -180,9 +180,9 @@ describe.if(!!CHROME)("in the real client", () => {
       await press(tab, `[...document.querySelectorAll(".places-list button")].find((e) => e.textContent.trim() === "Auto")`);
       await until(tab, "who is on duty", `document.querySelector(".ar-page")`);
     });
-  }, 60_000);
+  });
 
-  test("a task that waits says it once, and offers nothing destructive on its face", async () => {
+  rendered("a task that waits says it once, and offers nothing destructive on its face", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 1400]) {
         await start(tab, w, w >= 1000 ? "task=w2/full" : "task=w2");
@@ -199,9 +199,9 @@ describe.if(!!CHROME)("in the real client", () => {
         await until(tab, "how it checks", `document.querySelector(".watch .kv code.check")`);
       }
     });
-  }, 60_000);
+  });
 
-  test("a group's bar says the whole way back wherever it fits", async () => {
+  rendered("a group's bar says the whole way back wherever it fits", async () => {
     await withChrome(async (tab) => {
       for (const w of [1024, 1100, 1180, 1400]) {
         await start(tab, w, "task=w3/full");
@@ -213,9 +213,9 @@ describe.if(!!CHROME)("in the real client", () => {
       await start(tab, 1000, "task=d1/full");
       await until(tab, "the way up", `[...document.querySelectorAll(".top .crumb-up, .top .trail > .crumb")].some((e) => e.offsetWidth && /All tasks/.test(e.textContent))`);
     });
-  }, 60_000);
+  });
 
-  test("a row that asks is answered where it stands; one that merges only opens", async () => {
+  rendered("a row that asks is answered where it stands; one that merges only opens", async () => {
     await withChrome(async (tab) => {
       const act = (id: string, n: number) => `document.querySelectorAll('.onhand-list [data-row="${id}"] .tr-acts .btn')[${n}]`;
       for (const w of [390, 1400]) {
@@ -239,10 +239,10 @@ describe.if(!!CHROME)("in the real client", () => {
       await press(tab, act("n1", 0));
       await until(tab, "answered", `!${act("n1", 0)} && /^#onhand/.test(location.hash)`);
     });
-  }, 60_000);
+  });
 
   for (const w of [320, 390, 744, 1000, 1366])
-    test(`${w}: from a task and a layout back to everything, and on to the conversation, by what is drawn`, async () => {
+    rendered(`${w}: from a task and a layout back to everything, and on to the conversation, by what is drawn`, async () => {
       const full = w >= 1000 ? "/full" : "";
       await withChrome(async (tab) => {
         // A device that looked at Tasks in 专注 lands on a layout once, and All tasks is one press away.
@@ -273,5 +273,5 @@ describe.if(!!CHROME)("in the real client", () => {
         await press(tab, w >= 1000 ? `[...document.querySelectorAll(".top .crumb")].find((e) => e.offsetWidth)` : `document.querySelector(".top .back")`);
         await until(tab, "the conversation", `location.hash === "" || location.hash === "#"`);
       });
-    }, 60_000);
+    });
 });

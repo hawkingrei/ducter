@@ -6,22 +6,13 @@
 // form, its own frame moved elsewhere. Every attempt must fail, no request may reach the API, and
 // the one thing a page can do is ask, by a click on a link, for an address to open outside.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PAGE_SANDBOX, pageLink } from "@ducter/protocol";
 import { createMediaStore } from "../src/media.ts";
 import { cspFor } from "../src/web.ts";
-
-const CHROME_BIN = [
-  process.env.CHROME_PATH,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-].find((p): p is string => !!p && existsSync(p));
+import { rendered, withChrome } from "../../../apps/web/test/chrome-probe.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "ducter-page-sandbox-"));
 const media = createMediaStore(join(dir, "data"));
@@ -99,39 +90,8 @@ describe("a hostile page in the file viewer's frame", () => {
     expect((await fetch(url, { headers: { "if-none-match": `"${ref.id.slice(0, 32)}-page1"` } })).status).toBe(200);
   });
 
-  test.skipIf(!CHROME_BIN)("in headless Chrome every attempt fails and only a clicked link asks to go outside", async () => {
-    const prof = mkdtempSync(join(tmpdir(), "ducter-page-cdp-"));
-    const proc = spawn(CHROME_BIN!, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${prof}`, "about:blank"], { stdio: "ignore" });
-    try {
-      let wsUrl = "";
-      for (let i = 0; i < 300 && !wsUrl; i++) {
-        try {
-          const [p, path] = readFileSync(join(prof, "DevToolsActivePort"), "utf8").split("\n");
-          if (p && path) wsUrl = `ws://127.0.0.1:${p.trim()}${path.trim()}`;
-        } catch {}
-        if (!wsUrl) await Bun.sleep(100);
-      }
-      if (!wsUrl) throw new Error("headless Chrome did not start in 30 s");
-      const ws = new WebSocket(wsUrl);
-      await new Promise<void>((ok, bad) => ((ws.onopen = () => ok()), (ws.onerror = () => bad(new Error("ws")))));
-      let id = 0;
-      const pend = new Map<number, { ok: (v: any) => void; bad: (e: Error) => void }>();
-      ws.onmessage = (m) => {
-        const msg = JSON.parse(String(m.data));
-        const p = msg.id && pend.get(msg.id);
-        if (p) (pend.delete(msg.id), msg.error ? p.bad(new Error(JSON.stringify(msg.error))) : p.ok(msg.result));
-      };
-      const raw = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
-        new Promise<any>((ok, bad) => {
-          const n = ++id;
-          pend.set(n, { ok, bad });
-          ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
-        });
-      const { targetId } = await raw("Target.createTarget", { url: "about:blank" });
-      const { sessionId } = await raw("Target.attachToTarget", { targetId, flatten: true });
-      const sc = (m: string, p: Record<string, unknown> = {}) => raw(m, p, sessionId);
-      await sc("Page.enable");
-      await sc("Runtime.enable");
+  rendered("in headless Chrome every attempt fails and only a clicked link asks to go outside", () =>
+    withChrome(async ({ send: sc }) => {
       await sc("Page.navigate", { url: `${base}/` });
       const read = async (expr: string) => (await sc("Runtime.evaluate", { expression: expr, returnByValue: true })).result?.value;
       let msgs: { fromFrame: boolean; data: any }[] = [];
@@ -163,9 +123,6 @@ describe("a hostile page in the file viewer's frame", () => {
       // The clicked links: only the one to the web goes outside; a file beside it and a #section don't.
       const asked = msgs.filter((m) => m.fromFrame && m.data?.ducterPage).map((m) => pageLink(m.data, `${base}/app`)).filter(Boolean);
       expect(asked).toEqual(["https://example.org/report?from=page"]);
-    } finally {
-      proc.kill("SIGKILL");
-      rmSync(prof, { recursive: true, force: true });
-    }
-  }, 60_000);
+    }),
+  );
 });
