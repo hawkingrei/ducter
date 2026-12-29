@@ -33,6 +33,7 @@ import { openDid } from "./did.tsx";
 import { ago, clock, day, harnessName, spoken, when } from "./format.ts";
 import { CallRow } from "./phone.tsx";
 import { attention, canIntegrate, cantOf, endable, ended, finished, harnessOf, headlineEvidence, LANE, leftStopped, ownRun, placeOf, projectGroupOf, projectNameOf, projectOf, reasonOf, reportOf, title, truthNow, type DecisionState, type Task } from "./store.ts";
+import { nameOf, nameWords, wholeTitle } from "./task-name.tsx";
 import { liveRow, liveWords, rowWords, shortTitle, StepMark } from "./transcript.tsx";
 import { computerName, deviceWait, manyComputers, replacesReason } from "./where.ts";
 import { Avatar, DecideRow, stateLabel } from "./views.tsx";
@@ -1160,7 +1161,7 @@ function BoardTop({ lens, groups, findable, room, full, shown }: { lens: string;
 /** What a row is matched against by Find and the switcher. */
 export function haystack(task: Task): string {
   const p = placeOf(task);
-  return [title(task), projectOf(task), p.kind === "repo" ? `${p.repoPath} ${p.branch ?? ""}` : p.kind === "folder" ? p.path : "", harnessName(harnessOf(task)), p.kind !== "none" ? computerName(p.device) : "", storyOf(task).words].join(" ").toLowerCase();
+  return [title(task), nameWords(task), projectOf(task), p.kind === "repo" ? `${p.repoPath} ${p.branch ?? ""}` : p.kind === "folder" ? p.path : "", harnessName(harnessOf(task)), p.kind !== "none" ? computerName(p.device) : "", storyOf(task).words].join(" ").toLowerCase();
 }
 
 /** Every word typed is in it as typed (any order); "" matches all. */
@@ -1180,7 +1181,7 @@ export function matches(task: Task, q: string): boolean {
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
-    .every((w) => looseMatch(w, hay, title(task)));
+    .every((w) => looseMatch(w, hay, `${title(task)} ${nameOf(task)}`));
 }
 
 // ---------- the keys, the focus and the selection ----------
@@ -1440,7 +1441,7 @@ export function finishedOf(task: Task): Finished | undefined {
   const integrated = !!task.card?.integrated || !!(task.acted?.ok && (task.acted.action === "merge" || task.acted.action === "open_pr"));
   // D508: a repo task with a branch and no PR offers its merge and a draft PR in ⋯. An ending never does.
   const integrate = !failed && !ending && p.kind === "repo" && canIntegrate(task) && !integrated && !task.acting && !hasPR(task) ? { base: p.baseBranch ?? "main" } : undefined;
-  return { name: shortTitle(title(task)) || t("task.unknown"), taskIds: [task.id], failedIds: failed ? [task.id] : [], openId: task.id, ...(integrate ? { integrate } : {}), ...(endable(task) ? { ends: true } : {}) };
+  return { name: nameWords(task) || t("task.unknown"), taskIds: [task.id], failedIds: failed ? [task.id] : [], openId: task.id, ...(integrate ? { integrate } : {}), ...(endable(task) ? { ends: true } : {}) };
 }
 
 /** D578: On hand's board takes ⌘-click (or Ctrl-click) and Shift-click on a row to pick (D216), so
@@ -1477,7 +1478,7 @@ type RowProps = { task: Task; room: Room; v: string; focus: boolean; sel: boolea
  * swipe (D454). What the budget leaves out is in the tooltip and the opened task.
  */
 const TaskRow = memo(function TaskRow({ task, room, focus, sel, headings }: RowProps) {
-  const s = rowSays(task, { room: "board", project: usualProj, computer: L.usual, headings: headings?.split("\n") });
+  const s = rowSays(task, { room: "board", wide: room === "full", project: usualProj, computer: L.usual, headings: headings?.split("\n") });
   const a = attention(task);
   const w = a === "blocked" ? A.S.waiterFor(task.id) : undefined;
   const prr = prRowOf(task);
@@ -2173,7 +2174,7 @@ function partWords(r: MemberRow): string {
   if (lines.length === 1) return lines[0]!.words;
   if (r.kind === "held") return r.title;
   const task = A.S.tasks.get(r.taskId);
-  return task ? shortTitle(title(task)) || t("task.unknown") : t("task.unknown");
+  return task ? nameWords(task) || t("task.unknown") : t("task.unknown");
 }
 
 /** What a member's row says at its right: how long it has worked, when it came back, or that it waits its turn. */
@@ -2298,7 +2299,7 @@ function GroupCard({ b, room }: { b: BoardGroup; room: Room }) {
               </span>
               <PartMark task={task} k={k} />
               {task ? (
-                <TaskLink class="gtitle" id={task.id} full={room === "full"} title={title(task)} onOpen={() => ((L.focus = task.id), A.go({ name: "task", id: task.id, full: room === "full" }))}>
+                <TaskLink class="gtitle" id={task.id} full={room === "full"} title={wholeTitle(task)} onOpen={() => ((L.focus = task.id), A.go({ name: "task", id: task.id, full: room === "full" }))}>
                   {partWords(r)}
                 </TaskLink>
               ) : (
@@ -2675,7 +2676,7 @@ export function switchList(q: string, limit = 40): Task[] {
   const at = (x: Task) => x.card?.updatedAt ?? x.openedAt ?? "";
   const low = q.toLowerCase();
   // D456: the title with the words, then the words as typed anywhere, then a slip or the initials.
-  const named = (x: Task) => (low && title(x).toLowerCase().includes(low) ? 0 : !low || matchesExactly(x, q) ? 1 : 2);
+  const named = (x: Task) => (low && `${nameWords(x)}\n${title(x)}`.toLowerCase().includes(low) ? 0 : !low || matchesExactly(x, q) ? 1 : 2);
   return [...A.S.tasks.values()]
     .filter((x) => title(x) && attention(x) !== "superseded" && matches(x, q))
     .sort((a, b) => named(a) - named(b) || rank(a) - rank(b) || at(b).localeCompare(at(a)))
@@ -2802,7 +2803,7 @@ export function doorLineWords(items: NeedItem[]): string {
   const task = it.taskId ? A.S.tasks.get(it.taskId) : undefined;
   const k = it.keepId || it.keepOf ? (A.S.onHand?.keeps ?? []).find((x) => x.id === (it.keepId ?? it.keepOf)) : undefined;
   const g = it.groupId ? A.S.onHand?.groups?.find((x) => x.id === it.groupId) : undefined;
-  const name = (task ? title(task) : k?.title ?? g?.name ?? "").trim();
+  const name = (task ? nameWords(task) : k?.title ?? g?.name ?? "").trim();
   if (!name) return t("door.line", 1);
   // D1213: waiting is a question they owe. A task that stopped says that.
   const say = task && attention(task) === "blocked" ? "door.line.stopped" : "door.line.one";

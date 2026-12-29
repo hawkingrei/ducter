@@ -1,4 +1,4 @@
-// D-PENDING-FIN: the one boot of its tests: production's own arguments, any number of pull requests, every call to GitHub counted.
+// D1227: the one boot of its tests: production's own arguments, any number of pull requests, every call to GitHub counted.
 // Git's word on who made each head (`commits_made`) is the writer's, unless a test says otherwise.
 import { join } from "node:path";
 import type { Bodies } from "@ducter/protocol";

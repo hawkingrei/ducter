@@ -1,4 +1,4 @@
-// D-PENDING-FIN: code states only what it has shown for this very commit; everything else goes to the reading as not known, or
+// D1227: code states only what it has shown for this very commit; everything else goes to the reading as not known, or
 // asks. Who made its commits (real git), what may mean it, what is left out, the permission taken back, checks, deployments, pieces.
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";

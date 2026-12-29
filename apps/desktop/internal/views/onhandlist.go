@@ -366,7 +366,7 @@ func integrated(task *store.Task) string {
 // haystack is what Find and the switcher match against.
 func (a *App) haystack(task *store.Task) string {
 	p := task.Place()
-	parts := []string{task.Title(), task.Project(), task.ProjectName(), p.RepoPath, p.Branch, p.Path, harnessName(task.Harness()), a.storyOf(task).words}
+	parts := []string{task.Title(), a.nameWords(task), task.Project(), task.ProjectName(), p.RepoPath, p.Branch, p.Path, harnessName(task.Harness()), a.storyOf(task).words}
 	if p.Kind != "none" && p.Device != "" {
 		parts = append(parts, a.computerName(p.Device))
 	}
@@ -378,7 +378,7 @@ func (a *App) haystack(task *store.Task) string {
 func (a *App) findMatches(task *store.Task, q string) bool {
 	hay := a.haystack(task)
 	for _, w := range strings.Fields(strings.ToLower(q)) {
-		if !looseMatch(w, hay, task.Title()) {
+		if !looseMatch(w, hay, task.Title()+" "+task.Name()) {
 			return false
 		}
 	}
@@ -612,7 +612,7 @@ func (a *App) onHandList(c *ui.Context, b store.Board) {
 			way = concat(way, quiet)
 		}
 	}
-	way = a.wayOrder(way)
+	way = a.wayUnder(a.wayOrder(way))
 	wayAll := a.wayGroups(way)
 	wayFolds := len(way) > sbWayMax+1 && f == 0 && q == "" && !filtered
 	wayShown := way
@@ -945,7 +945,7 @@ func (a *App) switchList(q string) []*store.Task {
 		return 3
 	}
 	named := func(x *store.Task) int {
-		if low != "" && strings.Contains(strings.ToLower(x.Title()), low) {
+		if low != "" && strings.Contains(strings.ToLower(a.nameWords(x)+"\n"+x.Title()), low) {
 			return 0
 		}
 		if low == "" || a.findExactly(x, q) {

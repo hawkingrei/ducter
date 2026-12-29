@@ -1,4 +1,4 @@
-// D-PENDING-FIN: the one way `pr_finish` is ever kept. The person says it; the partner names the owners or
+// D1227: the one way `pr_finish` is ever kept. The person says it; the partner names the owners or
 // repositories in their words, and a card goes up whose scope this file writes, never the model. Their own tap on
 // that card's Go keeps exactly what it said. No words, no other card and no relayed yes keeps it.
 import { words, type Bodies, type LangTag, type LogEvent, type StandingView } from "@ducter/protocol";

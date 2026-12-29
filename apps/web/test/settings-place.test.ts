@@ -8,10 +8,10 @@
 // left and stays while the pane scrolls, and the pane's scrollbar is styled from tokens.
 // Rendered under the real app.css in headless Chrome at 390 and 1180; the structural rules are in
 // settings-r6.test.ts (the same Batch A).
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -100,37 +100,33 @@ window.__probe = () => {
 };
 </script></body></html>`;
 
-if (!CHROME) {
-  test.skip("the first pane row is within the first screen (no Chrome or Chromium here)", () => {});
-} else {
-  describe("rendered: the first pane row is within the first screen, at 390 and 1180", () => {
-    test("390: the sheet, and the list's first row inside the first screen; no rail", async () => {
-      await withChrome(async (tab) => {
-        // 390: the first pane row (伙伴, the list's first) is within the first screen.
-        await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true, screenWidth: 390, screenHeight: 844 });
-        await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-        await tab.show(list390, "__probe");
-        let v = await tab.probe<{ top: number; bottom: number; vh: number; rail: string; scrim: string; frame: { x: number; w: number; h: number }; scrollbar: string }>("window.__probe()");
-        expect(v.top, "390: the first row starts inside the screen").toBeGreaterThanOrEqual(0);
-        expect(v.bottom, "390: the first pane row is within the first screen").toBeLessThanOrEqual(v.vh);
-        expect(v.rail, "390: no rail below 1000").toBe("none");
-        expect(v.scrim, "390: the sheet keeps its scrim").not.toBe("none");
-        // 1180: the rail page — the frame is the whole window, the first rail tab in the first screen,
-        // no scrim, and the pane's scrollbar is styled from tokens.
-        await tab.send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false, screenWidth: 1180, screenHeight: 820 });
-        await tab.send("Emulation.setTouchEmulationEnabled", { enabled: false });
-        await tab.show(page1180, "__probe");
-        v = await tab.probe("window.__probe()");
-        expect(v.top, "1180: the first rail tab starts inside the screen").toBeGreaterThanOrEqual(0);
-        expect(v.bottom, "1180: the first rail tab is within the first screen").toBeLessThanOrEqual(v.vh);
-        expect(v.frame.w, "1180: the frame is the whole window").toBe(1180);
-        expect(v.frame.x, "1180: the frame starts at the window's left").toBe(0);
-        expect(v.frame.h, "1180: the frame is full height").toBeGreaterThanOrEqual(819);
-        expect(v.rail, "1180: the rail shows").not.toBe("none");
-        expect(v.scrim, "1180: no dimmed conversation behind").toBe("none");
-        expect(typeof v.scrollbar, "1180: the scrollbar is styled from tokens").toBe("string");
-        expect(String(v.scrollbar || "").toLowerCase()).toContain("rgb");
-      });
-    }, 90000);
+describe("rendered: the first pane row is within the first screen, at 390 and 1180", () => {
+  rendered("390: the sheet, and the list's first row inside the first screen; no rail", async () => {
+    await withChrome(async (tab) => {
+      // 390: the first pane row (伙伴, the list's first) is within the first screen.
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true, screenWidth: 390, screenHeight: 844 });
+      await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await tab.show(list390, "__probe");
+      let v = await tab.probe<{ top: number; bottom: number; vh: number; rail: string; scrim: string; frame: { x: number; w: number; h: number }; scrollbar: string }>("window.__probe()");
+      expect(v.top, "390: the first row starts inside the screen").toBeGreaterThanOrEqual(0);
+      expect(v.bottom, "390: the first pane row is within the first screen").toBeLessThanOrEqual(v.vh);
+      expect(v.rail, "390: no rail below 1000").toBe("none");
+      expect(v.scrim, "390: the sheet keeps its scrim").not.toBe("none");
+      // 1180: the rail page — the frame is the whole window, the first rail tab in the first screen,
+      // no scrim, and the pane's scrollbar is styled from tokens.
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false, screenWidth: 1180, screenHeight: 820 });
+      await tab.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await tab.show(page1180, "__probe");
+      v = await tab.probe("window.__probe()");
+      expect(v.top, "1180: the first rail tab starts inside the screen").toBeGreaterThanOrEqual(0);
+      expect(v.bottom, "1180: the first rail tab is within the first screen").toBeLessThanOrEqual(v.vh);
+      expect(v.frame.w, "1180: the frame is the whole window").toBe(1180);
+      expect(v.frame.x, "1180: the frame starts at the window's left").toBe(0);
+      expect(v.frame.h, "1180: the frame is full height").toBeGreaterThanOrEqual(819);
+      expect(v.rail, "1180: the rail shows").not.toBe("none");
+      expect(v.scrim, "1180: no dimmed conversation behind").toBe("none");
+      expect(typeof v.scrollbar, "1180: the scrollbar is styled from tokens").toBe("string");
+      expect(String(v.scrollbar || "").toLowerCase()).toContain("rgb");
+    });
   });
-}
+});

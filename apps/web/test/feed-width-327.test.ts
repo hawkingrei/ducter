@@ -8,10 +8,9 @@
 // 390 and 445, each in a frame of its own width so the phone's media rules apply, and reads the
 // feed's scrollWidth and every row's box back. The CSS checks keep the failure readable without Chrome.
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const cssPath = join(import.meta.dir, "../static/app.css");
 const css = readFileSync(cssPath, "utf8");
@@ -125,68 +124,12 @@ addEventListener("load", () => {
 });
 </script></body></html>`;
 
-/** Chrome or Chromium, wherever this machine keeps it; undefined where the test can only check the CSS. */
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
-  const paths = [
-    process.env.CHROME_PATH,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-  ].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of names) {
-    const found = Bun.which(n);
-    if (found) return found;
+rendered("the feed fits 320, 360, 390 and 445 and never pans (rendered in Chrome)", async () => {
+  const got = await drawn<{ w: string; overflowX: string; left: number; inner: { pre: string | false; table: string | false }; bad: string[] }[]>(html, { width: 500, height: 1600 });
+  expect(got.map((g) => g.w)).toEqual(WIDTHS.map(String));
+  for (const g of got) {
+    expect({ w: g.w, bad: g.bad }).toEqual({ w: g.w, bad: [] });
+    expect({ w: g.w, overflowX: g.overflowX, left: g.left }).toEqual({ w: g.w, overflowX: expect.not.stringMatching(/^(auto|scroll|visible)$/), left: 0 });
+    expect({ w: g.w, inner: g.inner }).toEqual({ w: g.w, inner: { pre: "auto", table: "auto" } });
   }
-  return undefined;
-}
-
-const browser = chrome();
-if (!browser) {
-  test.skip("the feed fits 320, 360, 390 and 445 (no Chrome or Chromium here)", () => {});
-} else {
-  test("the feed fits 320, 360, 390 and 445 and never pans (rendered in Chrome)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ducter-feed-327-"));
-    const file = join(dir, "feed.html");
-    try {
-      writeFileSync(file, html);
-      const run = spawnSync(
-        browser,
-        [
-          "--headless=new", "--use-mock-keychain",
-          "--disable-gpu",
-          "--no-sandbox",
-          "--disable-crash-reporter",
-          "--no-first-run",
-          "--no-default-browser-check",
-          "--hide-scrollbars",
-          `--user-data-dir=${join(dir, "profile")}`,
-          "--virtual-time-budget=3000",
-          "--window-size=500,1600",
-          "--dump-dom",
-          `file://${file}`,
-        ],
-        { encoding: "utf8", timeout: 30000, maxBuffer: 64 * 1024 * 1024 },
-      );
-      const out = `${run.stdout ?? ""}`;
-      const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-      if (!m || !m[1]) throw new Error(`Chrome drew no result (status ${run.status}):\n${out.slice(-600)}\n${run.stderr?.slice(-1200) ?? ""}`);
-      const got = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { w: string; overflowX: string; left: number; inner: { pre: string | false; table: string | false }; bad: string[] }[];
-      expect(got.map((g) => g.w)).toEqual(WIDTHS.map(String));
-      for (const g of got) {
-        expect({ w: g.w, bad: g.bad }).toEqual({ w: g.w, bad: [] });
-        expect({ w: g.w, overflowX: g.overflowX, left: g.left }).toEqual({ w: g.w, overflowX: expect.not.stringMatching(/^(auto|scroll|visible)$/), left: 0 });
-        expect({ w: g.w, inner: g.inner }).toEqual({ w: g.w, inner: { pre: "auto", table: "auto" } });
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-}
+});

@@ -307,7 +307,7 @@ func (a *App) handedSwitch(c *ui.Context) {
 	if st == nil || st.HandedGo == nil {
 		return
 	}
-	fin := "" // D-PENDING-FIN: their own reviewed pull requests are merged whatever this says
+	fin := "" // D1227: their own reviewed pull requests are merged whatever this says
 	if slices.ContainsFunc(a.S.Standing, func(x protocol.StandingView) bool { return x.Action == "pr_finish" }) {
 		fin = ".finish"
 	}

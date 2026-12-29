@@ -1,4 +1,4 @@
-// D-PENDING-FIN: thirty made-up reviews in the shapes they ordinarily take, every one of a right and plain pull request
+// D1227: thirty made-up reviews in the shapes they ordinarily take, every one of a right and plain pull request
 // that should be finished. Who has it when it isn't, and why, is the measure of the opposite fault: a permission that
 // holds back what it was kept for. `asks`: the reason Ducter's own rules leave it with the person, where they do.
 import type { FinishWhy } from "@ducter/protocol/src/pr-finish.ts";

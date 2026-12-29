@@ -645,9 +645,12 @@ func (a *App) tableLine(c *ui.Context, it tableItem, sh tableShape, at rowAt) {
 	s := a.rowSays(task, rowCtx{room: roomList, partner: a.shownPartnerID()})
 	title := s.title
 	if it.sub { // its Auto's name stands above it
-		title = firstNonEmpty(strings.TrimSpace(strings.TrimSuffix(title, it.keep.Title)), title)
+		title = firstNonEmpty(strings.TrimSpace(strings.TrimSuffix(title, it.keep.Title)), roundWord(task, s), title)
+		if roundWord(task, s) != "" {
+			s.role = ""
+		}
 	} else if it.keep != nil {
-		title = it.keep.Title // its latest round speaks for the Auto; "12:51 + its name" is not a title
+		title, s.role = it.keep.Title, "" // its latest round speaks for the Auto; "12:51 + its name" is not a title
 	}
 	at.holds = it.n > 1
 	toggled := false
@@ -663,6 +666,7 @@ func (a *App) tableLine(c *ui.Context, it tableItem, sh tableShape, at rowAt) {
 				wt = 400
 			}
 			uiText(c.Key("t"), keepWords(autospace(sayName(title, 90)))).FontSize(t.SM).FontWeight(wt).TextColor(ink).MaxLines(2).LineHeight(1.25).MinWidth(0).Shrink(1).Tooltip(s.tip())
+			a.roleText(c, s.role)
 			if s.partner != "" {
 				a.partnerMark(c, "r-"+task.ID, s.partner) // D312: only another partner's
 			}
@@ -735,7 +739,7 @@ func (a *App) tableLine(c *ui.Context, it tableItem, sh tableShape, at rowAt) {
 
 // tableLabel is a row's spoken name: its state, its title, then the PR's other holders.
 func (a *App) tableLabel(task *store.Task) string {
-	label := spoken(a.L, a.stateWords(task), task.Title())
+	label := spoken(a.L, a.stateWords(task), a.spokenName(task))
 	if task.Card == nil { // its events came before its card (a new task, a link just back)
 		return label
 	}

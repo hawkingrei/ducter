@@ -177,7 +177,7 @@ with no such Go asks every time.
 
 ## Finishing what was reviewed: a permission the person keeps
 
-Not a default, and no part of the read above (D-PENDING-FIN). `pr_finish` in `standing.ts`, listed under
+Not a default, and no part of the read above (D1227). `pr_finish` in `standing.ts`, listed under
 **不用问我的 / Without asking** and taken back there.
 
 **How it is kept.** The person says it. The partner names the GitHub owners or repositories, each of which has to

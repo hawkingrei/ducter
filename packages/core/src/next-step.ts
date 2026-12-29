@@ -77,7 +77,7 @@ export interface NextStepDeps {
   held?: (taskId: string) => boolean;
   /** Its last report is with another reader for a moment (the fresh look): looked at again when that is over. */
   busy?: (taskId: string) => boolean;
-  /** D-PENDING-FIN: Ducter finishes this pull request itself at this commit, on the person's kept permission: nobody is told to ask for it. */
+  /** D1227: Ducter finishes this pull request itself at this commit, on the person's kept permission: nobody is told to ask for it. */
   finishes?: (pr: string, head: string | undefined) => boolean;
   /** The routine whose round it is: whether that goes on is its clock's (D1115). */
   round?: (taskId: string) => string | undefined;

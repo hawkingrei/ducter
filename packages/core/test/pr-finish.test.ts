@@ -1,4 +1,4 @@
-// D-PENDING-FIN: finishing the person's own reviewed pull requests on the permission they kept. GitHub is a fake `gh`
+// D1227: finishing the person's own reviewed pull requests on the permission they kept. GitHub is a fake `gh`
 // that answers the real queries from one world the tests change; names, commits and pull requests are made up.
 // The table: every fact on its own false, missing or cut off is a no; all of them true act once. Then the
 // approval that can't name a commit, a stop at every step, and what is taken back meanwhile.

@@ -1,9 +1,9 @@
 // D666 (research/247 Brief D): the two quiet links under Accounts and the device rename reach
 // a thumb's 44 at 390, rendered under the real app.css in headless Chrome with touch emulation.
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -29,8 +29,7 @@ window.__audit = () => ["add", "how", "name"].map((id) => {
 </script></body></html>`;
 
 describe("the quiet links reach 44 at 390", () => {
-  test("用地址和密钥添加, 怎么连 and the device name are 44 tall and wide under a finger", async () => {
-    if (!CHROME) return; // a machine without Chrome skips the other rendered geometry tests too
+  rendered("用地址和密钥添加, 怎么连 and the device name are 44 tall and wide under a finger", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 1180]) {
         const touch = w === 390;
@@ -45,5 +44,5 @@ describe("the quiet links reach 44 at 390", () => {
         }
       }
     });
-  }, 60000);
+  });
 });

@@ -6,6 +6,7 @@ import { strings } from "../src/i18n.ts";
 import { A } from "../src/app.ts";
 import { ROW_FACTS, rowSays, rowTip, usualProject, type RowCtx, type RowSays } from "../src/row-says.ts";
 import { roundsAsOne, listShape } from "../src/onhand-list.tsx";
+import { nameWords } from "../src/task-name.tsx";
 import { markSeen, resetSeen } from "../src/seen.ts";
 import { Store, type Task } from "../src/store.ts";
 
@@ -145,5 +146,60 @@ describe("D1152: the List", () => {
     expect(s.template.split(/ (?![^(]*\))/)).toHaveLength(4 + [s.pr, s.project, s.computer].filter(Boolean).length);
     expect(listShape(tasks.filter((x) => x.card?.projectKey === ORCHARD), 1000).project).toBe(false);
     expect(listShape(tasks, 640)).toMatchObject({ line: false, header: false });
+  });
+});
+
+// D1226: the name in the title's place, one small word after it, the whole title in the tooltip.
+describe("what lists call a task", () => {
+  const put = (over: Over) => {
+    A.receive({ t: "on_hand", onHand: { ...A.S.onHand!, tasks: [card("w", { title: "Fix the draft another device overwrites", name: "Draft overwrite", ...over })] } } as never);
+    return row("w", { room: "sidebar" });
+  };
+  test("its name, with the whole title one hover away", () => {
+    const s = put({});
+    expect([s.title, s.role]).toEqual(["Draft overwrite", ""]);
+    expect(rowTip(s).split("\n")[0]).toBe("Fix the draft another device overwrites");
+    expect(row("w").title).toBe("Draft overwrite");
+  });
+  test("a review: the word takes the time's place in the sidebar, and stands beside it elsewhere", () => {
+    expect(put({ role: { as: "review", of: "x" } })).toMatchObject({ title: "Draft overwrite", role: "Review", time: "" });
+    expect(row("w").time).not.toBe("");
+    expect(put({ role: { as: "review", of: "x", n: 2 } }).role).toBe("Review 2");
+    expect(put({ role: { as: "round", at: iso(-60 * MIN) } }).role).toBe("11:00 round");
+  });
+  test("in one string the word stays: shortening never eats it", () => {
+    put({ role: { as: "review", of: "x" } });
+    expect(nameWords(A.S.tasks.get("w")!)).toBe("Draft overwrite (Review)");
+    put({ title: "Fix the draft (#2078, two devices)", name: undefined, role: { as: "review", of: "x", n: 2 } });
+    expect(nameWords(A.S.tasks.get("w")!)).toBe("Fix the draft (Review 2)");
+  });
+  test("the person's own name wins, and the title it had is still said", () => {
+    const s = put({ title: "Mine", original: "Fix the draft another device overwrites", mark: { name: "Mine" } });
+    expect([s.title, s.whole]).toEqual(["Mine", "Fix the draft another device overwrites"]);
+  });
+  test("an older home sends no name: the title", () => {
+    expect(put({ name: undefined }).title).toBe("Fix the draft another device overwrites");
+  });
+});
+
+// D1226: 「Slack 连接」 alone doesn't say what is being done; at full width the row has room to.
+describe("a row with no news", () => {
+  const TITLE = "Keep the Slack connection up when the laptop sleeps (#2098)";
+  const named = (over: Over, ctx: Partial<RowCtx> = { wide: true }) => {
+    A.S = new Store();
+    A.receive({ t: "on_hand", onHand: { tasks: [card("s", { title: TITLE, name: "Slack connection", ...over })], counts: { needs_you: 0, working: 0, waiting: 0, done_today: 0 }, waiters: [], missed: [] } } as never);
+    return row("s", ctx);
+  };
+  test("its whole title stands there, quietly, in the wide list only", () => {
+    expect(named({})).toMatchObject({ title: "Slack connection", ink: "muted", titled: true });
+    expect(named({}).sentence).toStartWith("Keep the Slack connection up");
+    for (const ctx of [{}, { room: "sidebar" }, { room: "phone" }, { room: "list" }] as Partial<RowCtx>[]) expect(named({}, ctx).sentence).toBe("");
+  });
+  test("news comes first; a name that says the same, or an Auto's round, says it once", () => {
+    expect(named({ gist: { text: "Reading the socket code.", reportSeq: 1 } })).toMatchObject({ sentence: "Reading the socket code." });
+    expect(named({ gist: { text: "Reading the socket code.", reportSeq: 1 } }).titled).toBeUndefined();
+    expect(named({ title: "Slack  connection" }).sentence).toBe("");
+    expect(named({ name: undefined }).sentence).toBe("");
+    expect(named({ role: { as: "round", at: iso(0) } }).sentence).toBe("");
   });
 });

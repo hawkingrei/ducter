@@ -2,7 +2,7 @@
 // allow a recording showed only on the phone and timed out after 2 minutes because nothing on the Mac
 // said to tap it; at the end the task wrote "借用是否结束还没确认"; the screen went dark during an idle
 // loan; and tests that take the phone away (a lock, airplane mode) need the person's own hands.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Bodies, HandsetRecording, HandsetState } from "@ducter/protocol";
 import { toldOf } from "@ducter/protocol/src/transcript.ts";
@@ -97,6 +97,7 @@ const call = (taskId: string, name: string, args: object = {}) => core.mcp.call(
 const toldTo = (taskId: string) => told.filter(([t]) => t === taskId).map(([, s]) => s);
 const askOf = (taskId: string, kind = "use") => decisions.filter((d) => d.taskId === taskId && d.handset?.kind === kind);
 async function lent(taskId: string) {
+  had.add(taskId);
   core.log.append({ stream: `task:${taskId}`, origin: "partner", kind: "task_open", body: { taskId, title: taskId, project: "", place: { kind: "none" }, harness: "claude-code", brief: taskId, needs: { phone: "mine" } } as any });
   core.tasks.setState(taskId, "working", "hot");
   expect(await rejection(call(taskId, "phone_look"))).toMatch(/Asked the user whether you may use Pixel Fold/);
@@ -114,7 +115,8 @@ beforeAll(async () => {
     sweepMs: 50,
     push: false,
     platform: "linux",
-    handset: { callMs: 400, beatMs: 60, quietMs: 250, lostMs: 700, graceMs: 150, recordWaitMs: 500, recordAskMs: 300, endedMs: 300 },
+    // callMs is how long an answer may take: 400 ms is also a busy machine, and the phone then "isn't answering".
+    handset: { callMs: 2_000, beatMs: 60, quietMs: 250, lostMs: 700, graceMs: 150, recordWaitMs: 500, recordAskMs: 300, endedMs: 300 },
     deviceProbes: { cua: async () => ({ missing: "no" }), native: async () => undefined, harnesses: async () => [{ harness: "claude-code", installed: true, loggedIn: true }], kind: async () => "server" },
   });
   const r = stubRunner(core);
@@ -128,6 +130,14 @@ beforeAll(async () => {
   });
   const paired = core.devices.redeem(core.devices.createCode({ kind: "client" }).code, { name: "Pixel Fold", platform: "android-app" }) as { token: string; device: { id: string } };
   token = paired.token;
+});
+
+// The one phone goes back even from a test that failed, or every test after it finds it lent.
+const had = new Set<string>();
+afterEach(() => {
+  app.setRecording(undefined);
+  for (const id of had) core.tasks.setState(id, "done", "parked");
+  had.clear();
 });
 
 afterAll(async () => {

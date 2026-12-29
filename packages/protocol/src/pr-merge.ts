@@ -75,7 +75,7 @@ export interface MergeAsk {
   updating?: boolean;
   /** GitHub took this merge before and it couldn't be read back. */
   asked?: boolean;
-  /** This commit or none: never brought up to date with its base, never put in a queue (D-PENDING-FIN). */
+  /** This commit or none: never brought up to date with its base, never put in a queue (D1227). */
   exact?: boolean;
 }
 

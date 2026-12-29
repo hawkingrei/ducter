@@ -36,7 +36,7 @@
  * D1175: bring_files: copies of files from one of the person's computers to a task on another
  *   (bring_files, pass_on). `orgs` holds the computers they may come from, by name, lower case. Keys,
  *   sign-ins and the agents' own folders still never go, whatever was said.
- * D-PENDING-FIN: pr_finish: the person's own pull requests, in the GitHub owners or repositories they named
+ * D1227: pr_finish: the person's own pull requests, in the GitHub owners or repositories they named
  *   (never everywhere), once another task independently reviewed the present commit and nothing holds them:
  *   Ducter posts the approving command where the repository's bot merges, else merges at that commit. Kept
  *   only by the person's Go on a card made for it (`card`), whose scope code writes: never by words alone.
@@ -141,7 +141,7 @@ export interface StandingView {
   by?: "tap";
   /** D774 (#353): a connection_write go: which connection, action and account, and its Undo. */
   conn?: ConnGo;
-  /** D-PENDING-FIN: pr_finish only, and always with it: the card whose Go kept it. `text` is the words that brought the card up. */
+  /** D1227: pr_finish only, and always with it: the card whose Go kept it. `text` is the words that brought the card up. */
   card?: string;
 }
 

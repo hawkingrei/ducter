@@ -723,7 +723,7 @@ function RecordsRows() {
 function HandedRow() {
   const s = A.settings;
   if (!s || s.handedGo === undefined) return null;
-  const fin = A.standing.some((x) => x.action === "pr_finish") ? ".finish" : ""; // D-PENDING-FIN: their own reviewed pull requests are merged whatever this says
+  const fin = A.standing.some((x) => x.action === "pr_finish") ? ".finish" : ""; // D1227: their own reviewed pull requests are merged whatever this says
   return (
     <GRow cls="handed-row" title={t("handed.row")} line={t(`handed.row.line${fin}`)}>
       <Switch label={t("handed.row")} on={s.handedGo} onChange={(v) => (A.setSettings({ handedGo: v }), say("trust", t(v ? "said.handed.on" : `said.handed.off${fin}`)))} />

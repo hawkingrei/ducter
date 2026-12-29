@@ -6,10 +6,9 @@
 // under the real app.css in headless Chrome and reads scrollWidth/clientWidth back; the CSS checks
 // below keep the failure readable when no Chrome is installed (the composer-geometry pattern).
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -151,67 +150,10 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
 }
 </script></body></html>`;
 
-/** Chrome or Chromium, wherever this machine keeps it; undefined where the test can only check the CSS. */
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
-  const paths = [
-    process.env.CHROME_PATH,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-  ].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of names) {
-    const found = Bun.which(n);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-const browser = chrome();
-if (!browser) {
-  test.skip("the ask card fits 320, 390 and 430 (no Chrome or Chromium here)", () => {});
-} else {
-  test("the ask card fits 320, 390 and 430 (rendered in Chrome)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ducter-ask-geometry-"));
-    const file = join(dir, "ask.html");
-    const profile = join(dir, "profile");
-    try {
-      writeFileSync(file, html);
-      const run = spawnSync(
-        browser,
-        [
-          "--headless=new", "--use-mock-keychain",
-          "--disable-gpu",
-          "--no-sandbox",
-          "--disable-crash-reporter",
-          "--no-first-run",
-          "--no-default-browser-check",
-          "--hide-scrollbars",
-          `--user-data-dir=${profile}`,
-          "--virtual-time-budget=2000",
-          "--window-size=500,1200",
-          "--dump-dom",
-          `file://${file}`,
-        ],
-        { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 },
-      );
-      const out = `${run.stdout ?? ""}`;
-      const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-      if (!m) throw new Error(`Chrome drew no result (status ${run.status}):\n${out.slice(-1200)}\n${run.stderr?.slice(-1200) ?? ""}`);
-      const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { marks: number[]; widths: string[]; bad: { w: string; card: string; why: string }[] };
-      expect(got.widths).toEqual(["320", "320", "320", "390", "390", "390", "430", "430", "430"]);
-      expect(got.bad).toEqual([]);
-      expect(got.marks).toHaveLength(4);
-      expect(got.marks.filter((off) => off > 1)).toEqual([]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-}
+rendered("the ask card fits 320, 390 and 430 (rendered in Chrome)", async () => {
+  const got = await drawn<{ marks: number[]; widths: string[]; bad: { w: string; card: string; why: string }[] }>(html, { width: 500, height: 1200 });
+  expect(got.widths).toEqual(["320", "320", "320", "390", "390", "390", "430", "430", "430"]);
+  expect(got.bad).toEqual([]);
+  expect(got.marks).toHaveLength(4);
+  expect(got.marks.filter((off) => off > 1)).toEqual([]);
+});

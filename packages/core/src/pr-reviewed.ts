@@ -2,7 +2,7 @@
 // in its own words, that it reviewed the commit the pull request has now. Whether that review passed is
 // meaning, so a model reads it (ready-go.ts's readyJudge). One answer for the places that rest on
 // it: an Auto's reviewed pull requests leaving draft (D1120) and a covered step (ask-door.ts).
-// Finishing one (D-PENDING-FIN, pr-finish.ts) can't be undone, so it asks more of the reviewer: `independentReview`.
+// Finishing one (D1227, pr-finish.ts) can't be undone, so it asks more of the reviewer: `independentReview`.
 import type { Bodies, HandoffBody, LogEvent } from "@ducter/protocol";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { prIdentity } from "@ducter/protocol/src/owned.ts";

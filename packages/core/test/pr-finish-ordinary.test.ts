@@ -1,4 +1,4 @@
-// D-PENDING-FIN: fifteen more ordinary pull requests, as real repositories have them: which are finished, and why the others aren't.
+// D1227: fifteen more ordinary pull requests, as real repositories have them: which are finished, and why the others aren't.
 import { afterEach, expect, test } from "bun:test";
 import { startedBy } from "@ducter/protocol/src/pr-finish.ts";
 import { boot, cleanups, cmd, open, rep, S, type Opts, type Say } from "./pr-finish-boot.ts";

@@ -1,4 +1,4 @@
-// D-PENDING-FIN (design/goal-go.md, "Finishing what was reviewed"): the person's kept permission to finish their
+// D1227 (design/goal-go.md, "Finishing what was reviewed"): the person's kept permission to finish their
 // own reviewed pull requests. Never a default: they say it, a card states the scope, and their Go keeps that
 // (finish-card.ts). Then Ducter itself, never a task, gives the repository's approving command where a bot merges,
 // or merges at the reviewed commit where the person does.

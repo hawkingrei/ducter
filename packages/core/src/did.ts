@@ -329,7 +329,7 @@ export function createDid(d: DidDeps): Did {
             items.push({ ...base, id: `e${e.seq}`, kind: "changed", line: answer ?? clip(b.does || b.question)!, decided: true, ...(out ? { letGo: true as const } : {}), ...(answer ? { asked: clip(b.question)! } : { says: b.no ? ("refused" as const) : ("allowed" as const) }) });
             break;
           }
-          // D-PENDING-FIN: one act of finishing a pull request, by its latest step; shown from the moment it was asked of GitHub.
+          // D1227: one act of finishing a pull request, by its latest step; shown from the moment it was asked of GitHub.
           case "pr_finish": {
             const b = e.body as Bodies["pr_finish"];
             const had = finishes.get(b.id);

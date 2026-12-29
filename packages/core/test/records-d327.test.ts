@@ -13,6 +13,7 @@ import { createLocalAgents } from "../src/local-agents/index.ts";
 import { createOutside } from "../src/outside.ts";
 import { writeSession } from "./fixtures-agents.ts";
 import { tempDir } from "./helpers.ts";
+import { frameMeant } from "../../../scripts/test/wait.ts";
 
 let stops: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -113,25 +114,24 @@ test("over the socket: 这个文件夹别看了 is kept, every first screen name
   const core = startCore({ dataDir: data, port: 0, batchMs: 5, localAgents: createLocalAgents({ home, env: {} }), firstWords: { home, env: {} }, deviceProbes: { cua: async () => null, harnesses: async () => [], kind: async () => "laptop" } });
   stops.push(() => core.stop());
   core.setPartner({ onTrigger: () => {} });
-  const open = async (then?: (ws: WebSocket) => void) => {
+  type Screen = Extract<ServerFrame, { t: "first_screen" }>;
+  // The home sends a first screen of its own accord too: `meant` says which one is waited for.
+  const open = async (meant: (f: Screen) => boolean, then?: (ws: WebSocket) => void) => {
     const frames: ServerFrame[] = [];
     const ws = new WebSocket(core.url);
     ws.onmessage = (m) => frames.push(JSON.parse(String(m.data)));
     await new Promise<void>((res, rej) => ((ws.onopen = () => res()), (ws.onerror = rej)));
     ws.send(JSON.stringify({ t: "hello", locale: "en", client: "web" }));
-    for (let i = 0; i < 200 && !frames.some((f) => f.t === "first_screen"); i++) await Bun.sleep(10);
-    const screens = () => frames.filter((f) => f.t === "first_screen").length;
-    const had = screens();
+    if (then) await frameMeant(frames, "first_screen", () => true);
     then?.(ws);
-    if (then) for (let i = 0; i < 400 && screens() === had; i++) await Bun.sleep(10);
-    else await Bun.sleep(80);
+    const screen = await frameMeant(frames, "first_screen", meant);
     ws.close();
-    return frames.filter((f) => f.t === "first_screen") as Extract<ServerFrame, { t: "first_screen" }>[];
+    return screen.first;
   };
-  const first = await open();
-  expect(first.at(-1)!.first.computer).toBeTruthy();
-  const hid = await open((ws) => ws.send(JSON.stringify({ t: "outside_folder", path: "~/work/billing-api", hidden: true })));
-  expect(hid.at(-1)!.first.outsideFolders).toEqual(["~/work/billing-api"]);
-  const back = await open((ws) => ws.send(JSON.stringify({ t: "outside_folder", path: "~/work/billing-api", hidden: false })));
-  expect(back.at(-1)!.first.outsideFolders).toBeUndefined();
+  expect((await open((f) => !!f.first.computer)).outsideFolders).toBeUndefined();
+  const hid = await open((f) => !!f.first.outsideFolders, (ws) => ws.send(JSON.stringify({ t: "outside_folder", path: "~/work/billing-api", hidden: true })));
+  expect(hid.outsideFolders).toEqual(["~/work/billing-api"]);
+  await open((f) => !f.first.outsideFolders, (ws) => ws.send(JSON.stringify({ t: "outside_folder", path: "~/work/billing-api", hidden: false })));
+  // An app opened later: its first screen names none either.
+  expect((await open((f) => !!f.first.computer)).outsideFolders).toBeUndefined();
 });

@@ -6,6 +6,7 @@ export * from "./harnesses.ts";
 export * from "./fuzzy.ts";
 // D1218: 用它做事 / Use it for tasks, for all computers and where one differs.
 export * from "./task-accounts.ts";
+export * from "./task-name.ts";
 import type { TaskAccount, TaskAccountPatch } from "./task-accounts.ts";
 export * from "./mentions.ts";
 import type { FirstMeet } from "./first-meet.ts";
@@ -631,10 +632,10 @@ export interface Bodies {
     // messaging on): Go is the person's own tap, and core applies the patch through Settings' own
     // write. No default, never on its own.
     setting?: { id: string; patch: SettingsPatch };
-    // D-PENDING-FIN: the card that keeps `pr_finish`, its scope written by code: whose pull requests, where. Go is the
+    // D1227: the card that keeps `pr_finish`, its scope written by code: whose pull requests, where. Go is the
     // person's own tap and keeps exactly this; `said`: their words that brought it up. No default, never on its own.
     finish?: { orgs: string[]; said: string; seq?: number };
-    /** D-PENDING-FIN: whether merging in this repository (owner/name) releases or deploys anything: Go says it doesn't. */
+    /** D1227: whether merging in this repository (owner/name) releases or deploys anything: Go says it doesn't. */
     deploys?: { repo: string };
     /** D1073 (#782): a never-rule the person said to drop (it loosens a limit they set): Go removes these rule ids. */
     rulesRemove?: string[];
@@ -845,6 +846,9 @@ export interface Bodies {
     // D479: the task whose work this opens again, as the partner recorded it (task_open replaces):
     // one that failed is set aside as superseded by this one.
     replaces?: string;
+    // D1226: the task whose work this one reviews or tests, as whoever opened it recorded it: lists
+    // call it by that work's name with its role after it.
+    checks?: import("./task-name.ts").TaskChecks;
     // D651 (private research, 2026-11-28): one thread from another app, brought in read only. Absent for
     // Ducter's own tasks. Its task id is derived from app | account | threadId, so it is stable.
     imported?: ImportedTask;
@@ -872,6 +876,11 @@ export interface Bodies {
   // D661 (private research, 2026-11-27 §3.3 rule 4): one cheap-model line for one report, in the person's
   // language, appended after the report; the card's `gist` is the newest one.
   task_gist: { taskId: string; reportSeq: number; text: string };
+  // D1226: what lists call it, written by a model and guarded by code (task-name.ts). The newest is
+  // its name; the person's own (their mark) always wins over it. No work of the task's: it moves no time.
+  // From core's own call it may carry what the row is to other work (`as`, `of`: read from the titles, only for
+  // how lists draw it). `none`: an answer that said neither a name nor that (three on one title: no more).
+  task_named: { taskId: string; name?: string; by: "partner" | "ducter"; as?: import("./task-name.ts").CheckKind; of?: string; none?: true };
   // D1028: the person gave this task work of their own (their words, relayed in a turn their message
   // started, or typed into it): it is theirs from now on, never an Auto's item or round.
   task_owner: { taskId: string; owner: "person" };
@@ -963,7 +972,7 @@ export interface Bodies {
    * more (`refusal`), or the person took it back.
    */
   pr_merge: { taskId: string; pr: string; state: "waiting" | "merged" | "stopped"; at: string; since?: string; head?: string; base?: string; queued?: true; ours?: true; updating?: true; ref?: string; refusal?: import("./refusals.ts").Refusal };
-  owned_news: { taskId: string; pr: string; news: string[]; seen: OwnedSeen; /** D680 (D677): what was told, as facts the clients word (never read from `news`). */ facts?: OwnedFact[]; /** D1214: two tasks answered each other about it several times with nothing pushed: what the last one said wakes nobody, the partner looks once. */ stuck?: { from: string; text: string } };
+  owned_news: { taskId: string; pr: string; news: string[]; seen: OwnedSeen; /** D680 (D677): what was told, as facts the clients word (never read from `news`). */ facts?: OwnedFact[]; };
   // D341: a task bound to one outside to-do (item null: unbound). by: who bound it (the person in
   // New task, the partner when it took one, or a standing go).
   task_bound: { taskId: string; item: SourceItemRef | null; by: "you" | "partner" | "rule" };
@@ -1072,6 +1081,8 @@ export interface Bodies {
     maxTries: number; // default 20
     state: "on" | "met" | "stopped";
     stop?: "met" | "max" | "no_progress" | "oscillation" | "user" | "task_finished";
+    /** D1225: it stopped several times with nothing moved, whatever way was tried: the person is asked; what holds it. */
+    asks?: string;
     /**
      * D1175: said to the partner while the loop runs (its tries' reports are otherwise held back):
      * asks: the last report asked for something to be passed on or done by someone else; waits:
@@ -1081,7 +1092,7 @@ export interface Bodies {
   };
   // One try's verdict, after the task's turn ended with a report.
   // progress: how much of a countable goal holds after the try (4 of 6 checks pass), when known.
-  until_try: { taskId: string; n: number; verdict: "met" | "better" | "same" | "worse" | "unknown"; summary: string; by: "check" | "judge"; tokens?: number; progress?: Progress; /** D1175: the goal's parts after this try, the same list from try to try. */ parts?: GoalPart[]; /** D1175: no next try was sent: all that is left waits on others. */ rests?: true };
+  until_try: { taskId: string; n: number; verdict: "met" | "better" | "same" | "worse" | "unknown"; summary: string; by: "check" | "judge"; tokens?: number; progress?: Progress; /** D1175: the goal's parts after this try, the same list from try to try. */ parts?: GoalPart[]; /** D1175: no next try was sent: all that is left waits on others. */ rests?: true; /** D1225: what outside it had not answered yet when this try moved nothing: it is no failed try. */ waits?: string };
   // D114: a routine (例行). One snapshot per change; the latest wins.
   routine: RoutineBody;
   // D427: a task that keeps going in rounds (it rests on its own wait between them). Ducter keeps
@@ -1112,9 +1123,11 @@ export interface Bodies {
   keep_ring: { keepId: string; at: string; label?: string };
   // D1182: an Auto's rounds stay at one place and no rule would free it. To the partner, which looks into it: `held`,
   // `end` (why its wait can never come) and `told` (their words its rounds already heard) are a small model's reading.
-  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[] };
+  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[]; /** D1225: nothing is stuck: a day their words named has come, and the work goes on. */ due?: { at: string; sentence: string; /** The person's own words, newest first. */ said?: string } };
   // D1221: a change to what an Auto is told that the person said Go to and that couldn't be made: the partner says so.
   keep_words_failed: { keepId: string; title: string; why: "moved" | "failed"; error?: string; taskId?: string };
+  /** D1225: two tasks were held back from only answering each other (core/src/talk.ts): the count as it stands, absent: free again. stuck: the partner looks, once. */
+  task_talk: { taskId: string; with: string; pair?: { answers: number; n: number; late: number; last?: { from: string; at: number }; heard?: true; /** the partner's own word let them go on once */ freed?: true }; stuck?: { from: string; text: string } };
   /**
    * D1214: what comes next for a task's work and whose step it is, as read once when it stopped
    * (core/src/next-step.ts). key: the facts it was read under; the same facts are never read twice.
@@ -1124,7 +1137,7 @@ export interface Bodies {
   next_step: {
     taskId: string;
     key: string;
-    steps: { who: "own" | "person" | "agent" | "outside"; what: string; ready?: true; after?: true; on?: string; pr?: string }[];
+    steps: { who: "own" | "person" | "agent" | "outside"; what: string; ready?: true; after?: true; on?: string; pr?: string; }[];
     standing?: true;
     said?: "own" | "person" | "wait";
     stuck?: true;
@@ -1392,7 +1405,7 @@ export interface Bodies {
   // D1222: the one read before a question reaches the person, on the "asks" stream: what came of it and why.
   ask_read: import("./ask-read.ts").AskReadBody;
   ask_reading: import("./ask-read.ts").AskReadingBody;
-  // D-PENDING-FIN: a pull request Ducter finishes on the person's kept permission, one step of it at a time.
+  // D1227: a pull request Ducter finishes on the person's kept permission, one step of it at a time.
   pr_finish: import("./ask-read.ts").PrFinishBody;
   // The commits git says were made in this task's own copies of `repo` (owner/name; committed, amended, rebased, merged; not
   // fetched), each once. Written as each turn of it ends, an empty one too: that says its copies were looked at then.
@@ -1646,6 +1659,11 @@ export interface TaskCard {
   taskId: string;
   persona: string;
   title: string;
+  /** D1226: what lists call it (the person's own name for it, the name of the work it reviews or
+   *  tests, its Auto's, else the one written for it). Absent: the title, as before. */
+  name?: string;
+  /** D1226: said small after the name: its role in another task's work, or which round it is. */
+  role?: import("./task-name.ts").TaskRole;
   project: string;
   /**
    * D654 (private research, 2026-11-27 §3.2): the project's identity, derived once in core from the

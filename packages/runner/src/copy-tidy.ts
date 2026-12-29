@@ -116,7 +116,7 @@ async function findCopies(dir: string, depth = 0, out: string[] = []): Promise<s
 /** How git's own record of a copy (its reflog) begins the line of a commit made there; one that was fetched, pulled or checked out begins otherwise. */
 const MADE_HERE = /^commit\b|^(revert|am): |^cherry-pick: (?!fast-forward$)|^(rebase|pull)\b.*?\((pick|reword|edit|squash|fixup|continue|merge)\): |^(merge|pull)\b.*: Merge made by /;
 /**
- * D-PENDING-FIN: the commits made in a task's own copies: where it works, the worktrees inside that, and what it cloned into
+ * D1227: the commits made in a task's own copies: where it works, the worktrees inside that, and what it cloned into
  * its scratch, by the repository each is a copy of. `since` (seconds): in a folder it shares with others, only from then on.
  * Undefined: the folder it works in is gone, or one of its copies doesn't answer.
  */

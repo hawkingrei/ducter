@@ -142,7 +142,7 @@ export interface DidItem {
   /** D1222, sub auto: a step Ducter took itself, and it went: said as done, on `to` (owner/repo#n) when that is known. */
   step?: DidStep;
   /**
-   * D-PENDING-FIN, sub merge and approve: a pull request (`to`) Ducter finished on the permission the person kept (`go`,
+   * D1227, sub merge and approve: a pull request (`to`) Ducter finished on the permission the person kept (`go`,
    * their words). merged; posted: approved, and its repository's bot hasn't answered; approved: the bot took it and hasn't merged it yet; closed: closed without a merge after that; other: merged after that, not by the bot; going: asked of GitHub, its answer not read yet;
    * taken_back: the approval was withdrawn at once; not_taken: the bot didn't take it; newer: merged with a commit
    * nobody reviewed. review: the title of the task whose review it rests on. How to turn it off is said with each.

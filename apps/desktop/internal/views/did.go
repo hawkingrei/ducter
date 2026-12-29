@@ -504,7 +504,7 @@ func (a *App) didLine(it *protocol.DidItem) string {
 		return l.T("did.never.message", it.To)
 	}
 	switch {
-	case it.Finish != nil: // D-PENDING-FIN: a pull request Ducter finished
+	case it.Finish != nil: // D1227: a pull request Ducter finished
 		return l.T("did.l.finish."+it.Finish.State, it.To)
 	case k == "changed" && s == "calendar":
 		return l.T("did.l.changed.calendar." + firstNonEmpty(it.Cal, "create"))
@@ -554,7 +554,7 @@ func (a *App) didFacts(it *protocol.DidItem) []string {
 	l := a.L
 	var out []string
 	by := it.Who.By
-	if it.Finish != nil && it.Finish.Review != "" { // D-PENDING-FIN: the review it rests on
+	if it.Finish != nil && it.Finish.Review != "" { // D1227: the review it rests on
 		out, by = append(out, l.T("did.finish.review", shortTitle(it.Finish.Review))), ""
 	}
 	switch by {
@@ -656,7 +656,7 @@ func (a *App) didFacts(it *protocol.DidItem) []string {
 	} else if it.NoUndo {
 		out = append(out, l.T("did.noUndo"))
 	}
-	// D-PENDING-FIN: finished on the permission they kept: how it is turned off.
+	// D1227: finished on the permission they kept: how it is turned off.
 	if it.Finish != nil {
 		out = append(out, l.T("did.finish.stop"))
 	}

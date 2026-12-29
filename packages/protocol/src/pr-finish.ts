@@ -1,4 +1,4 @@
-// D-PENDING-FIN: finishing the person's own reviewed pull requests on a permission they kept (`pr_finish`,
+// D1227: finishing the person's own reviewed pull requests on a permission they kept (`pr_finish`,
 // design/goal-go.md): what GitHub says about one, read whole and fresh, and whether that allows it. Pure
 // rules over present facts. Every fact has to be there and be right: one that is missing, cut off or can't be
 // read is a no, like a wrong one. The step is a merge at a pinned commit (pr-merge.ts, `exact`), or the

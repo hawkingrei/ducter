@@ -5,6 +5,8 @@
 // says the same.
 import { bgRunning, isLent } from "@ducter/protocol";
 import { prSaid, prOf, type PrSaid } from "@ducter/protocol/src/pr-state.ts";
+import { shortTitle } from "@ducter/protocol/src/names.ts";
+import { sameName } from "@ducter/protocol/src/task-name.ts";
 import { sayable } from "@ducter/protocol/src/say.ts";
 import { DEFAULT_PARTNER } from "@ducter/protocol/src/partners.ts";
 import { A } from "./app.ts";
@@ -18,6 +20,7 @@ import { openPrOf, refusalLine } from "./refusal.tsx";
 import { rhythm } from "./past.tsx";
 import { isNewResult } from "./seen.ts";
 import { attention, finished, harnessOf, leftStopped, placeOf, projectNameOf, reportOf, title, type Task } from "./store.ts";
+import { nameOf, roleWord, wholeTitle } from "./task-name.tsx";
 import { computerName, manyComputers } from "./where.ts";
 import { stateLabel } from "./views.tsx";
 import { waitCaption } from "./work.tsx";
@@ -43,6 +46,8 @@ export type RowCtx = {
   partner?: string;
   /** Two lines a row in the List: a PR's state is the sentence's, so the chip is its number. */
   short?: boolean;
+  /** All tasks at its full width: there is room for the whole title under a short name (D1226). */
+  wide?: boolean;
 };
 
 /** One fact beside the sentence. */
@@ -50,10 +55,17 @@ export type RowFact = { kind: "pr" | "count" | "where"; words: string; pr?: stri
 
 export type RowSays = {
   mark: RowSign;
+  /** What lists call it (D1226). */
   title: string;
+  /** What it is to that work: 复审 / Review. */
+  role?: string;
+  /** The whole title, for the tooltip. */
+  whole: string;
   time: string;
   sentence: string;
   ink: "" | "needs" | "failed" | "muted";
+  /** The sentence is the whole title, for want of any news: cut at a word's end. */
+  titled?: boolean;
   facts: RowFact[];
   /** What the budget left out, for the tooltip. */
   left: string[];
@@ -110,11 +122,16 @@ export function signStill(x: Task, now = Date.now()): boolean {
 /** Decides a task's row. */
 export function rowSays(x: Task, ctx: RowCtx, now = Date.now()): RowSays {
   const mark = signOf(x);
-  const s: RowSays = { mark, title: title(x) || t("task.unknown"), time: rowWhen(x, mark, now), ...rowSentence(x, mark, ctx.room), facts: [], left: [] };
+  const s: RowSays = { mark, title: nameOf(x) || t("task.unknown"), role: roleWord(x, now), whole: wholeTitle(x), time: rowWhen(x, mark, now), ...rowSentence(x, mark, ctx.room), facts: [], left: [] };
   if (s.mark === "done" && !s.ink) s.ink = "muted"; // what you have seen recedes
+  // D1226: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
+  const full = shortTitle(s.whole) || s.whole;
+  if (ctx.wide && !s.sentence && x.card?.role?.as !== "round" && full && !sameName(full, shortTitle(s.title) || s.title)) (s.sentence = full), (s.ink = "muted"), (s.titled = true);
   if (ctx.room === "sidebar" || ctx.room === "phone") {
     // The mark says it waits; the title gets the room.
     if (mark === "waiting" || mark === "rounds") s.time = "";
+    // D1226: two short words fit beside a name in the sidebar, not three.
+    if (ctx.room === "sidebar" && s.role) s.time = "";
     // The sidebar is for finding: a second line only for what asks or why it stopped.
     if (ctx.room === "sidebar" && mark !== "needs" && mark !== "failed") (s.sentence = ""), (s.ink = "");
   }
@@ -147,8 +164,8 @@ export function rowSays(x: Task, ctx: RowCtx, now = Date.now()): RowSays {
   return s;
 }
 
-/** The row's tooltip: the title, then what the row left out, each on its own line. */
-export const rowTip = (s: RowSays) => [s.title, ...s.left].join("\n");
+/** The row's tooltip: the whole title, then what the row left out, each on its own line. */
+export const rowTip = (s: Pick<RowSays, "whole" | "title" | "left">) => [s.whole || s.title, ...s.left].join("\n");
 
 /** The row's sentence is its PR's own state. */
 function prSaidAlready(x: Task, mark: RowSign): boolean {

@@ -102,7 +102,7 @@ test("words relayed through the CLI never count as theirs: not a message, not a 
   expect(core.decisions.resolution(d.decisionId)!.said).not.toContain("转达");
 });
 
-// D-PENDING-FIN: finishing their own reviewed pull requests: their words only bring up the card, for owners said by
+// D1227: finishing their own reviewed pull requests: their words only bring up the card, for owners said by
 // their whole names; their own tap on it keeps it (core/test/finish-card.test.ts). ask_first holds over all.
 test("pr_finish: words put up the card and keep nothing; a wider or a guessed owner puts up none", async () => {
   for (const s of core.standing.list()) core.standing.revoke(s.id);

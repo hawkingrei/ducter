@@ -14,7 +14,7 @@ import (
 	"github.com/wey-gu/ducter/apps/desktop/internal/protocol"
 )
 
-// D-PENDING-FIN on the Mac: the card that keeps the permission has its own two buttons, and
+// D1227 on the Mac: the card that keeps the permission has its own two buttons, and
 // Done for you says how each pull request ended, by which review, on whose words, and how to stop it.
 //
 //	DUCTER_FINISH_SHOTS=<repo>/.shots/finish-prs go test ./internal/views -run TestFinish

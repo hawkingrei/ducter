@@ -3650,7 +3650,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     }
   }
 
-  /** D-PENDING-FIN: who made a commit is git's to say, while the copy is there: noted once each. A shared folder counts from this turn on. */
+  /** D1227: who made a commit is git's to say, while the copy is there: noted once each. A shared folder counts from this turn on. */
   const madeBy = new Map<string, Set<string>>();
   async function noteMade(taskId: string) {
     const t = tasks.get(taskId);
@@ -4832,11 +4832,14 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     // D890: an Auto's Ready check opens read-only to its computer (specFor), and stays so on every resume.
     if (input.readyCheck) body.readyCheck = true;
     if (input.forAuto) body.forAuto = input.forAuto;
+    if (input.checks) body.checks = input.checks;
     // D1135: whose words this work goes back to, by record. Shown nowhere; the task isn't told.
     const goal = core.goalFor?.(id, input);
     if (goal) body.goal = goal;
     const opened = core.log.append({ persona, stream: stream(id), origin: "system", kind: "task_open", body });
     core.log.append({ persona, stream: stream(id), origin: "system", kind: "body_selected", body: { taskId: id, harness: h, ...(agentNameOf(h) ? { name: agentNameOf(h) } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), why: pick?.why ?? { kind: input.harness ? (you ? "you" : "partner") : "default" } } });
+    // D1226: its name goes with it, so no list ever draws the title first. Guarded where it was written.
+    if (input.name) core.log.append({ persona, stream: stream(id), origin: input.origin === "you" ? "system" : "partner", kind: "task_named", body: { taskId: id, name: input.name, by: "partner" } });
     const card: TaskCard = {
       taskId: id,
       persona,
@@ -5564,7 +5567,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
       const place = core.tasks.get(taskId)?.place;
       if (!t || place?.kind !== "repo" || !place.worktree || (t.ops.device && !t.ops.device.online())) return undefined;
       const f = await t.ops.copyFacts(place, true).catch(() => undefined);
-      return f?.ours && f.exists && f.unpushed !== null ? { unpushed: f.unpushed, dirty: f.dirty, ...(f.commits ? { commits: f.commits } : {}) } : undefined;
+      return f?.ours && f.exists && f.unpushed !== null ? { unpushed: f.unpushed, dirty: f.dirty, ...(f.commits ? { commits: f.commits } : {}), ...(f.head ? { head: f.head } : {}) } : undefined;
     },
 
     // D206: report_to_main `show`: each file read where the task runs (only from its own folders)

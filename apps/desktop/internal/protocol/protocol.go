@@ -488,10 +488,10 @@ type Decision struct {
 	// Setting (D815): a setting asked for by talk that lets something
 	// in (Agent messaging on); Go, the person's own tap, applies it.
 	Setting *SettingAsk `json:"setting,omitempty"`
-	// Finish (D-PENDING-FIN): the card that lets Ducter finish the person's own
+	// Finish (D1227): the card that lets Ducter finish the person's own
 	// reviewed pull requests; Go, their own tap, keeps exactly this.
 	Finish *FinishAsk `json:"finish,omitempty"`
-	// Deploys (D-PENDING-FIN): whether merging in this repository deploys anything.
+	// Deploys (D1227): whether merging in this repository deploys anything.
 	Deploys *DeploysAsk `json:"deploys,omitempty"`
 	// Look (D437): what another AI found in what this Go sends; still open
 	// as lines on the card, empty when it read it and found nothing (D984).
@@ -1151,12 +1151,12 @@ type SettingSaid struct {
 	Rules []string `json:"rules,omitempty"`
 }
 
-// DeploysAsk (D-PENDING-FIN): the repository it asks about; Go says it doesn't.
+// DeploysAsk (D1227): the repository it asks about; Go says it doesn't.
 type DeploysAsk struct {
 	Repo string `json:"repo"`
 }
 
-// FinishAsk (D-PENDING-FIN): the owners or repositories it holds for.
+// FinishAsk (D1227): the owners or repositories it holds for.
 type FinishAsk struct {
 	Orgs []string `json:"orgs"`
 }
@@ -1537,11 +1537,24 @@ func NewEvent(seq int64, ts, persona, stream string, origin Origin, kind string,
 
 // ---------- On hand snapshot ----------
 
+// TaskRole is said after a task's name: As is review or test (Of: the task whose work it is; N from the
+// second on), or round (one round of an Auto, which the name is then; At: when it began).
+type TaskRole struct {
+	As string `json:"as"`
+	Of string `json:"of,omitempty"`
+	N  int    `json:"n,omitempty"`
+	At string `json:"at,omitempty"`
+}
+
 type TaskCard struct {
 	TaskID  string `json:"taskId"`
 	Persona string `json:"persona"`
 	Title   string `json:"title"`
-	Project string `json:"project"`
+	// D1226: what lists call it (the person's own, its work's, its Auto's, or the one written for
+	// it), and what it is to that work.
+	Name    string    `json:"name,omitempty"`
+	Role    *TaskRole `json:"role,omitempty"`
+	Project string    `json:"project"`
 	// D654 (private research, 2026-11-27 §3.2): the project's identity and name, derived once in core. The
 	// Mac reads these; it never derives a project from a folder name again.
 	ProjectKey   string    `json:"projectKey,omitempty"`

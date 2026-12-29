@@ -3,12 +3,11 @@
 // what it did not do and why; the phone's List picks by a tap once picking started, and its bar
 // fits 320 and 390 (Chrome lays the real app.css out).
 import { describe, expect, test, beforeAll, afterAll } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { strings } from "../src/i18n.ts";
 import { bulkSaid } from "../src/bulk-said.ts";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 const listSrc = readFileSync(join(import.meta.dir, "../src/onhand-list.tsx"), "utf8");
@@ -156,17 +155,6 @@ describe("the phone picks by a tap", () => {
   });
 });
 
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, "/usr/bin/google-chrome", "/usr/bin/chromium"].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const c of ["google-chrome", "chromium"]) {
-    const found = Bun.which(c);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 const btn = (w: string, kind = "secondary") => `<button class="btn ${kind} sm"><span class="lbl">${w}</span></button>`;
 const bar = (lang: "zh" | "en") => {
   const L = strings(lang);
@@ -179,58 +167,43 @@ const ask = (lang: "zh" | "en") => {
 };
 const row = `<div role="row" class="table-row lrow s-working" style="--list-grid:20px minmax(160px, 2.2fr) 104px 84px 92px 68px minmax(120px, 1.4fr) 112px"><span class="c-state"></span><span class="c-title"><span class="c-title-t">跟进 #11230：远程访问设置重构，等 hawkingrei 复审</span><span class="c-holder">作者：MacBook Pro M3 上的 Kimi Code CLI</span></span><span class="c-project">openclaw-memory-integration-experiments</span><span class="c-computer">haswell</span><span class="c-agent">Codex</span><span class="c-age">44 分钟前</span><span class="c-step">在等 CI。</span><span class="c-pr"><b>#11230</b><span class="c-pr-w">检查 6/11</span></span></div>`;
 
-const browser = chrome();
-if (!browser) {
-  test.skip("the phone's bar fits 320 and 390 (no Chrome here)", () => {});
-} else {
-  test("the phone's bar fits 320 and 390, every action 44 tall; the row stays 40 at 1000 and 1180", () => {
-    const cases: [number, string][] = [
-      [320, bar("zh")],
-      [320, bar("en")],
-      [390, bar("en")],
-      [320, ask("zh")],
-      [320, ask("en")],
-      [390, ask("zh")],
-      [1000, `<div class="onhand-list-table" style="width:952px"><div class="otable">${row}</div></div>`],
-      [1180, `<div class="onhand-list-table" style="width:840px"><div class="otable">${row}</div></div>`],
-    ];
-    for (const [w, html0] of cases) {
-      const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style></head><body style="margin:0">${html0}<pre id="result"></pre><script>
+rendered("the phone's bar fits 320 and 390, every action 44 tall; the row stays 40 at 1000 and 1180", async () => {
+  const cases: [number, string][] = [
+    [320, bar("zh")],
+    [320, bar("en")],
+    [390, bar("en")],
+    [320, ask("zh")],
+    [320, ask("en")],
+    [390, ask("zh")],
+    [1000, `<div class="onhand-list-table" style="width:952px"><div class="otable">${row}</div></div>`],
+    [1180, `<div class="onhand-list-table" style="width:840px"><div class="otable">${row}</div></div>`],
+  ];
+  for (const [w, html0] of cases) {
+    const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style></head><body style="margin:0">${html0}<pre id="result"></pre><script>
 {
-  const bad = [];
-  const vw = document.documentElement.clientWidth;
-  for (const el of document.querySelectorAll(".sel-bar, .sel-bar .btn, .lrow, .c-title .t, .c-step .tr-say")) {
-    const r = el.getBoundingClientRect();
-    if (r.right > vw + 0.5 || r.left < -0.5) bad.push(el.className + " runs " + r.left.toFixed(1) + ".." + r.right.toFixed(1) + " of " + vw);
-  }
-  for (const el of document.querySelectorAll(".sel-bar.phone .btn")) {
-    const h = el.getBoundingClientRect().height;
-    if (h < 43.5) bad.push("button '" + el.textContent + "' is " + h + " tall");
-    const lbl = el.querySelector(".lbl") || el;
-    if (el.scrollWidth > el.clientWidth + 1 || lbl.scrollWidth > lbl.clientWidth + 1) bad.push("button '" + el.textContent + "' cut");
-  }
-  const b = document.querySelector(".sel-bar.phone");
-  if (b && b.getBoundingClientRect().height > 230) bad.push("the bar is " + b.getBoundingClientRect().height + " tall");
-  for (const el of document.querySelectorAll(".lrow")) {
-    if (Math.abs(el.getBoundingClientRect().height - 40) > 0.5) bad.push("row " + el.getBoundingClientRect().height);
-    const t = el.querySelector(".c-title .t");
-    if (t && t.getBoundingClientRect().width < 180) bad.push("the title is squeezed: " + t.getBoundingClientRect().width);
-  }
-  document.getElementById("result").textContent = JSON.stringify({ bad });
+const bad = [];
+const vw = document.documentElement.clientWidth;
+for (const el of document.querySelectorAll(".sel-bar, .sel-bar .btn, .lrow, .c-title .t, .c-step .tr-say")) {
+  const r = el.getBoundingClientRect();
+  if (r.right > vw + 0.5 || r.left < -0.5) bad.push(el.className + " runs " + r.left.toFixed(1) + ".." + r.right.toFixed(1) + " of " + vw);
+}
+for (const el of document.querySelectorAll(".sel-bar.phone .btn")) {
+  const h = el.getBoundingClientRect().height;
+  if (h < 43.5) bad.push("button '" + el.textContent + "' is " + h + " tall");
+  const lbl = el.querySelector(".lbl") || el;
+  if (el.scrollWidth > el.clientWidth + 1 || lbl.scrollWidth > lbl.clientWidth + 1) bad.push("button '" + el.textContent + "' cut");
+}
+const b = document.querySelector(".sel-bar.phone");
+if (b && b.getBoundingClientRect().height > 230) bad.push("the bar is " + b.getBoundingClientRect().height + " tall");
+for (const el of document.querySelectorAll(".lrow")) {
+  if (Math.abs(el.getBoundingClientRect().height - 40) > 0.5) bad.push("row " + el.getBoundingClientRect().height);
+  const t = el.querySelector(".c-title .t");
+  if (t && t.getBoundingClientRect().width < 180) bad.push("the title is squeezed: " + t.getBoundingClientRect().width);
+}
+document.getElementById("result").textContent = JSON.stringify({ bad });
 }
 </script></body></html>`;
-      const dir = mkdtempSync(join(tmpdir(), "ducter-liststand-"));
-      const file = join(dir, "t.html");
-      try {
-        writeFileSync(file, html);
-        const run = spawnSync(browser, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, "profile")}`, "--virtual-time-budget=2000", `--window-size=${w},900`, "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-        const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(`${run.stdout ?? ""}`);
-        if (!m) throw new Error(`Chrome drew no result at ${w}`);
-        const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { bad: string[] };
-        expect({ w, bad: got.bad }).toEqual({ w, bad: [] });
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    }
-  }, 120_000);
-}
+    const got = await drawn<{ bad: string[] }>(html, { width: w, height: 900 });
+    expect({ w, bad: got.bad }).toEqual({ w, bad: [] });
+  }
+});

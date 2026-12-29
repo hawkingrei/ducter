@@ -1,4 +1,4 @@
-// D-PENDING-FIN: long reads of the Log in small pieces, so that everything else runs in between.
+// D1227: long reads of the Log in small pieces, so that everything else runs in between.
 import type { LogEvent } from "@ducter/protocol";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 

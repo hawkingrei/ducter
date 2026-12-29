@@ -1,4 +1,4 @@
-// D-PENDING-FIN through the core: a task asks for the merge, and Ducter does it, waits with it, or asks the person with
+// D1227 through the core: a task asks for the merge, and Ducter does it, waits with it, or asks the person with
 // why; what a resting task is told; Done for you; a restart. A real core on a fake GitHub and fake readings.
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";

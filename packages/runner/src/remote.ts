@@ -52,7 +52,7 @@ export interface PlaceOps {
   copiesTidy(o: { busy: string[]; plan: boolean }): Promise<CopiesTidied | undefined>;
   /** D1140: before a task goes on, what was saved out of its copies goes back. */
   copiesBack(taskId: string): Promise<CopiesBack | undefined>;
-  /** D-PENDING-FIN: the commits made in a task's own copies there (copy-tidy.ts); undefined: they can't be looked at, or an older worker. */
+  /** D1227: the commits made in a task's own copies there (copy-tidy.ts); undefined: they can't be looked at, or an older worker. */
   made(a: { taskId: string; cwd: string; since?: number }): Promise<Made[] | undefined>;
   /** D1174: the tasks whose scratch on that computer holds at least `min` bytes, and their big files; undefined: an older worker. */
   scratchSizes(min: number): Promise<ScratchSize[] | undefined>;

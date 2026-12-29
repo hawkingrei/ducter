@@ -100,7 +100,7 @@ export function lineOf(it: DidItem): string {
   const app = it.via || t("did.app");
   // D832 (research/271 §4.1): a send in their words taken back in its window: it never went.
   if (it.undone && it.text !== undefined) return t(it.sub === "mail" ? "did.never.mail" : "did.never.message", it.to ?? "");
-  if (it.finish) return t(`did.l.finish.${it.finish.state}`, it.to ?? ""); // D-PENDING-FIN
+  if (it.finish) return t(`did.l.finish.${it.finish.state}`, it.to ?? ""); // D1227
   switch (`${it.kind}.${it.sub}`) {
     case "sent.answer":
       return t("did.l.sent.answer", it.to ?? "");

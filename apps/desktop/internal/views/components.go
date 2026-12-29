@@ -1066,7 +1066,7 @@ func (a *App) decideRowIn(c *ui.Context, d *store.DecisionState, about string, h
 	if lead == nil && d.Key == nil && d.Asker == nil && d.Deploys == nil {
 		sr = a.standInReady(id)
 	}
-	// D-PENDING-FIN: a question of fact has two equal answers, neither suggested.
+	// D1227: a question of fact has two equal answers, neither suggested.
 	goKind, holdKind := btnPrimary, btnText
 	if d.Deploys != nil {
 		goKind, holdKind = btnSecondary, btnSecondary
@@ -1299,7 +1299,7 @@ func (a *App) goLabel(d *store.DecisionState) string {
 		return d.GoLabel // D815: 打开 Agent 通信 / Turn on Agent messaging, whole
 	}
 	if (d.Finish != nil || d.Deploys != nil) && d.GoLabel != "" {
-		return d.GoLabel // D-PENDING-FIN: 以后不用问我 / Don't ask me again, whole
+		return d.GoLabel // D1227: 以后不用问我 / Don't ask me again, whole
 	}
 	if d.Handover != nil && d.GoLabel != "" {
 		return d.GoLabel // D809: 等你在那边退出就接上 / Pick it up when you close it there, whole
@@ -1351,7 +1351,7 @@ func (a *App) defaultLine(c *ui.Context, d *store.DecisionState) string {
 		return a.L.T("standin.default.foot")
 	}
 	if d.Deploys != nil {
-		return a.L.T("decision.deploys.open") // D-PENDING-FIN: a question of fact, with nothing to do or not do
+		return a.L.T("decision.deploys.open") // D1227: a question of fact, with nothing to do or not do
 	}
 	if !d.Reversible {
 		return a.L.T("decision.no_default") // never claim it can be undone

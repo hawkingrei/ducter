@@ -351,7 +351,7 @@ export function defaultInfo(d: DecisionState, now: number): { line: string; frac
   // D967 phase 2: the stand-in's undoable default waits on it (its block above says when and how it's undone).
   const sd = A.standInReady.get(d.decisionId)?.default;
   if (sd) return { line: sd.goesAt ? t("standin.default.foot", String(Math.max(1, Math.ceil((Date.parse(sd.goesAt) - now) / 60_000)))) : t("standin.default.foot.here") };
-  if (d.deploys) return { line: t("decision.deploys.open") }; // D-PENDING-FIN: a question of fact, with nothing to do or not do
+  if (d.deploys) return { line: t("decision.deploys.open") }; // D1227: a question of fact, with nothing to do or not do
   if (!d.reversible) return { line: t("decision.no_default") };
   const at = d.defaultAt ? Date.parse(d.defaultAt) : NaN;
   if (d.defaultOption !== "go" || Number.isNaN(at)) return { line: t("decision.default.hold") };
@@ -386,7 +386,7 @@ export function goLabel(d: DecisionState): string {
   if (d.loop?.move) return d.goLabel; // D429: 换到醒着的电脑上跑 / Run it on an awake computer, whole
   if (d.handover) return d.goLabel; // D809: 等你在那边退出就接上 / Pick it up when you close it there, whole
   if (d.setting) return d.goLabel; // D815: 打开 Agent 通信 / Turn on Agent messaging, whole
-  if (d.finish || d.deploys) return d.goLabel; // D-PENDING-FIN: 以后不用问我 / Don't ask me again, whole
+  if (d.finish || d.deploys) return d.goLabel; // D1227: 以后不用问我 / Don't ask me again, whole
   if (d.handFrom) return d.goLabel; // D837: 接下 / Take it, whole
   if (d.stalled) return d.goLabel; // D1164: 换 {agent} 接着做 / Hand it to {agent}, whole
   if (d.computer?.kind === "user") return t("computeruse.user.done"); // D235: their own turn in an app
@@ -476,7 +476,7 @@ export function DecideRow({ d, about, sm, foot, dflt = true, lead }: { d: Decisi
           {(d.always || d.handFrom) && !lead && !sr && <Btn kind="secondary" size={size} two label={alwaysLabel(d)} about={about} onClick={() => A.decideAlways(id)} />}
           {/* D493: the quiet ways wrap as one group: beside the Go, or under it with the first word's
               letters at the card's edge (never one word alone on a line, indented by its padding). */}
-          {/* D-PENDING-FIN: a question of fact: two equal answers, neither suggested. */}
+          {/* D1227: a question of fact: two equal answers, neither suggested. */}
           {d.deploys && <Btn kind="secondary" size={size} two label={holdWords(d)} about={about} onClick={() => A.decide(id, "hold")} />}
           <span class="dk-quiet">
             {d.deploys ? null : sr ? (

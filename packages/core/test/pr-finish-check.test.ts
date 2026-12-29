@@ -1,4 +1,4 @@
-// D-PENDING-FIN: what an independent check of finishing reviewed pull requests found by attacking it, kept as it found it:
+// D1227: what an independent check of finishing reviewed pull requests found by attacking it, kept as it found it:
 // words that were left out, the watch over an approval, needless asks, sentences that said something false.
 import { afterEach, expect, test } from "bun:test";
 import { holdingWords } from "../src/ask-gate.ts";

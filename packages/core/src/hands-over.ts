@@ -1,4 +1,4 @@
-// D1125, D-PENDING-FIN: does a hand-off give this pull request? Shared by an Auto's reviewed pull requests leaving
+// D1125, D1227: does a hand-off give this pull request? Shared by an Auto's reviewed pull requests leaving
 // draft (ready-go.ts) and by who counts as an independent reviewer (pr-reviewed.ts).
 import type { HandoffBody } from "@ducter/protocol";
 

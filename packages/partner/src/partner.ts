@@ -65,6 +65,7 @@ import { FILE_REF, handFilled, mapFiles } from "../../protocol/src/connection-fi
 import { type GoesLang, goesOut, isMessage } from "../../protocol/src/goes-out.ts";
 import type { RecallThreadLine } from "../../protocol/src/mem-source.ts";
 import { boundWords } from "../../protocol/src/where.ts";
+import { CHECK_KINDS, type CheckKind, cleanName, sameName, TASK_NAME_ASK, TASK_NAME_FIELD, type TaskChecks } from "../../protocol/src/task-name.ts";
 import { untrustedOf, type TaskUntrusted, type UntrustedFrom } from "../../protocol/src/untrusted.ts";
 import { answerWakesPartner } from "../../protocol/src/answer-wake.ts";
 import { reportMayWake } from "../../protocol/src/report-wake.ts";
@@ -74,7 +75,7 @@ import type { DeviceResources } from "../../protocol/src/index.ts";
 import type { CoreApi, HarnessEvent, HarnessSession, Partner, Runner, SendImage, ToolHandler, TurnEnded, WebLookPort, WorkingMemoryView } from "../../protocol/src/internal.ts";
 import { createDid } from "../../core/src/did.ts";
 import { cacheTtlMs, harnessAsksOneHour, resolveWindows, WINDOW_MAX, WINDOW_MIN } from "../../protocol/src/harness-facts.ts";
-import { jsonArg, jsonText } from "../../protocol/src/tool-schema.ts";
+import { jsonArg, jsonText, TAKEN_WITHOUT } from "../../protocol/src/tool-schema.ts";
 
 /** D385: the partner's line before a plan-first hand-over, when the model said none. */
 const PLAN_FIRST_LINE = { zh: "好，我先看一遍，出个方案给你，你点头再做。", en: "OK. I'll read them first and show you a plan; nothing starts until you say so." };
@@ -386,6 +387,8 @@ interface EarlyOpen {
   title: string;
   place: Place;
   who: { project?: string; harness?: string; model?: string; needs?: TaskNeeds; workKind?: WorkKind };
+  /** D1226: the name (or the work it checks) it was opened with; none: it comes with the call. */
+  named?: { name?: string; checks?: TaskChecks; taken?: string };
   callId?: string; // the streamed call it was opened from
   card: Promise<TaskCard | null>; // null: the early open failed; the call opens it the usual way
   brief: { resolve(text: string): void; reject(err: Error): void };
@@ -625,7 +628,7 @@ export function isTrigger(e: LogEvent, decisionFor?: (id: string) => Bodies["dec
   if (e.kind === "web_look") return (e.body as Bodies["web_look"]).state !== "looking"; // D380
   if (e.kind === "keep_stuck") return true; // D1182
   if (e.kind === "keep_words_failed") return true; // D1221
-  if (e.kind === "next_step" || e.kind === "owned_news") return !!(e.body as { stuck?: unknown }).stuck; // D1214
+  if (e.kind === "next_step" || e.kind === "task_talk") return !!(e.body as { stuck?: unknown }).stuck; // D1214
   if (e.kind === "waiter") {
     const w = e.body as Bodies["waiter"];
     if (w.routineId) return false;
@@ -2472,6 +2475,26 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     return of.length ? [...new Set(of)].map((messageId) => bridgeIn(messageId) ?? { direction: "in" as const, messageId }) : undefined;
   }
 
+  /**
+   * D1226: what lists will call a task the partner opens or names: its name as code can keep it, or the
+   * work it reviews or tests, when that task exists. A name another under way has is none (`taken`): core asks once more,
+   * with every name in sight (task-names.ts). A number after it would call one thing by another's name.
+   */
+  const namedBy = (raw: { name?: unknown; checks?: unknown }, title: string, not?: string): { name?: string; checks?: TaskChecks; taken?: string } => {
+    const ck = raw.checks as { task?: unknown; as?: unknown } | undefined;
+    const work = typeof ck?.task === "string" && CHECK_KINDS.includes(ck.as as CheckKind) ? core.tasks.get(ck.task.trim()) : undefined;
+    if (work && work.taskId !== not && work.persona === core.persona.id) return { checks: { task: work.taskId, as: ck!.as as CheckKind } };
+    const clean = cleanName(raw.name, title);
+    if (!clean) return {};
+    return (core.tasks.namesNow?.(core.persona.id, not) ?? []).some((o) => sameName(o, clean)) ? { taken: clean } : { name: clean };
+  };
+  /** Its name came only with the call: said on its own stream, as a task named later is. */
+  const nameLate = (taskId: string, n: { name?: string; checks?: TaskChecks }) => {
+    const last = n.checks ? core.log.read({ stream: `task:${taskId}`, kinds: ["task_open"], limit: 1 })[0] : undefined;
+    if (last) core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_open", body: { ...(last.body as Bodies["task_open"]), checks: n.checks } });
+    if (n.name) core.log.append({ persona: core.persona.id, stream: `task:${taskId}`, origin: "partner", kind: "task_named", body: { taskId, name: n.name, by: "partner" } });
+  };
+
   // ---------- ack and go (D120) ----------
   // At the head (title + place written, before the brief): the call's own place and kind.
   // #304: never at the title — it names neither, so every call would replace one open with another.
@@ -2520,11 +2543,13 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     const media = new Promise<MediaRef[]>((resolve) => (mediaSettle = resolve));
     brief.catch(() => mediaSettle([]));
     const replyTo = replyToFor(t);
-    const card = runner.openTaskEarly({ persona: core.persona.id, title, place, marked: true, ...who, language: taskLanguage(t), goalFrom: { turn: t.triggers.map((e) => e.seq) } }, brief, media).then(
+    const named = namedBy(head, title);
+    const { name, checks } = named;
+    const card = runner.openTaskEarly({ persona: core.persona.id, title, ...(name ? { name } : {}), ...(checks ? { checks } : {}), place, marked: true, ...who, language: taskLanguage(t), goalFrom: { turn: t.triggers.map((e) => e.seq) } }, brief, media).then(
       (c) => c,
       () => null,
     );
-    t.early.push({ jobId, title, place, who, callId, card, brief: settle, media: mediaSettle });
+    t.early.push({ jobId, title, place, who, ...(name || checks ? { named } : {}), callId, card, brief: settle, media: mediaSettle });
   }
 
   // ---------- session ----------
@@ -3478,7 +3503,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     return told.length ? `[note] No AI could answer when this came due, so Ducter already told the user that it's time: ${told.join("; ")}. If it asks for work, do it now and tell them what came of it. If it only reminds them of something, they have it: say nothing more about it.` : "";
   };
   /** Ducter's own business: an agent's message, a task it looks into, a group's chatter it may stay silent on. */
-  const OWN_WAKES = new Set<EventKind>(["bridge_msg", "chat_other", "next_step", "owned_news", "keep_stuck"]);
+  const OWN_WAKES = new Set<EventKind>(["bridge_msg", "chat_other", "next_step", "task_talk", "keep_stuck"]);
   /** Meant for the person, who hears at once why it waits. Its own wakes leave the reason owed. */
   const meant = (batch: LogEvent[]) => batch.some((e) => e.seq > 0 && !OWN_WAKES.has(e.kind));
   const theirs = (e: LogEvent) => e.seq > 0 && (e.kind === "user_msg" || e.kind === "decision_resolved" || e.kind === "web_look");
@@ -3910,7 +3935,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   tools.register(
     "partner",
     "task_open",
-    "Open a task: a separate working session in its own place (repo, folder, browser) for anything that needs a place, writes, or takes more than ~10s. A follow-up on a task's work (the same errand or goal, builds on what it found or changed, needs its sign-ins, files or branch) is NOT a new task: task_send it to that task, even when done; it keeps its session, place and agent. Open a new task only for separate work, or when the user asks for a new one; if it must build on an unmerged task branch, set place.baseBranch to that branch. Write the one-sentence ack BEFORE calling this. Fill the fields in this order: title, kind, needs (only when it needs something of a computer), place ({\"kind\":\"none\"} when it has none), then facts last: the task starts as soon as its title and place are written. The user's words of this turn go to it by themselves. " +
+    "Open a task: a separate working session in its own place (repo, folder, browser) for anything that needs a place, writes, or takes more than ~10s. A follow-up on a task's work (the same errand or goal, builds on what it found or changed, needs its sign-ins, files or branch) is NOT a new task: task_send it to that task, even when done; it keeps its session, place and agent. Open a new task only for separate work, or when the user asks for a new one; if it must build on an unmerged task branch, set place.baseBranch to that branch. Write the one-sentence ack BEFORE calling this. Fill the fields in this order: title, name, checks (only for a review or test of another task), kind, needs (only when it needs something of a computer), place ({\"kind\":\"none\"} when it has none), then facts last: the task starts as soon as its title and place are written. The user's words of this turn go to it by themselves. " +
       'Choose place {"kind":"browser"} when the work happens on the web: looking something up, checking or reading a page or site, comparing products, filling a form. Codex and Claude Code tasks work in the user\'s own Chrome with their own browser tools (signed in as the user, in a window of their own) and never sign in, submit, post or pay without the user\'s Go; otherwise the task uses Ducter\'s own browser, which keeps its sign-ins between tasks. Any Codex task can also operate apps on this Mac with its Computer Use; say so when a task will. ' +
       "A browser task never signs in, submits, posts, buys, or pays by itself (it knows; don't tell it): it stops and asks. To buy or book (a ticket, a cart): one task with needs.buy (what a task found: task_send it); it stops at the checkout with one card and the user pays with their own tap." +
       "Returns at once; the task reports back on its own. Never wait on it.",
@@ -3920,6 +3945,13 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         asks: { type: "array", items: { type: "string" }, description: "Set it whenever the message asks for two or more separate things (even when each gets its own task): the ones THIS task does, each in the user's own short words; the app lists them under the message and ticks each off. One goal told in several clauses is not several things." },
         group: { type: "string", description: "When the user lists separate parts to do in turn (\"先…然后…最后…\", \"一件做完再做下一件\"): one task per part, one short name on every part, written first. Parts in the same repo or folder run one after another, each from the one before's branch (Ducter holds the later ones): open every part now, in order. Or the exact name of one of the user's own groups (under <tasks>) when this new task is plainly more of its subject, not just the same repo." },
         title: { type: "string", description: "A whole short title in the user's language (about 24 Han characters or 48 letters), naming the work; never a sentence cut off mid-clause" },
+        name: { type: "string", description: TASK_NAME_FIELD },
+        checks: {
+          type: "object",
+          description: "Only when its whole job is to review or test another task's work: that task. Lists then show it under that task, by that task's name and 'Review' or 'Test'.",
+          properties: { task: { type: "string", description: "That task's id" }, as: { type: "string", enum: [...CHECK_KINDS] } },
+          required: ["task", "as"],
+        },
         kind: {
           type: "string",
           enum: [...WORK_KINDS],
@@ -3979,9 +4011,10 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
           description: `Pictures the task needs, by the id in [with … picture <id>] (the user's or a task's). It sees them at its start. ${HARNESS_IDS.filter((h) => !HARNESSES[h].images).map((h) => HARNESSES[h].name).join(", ")} can't see pictures: leave harness out or name one that can.`,
         },
       },
-      required: ["title", "earlier", "facts"],
+      required: ["title", "name", "earlier", "facts"],
+      [TAKEN_WITHOUT]: ["name"], // core names it then (task-names.ts); a name is no reason to refuse the work
     }),
-    async (raw0: { title?: unknown; facts?: unknown; note?: unknown; brief?: unknown; place?: Place; project?: string; harness?: TaskAgentId; model?: string; forMessage?: unknown; needs?: unknown; media?: unknown; group?: unknown; kind?: unknown; asks?: unknown; where?: unknown; replaces?: unknown; effort?: unknown; earlier?: unknown }) => {
+    async (raw0: { title?: unknown; facts?: unknown; note?: unknown; brief?: unknown; place?: Place; project?: string; harness?: TaskAgentId; model?: string; forMessage?: unknown; needs?: unknown; media?: unknown; group?: unknown; kind?: unknown; asks?: unknown; where?: unknown; replaces?: unknown; effort?: unknown; earlier?: unknown; name?: unknown; checks?: unknown }) => {
       // D462: the same call twice in one turn (Codex, live in the eval: two identical task_opens,
       // two tasks on one branch) opens one task; the second gets the first's answer.
       // D1198: `facts`, never a brief to write: as a field of prose, it drew the words retold with limits added.
@@ -4240,6 +4273,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         ...(forOriginal ? { originals: [forOriginal] } : {}),
         markOf: taskMark,
       });
+      // A head already opened by this call holds its name for it: dropped and opened again, the name is still its own.
+      const headed = t?.early.find((e) => !e.used)?.named;
+      const nm = headed?.name && sameName(headed.name, String(raw.name ?? "")) ? headed : namedBy(raw, args.title);
       const early0 = t?.early.find((e) => !e.used);
       // D360: opened from the title before the group was known, but its turn hasn't come: dropped, held below.
       if (early0 && groupName && groups?.wouldHold(core.persona.id, groupName, place)) {
@@ -4266,6 +4302,10 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
           // #268: the call's own answer is the structure: "write nothing more" means exactly that, once
           // the task is really open (#301: a refused open leaves the partner free to explain it).
           t.silentAfterAck = note.includes("write nothing more");
+          const nm = early.named ?? namedBy(raw, args.title, card.taskId);
+          // What it checks may come after the head was read.
+          const late = early.named ? (early.named.checks ? {} : { checks: namedBy({ checks: raw.checks }, args.title, card.taskId).checks }) : nm;
+          nameLate(card.taskId, late);
           early.media(handed);
           early.brief.resolve(brief);
           (core as { taskSources?: { bindStaged(id: string, texts?: string[]): unknown } }).taskSources?.bindStaged(card.taskId, [brief, args.title]);
@@ -4302,6 +4342,8 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         const input = {
           persona: core.persona.id,
           title: args.title,
+          ...(nm.name ? { name: nm.name } : {}),
+          ...(nm.checks ? { checks: nm.checks } : {}),
           brief,
           marked: true as const,
           place,
@@ -5390,25 +5432,43 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   tools.register(
     "partner",
     "task_retitle",
-    "Give a task a new title when a follow-up you sent it changes or widens what it is about, so its card says what it is doing now. Short, in the user's language, a whole clause covering all of its work (about 24 Han characters or 48 letters), never a sentence cut off mid-clause. Not for new separate work (open a new task for that).",
+    "Give a task a new title and name when a follow-up you sent it changes or widens what it is about, so its card says what it is doing now; or a new name alone, when lists don't tell it apart from another. The title is short, in the user's language, a whole clause covering all of its work (about 24 Han characters or 48 letters), never a sentence cut off mid-clause. Not for new separate work (open a new task for that).",
     {
       type: "object",
-      properties: { taskId: { type: "string" }, title: { type: "string", description: "A whole short title in the user's language, never a cut-off clause" } },
-      required: ["taskId", "title"],
+      properties: {
+        taskId: { type: "string" },
+        title: { type: "string", description: "A whole short title in the user's language, never a cut-off clause; leave it out to change the name alone" },
+        name: { type: "string", description: "As task_open's; leave it out when the old one still fits" },
+      },
+      required: ["taskId"],
     },
-    async (args: { taskId: string; title: string }) => {
+    async (args: { taskId: string; title?: string; name?: string }) => {
       const title = String(args.title ?? "").trim().slice(0, 80);
-      if (!title) return { ok: false, error: "task_retitle needs a title" };
-      if (!core.tasks.get(args.taskId)) return { ok: false, error: `unknown task ${args.taskId}` };
+      if (!title && !args.name) return { ok: false, error: "task_retitle needs a title or a name" };
+      const card = core.tasks.get(args.taskId);
+      if (!card) return { ok: false, error: `unknown task ${args.taskId}` };
       const opens = core.log.read({ stream: `task:${args.taskId}`, kinds: ["task_open"], limit: 1000 });
       const last = opens[opens.length - 1];
       if (!last) return { ok: false, error: `task ${args.taskId} has no task_open` };
       const prev = last.body as Bodies["task_open"];
-      if (prev.title === title) return { ok: true, title };
-      core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_open", body: { ...prev, title } });
+      const n = args.name ? namedBy({ name: args.name }, title || prev.title, args.taskId) : {};
+      const unkept = !args.name || n.name ? "" : n.taken ? `another task under way is called "${n.taken}": say what differs` : `a name is in the user's language and ${TASK_NAME_ASK}`;
+      if (unkept && !title) return { ok: false, error: `Not renamed: ${unkept}.` };
+      // A review recorded as one goes by its work's name in every list, whatever its own is.
+      const under = !card.mark?.name && card.role?.of && !card.role.read ? core.tasks.get(card.role.of) : undefined;
+      const retitled = !!title && prev.title !== title;
+      if (!retitled && n.name && under) return { ok: false, error: `Nothing changed: this task ${card.role!.as}s ${under.taskId}, so lists call it "${under.name ?? under.title}" with that word beside it. Name that task instead.` };
+      const notes = [
+        ...(title && !retitled ? ["The title was already that."] : []),
+        ...(unkept ? [`The name is not changed: ${unkept}.`] : []),
+        ...(card.mark?.name ? [`The user named it "${card.mark.name}" themselves: lists keep that.`] : []),
+        ...(n.name && under ? [`Lists still call it "${under.name ?? under.title}", by the work it ${card.role!.as}s.`] : []),
+      ];
+      if (retitled) core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_open", body: { ...prev, title } });
+      if (n.name) core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_named", body: { taskId: args.taskId, name: n.name, by: "partner" } });
       const j = jobs.get(args.taskId);
-      if (j) j.title = title;
-      return { ok: true, title };
+      if (j && title) j.title = title;
+      return { ok: true, title: title || prev.title, ...(n.name ? { name: n.name } : {}), ...(notes.length ? { note: notes.join(" ") } : {}) };
     },
   );
 
@@ -6095,7 +6155,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
           if (!kept) return { ok: false, error: "Name the repositories as owner/repo in owners: it never covers all of an owner. Nothing was kept." };
           return { ok: true, kept: { action, keep: k.keepId, owners: kept.orgs }, note: `Kept for the Auto "${k.title}" on ${kept.orgs!.join(", ")} (Settings › Partner, Without asking): once another task than the writer has reviewed a PR's present commit and nothing is left to fix, Ducter marks it ready with no card; anything short of that still asks. Merging stays with the repository. Say it back in one short line, no card.` };
         }
-        // D-PENDING-FIN: finishing their own reviewed pull requests is kept by their Go on a card made for it, whose scope
+        // D1227: finishing their own reviewed pull requests is kept by their Go on a card made for it, whose scope
         // code writes: their words only bring that card up, for the owners or repositories they named whole.
         if (action === "pr_finish" && args?.do !== "take_back") {
           if (args?.do !== "keep") return { ok: false, error: "Finishing a pull request is Ducter's own step, never an answer to a task's ask. Nothing was answered." };
@@ -9173,7 +9233,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     }
     for (const n of older) if (n < from) missed.push(...core.log.read({ fromSeq: n, limit: 1 }).filter((e) => e.seq === n && wanted(e)));
     // D1214: what a stopped task needs looked into, read apart too: most readings say nothing to the partner.
-    const stuck = core.log.read({ fromSeq: from, limit: 200, kinds: ["next_step", "owned_news"], has: ["stuck"] }).filter((e) => !!(e.body as { stuck?: unknown }).stuck && wanted(e));
+    const stuck = core.log.read({ fromSeq: from, limit: 200, kinds: ["next_step", "task_talk"], has: ["stuck"] }).filter((e) => !!(e.body as { stuck?: unknown }).stuck && wanted(e));
     const triggers = [...missed, ...stuck, ...staged.slice(-200)].sort((a, b) => a.seq - b.seq);
     const replied = new Set(
       core.log

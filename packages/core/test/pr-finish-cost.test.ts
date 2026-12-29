@@ -1,4 +1,4 @@
-// D-PENDING-FIN: what finishing reviewed pull requests asks of GitHub and of the reading, for thirty open ones: it looks
+// D1227: what finishing reviewed pull requests asks of GitHub and of the reading, for thirty open ones: it looks
 // when something changed, not by the clock. A quiet hour: at most 60 calls and no reading. Any hour: at most 600 and 60.
 import { afterEach, expect, test } from "bun:test";
 import { accept, boot, cleanups, cmd, open, rep, type Opts, type Say } from "./pr-finish-boot.ts";

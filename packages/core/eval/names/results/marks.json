@@ -1,0 +1,35 @@
+{
+  "model": "haiku",
+  "checks": 144,
+  "said": 142,
+  "kind": 142,
+  "works": 225,
+  "wrongAs": 0,
+  "known": 81,
+  "ofRight": 81,
+  "ofWrong": 0,
+  "ofNone": 0,
+  "unsure": 63,
+  "guessed": 0,
+  "noAnswer": 0,
+  "by": {
+    "work in the list, zh": "14/14, 14/14, 14/14",
+    "work in the list, en": "14/14, 14/14, 14/14",
+    "work in the list, zh 2": "14/14, 14/14, 14/14",
+    "work beside the list, zh": "5/5, 5/5, 5/5",
+    "work beside the list, en": "5/5, 5/5, 5/5",
+    "work not shown, zh": "9/9, 9/9, 9/9",
+    "work not shown, en": "9/9, 9/9, 9/9",
+    "work not shown, zh 2": "11/11, 11/11, 11/11",
+    "no checks at all": "12/12, 12/12, 12/12",
+    "two that could be it, zh": "7/7, 6/7, 6/7",
+    "two that could be it, en": "7/7, 7/7, 7/7",
+    "named by the partner": "9/9, 9/9, 9/9",
+    "work that sounds like a check": "7/7, 7/7, 7/7"
+  },
+  "wrong": [],
+  "missed": [
+    "two that could be it, zh: \"实测 Orchard 的导入在大文件上的表现\"",
+    "two that could be it, zh: \"实测 Orchard 的导入在大文件上的表现\""
+  ]
+}

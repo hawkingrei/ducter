@@ -1,4 +1,4 @@
-// D-PENDING-FIN: who made a commit, by git's own record of the copy: made there, or only brought there. Real git in scratch folders.
+// D1227: who made a commit, by git's own record of the copy: made there, or only brought there. Real git in scratch folders.
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

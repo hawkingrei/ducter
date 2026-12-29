@@ -1,4 +1,4 @@
-// D-PENDING-FIN: `pr_finish` is kept by the person's own tap on the card made for it, for exactly the owners that card
+// D1227: `pr_finish` is kept by the person's own tap on the card made for it, for exactly the owners that card
 // named, and by nothing else; "ask me first" said about a task holds after that task has ended.
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";

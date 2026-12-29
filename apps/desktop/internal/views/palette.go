@@ -554,7 +554,7 @@ func (a *App) palHead(c *ui.Context, group string) {
 // the words matched, or its story), its facts apart, and its state word.
 func (a *App) palRowView(c *ui.Context, r palRow, q string, on bool, pick func()) {
 	t := a.T
-	title, line, hitField := "", "", ""
+	title, role, line, hitField := "", "", "", ""
 	var parts []string
 	var att protocol.Attention
 	stateWord := ""
@@ -566,12 +566,14 @@ func (a *App) palRowView(c *ui.Context, r palRow, q string, on bool, pick func()
 	switch r.kind {
 	case palTask:
 		x := r.task
-		title = x.Title()
+		title, role = x.Name(), a.roleWord(x)
 		att = x.Attention()
 		pl := x.Place()
 		parts = nonEmpty(x.Project(), pl.Branch)
 		if rep := x.Report(); rep != nil {
 			line = palLine(rep.Summary)
+		} else if whole := x.WholeTitle(); whole != x.Name() {
+			line = whole // under its name, the line that says the work
 		}
 		stateWord = a.stateLabel(att)
 		if stillGoing(x) {
@@ -617,6 +619,9 @@ func (a *App) palRowView(c *ui.Context, r palRow, q string, on bool, pick func()
 		title = a.L.T("pal.new", q)
 	}
 	label = title
+	if role != "" {
+		label = spoken(a.L, title, role)
+	}
 	row.Label(label)
 	row.Children(func() {
 		switch r.kind {
@@ -640,7 +645,10 @@ func (a *App) palRowView(c *ui.Context, r palRow, q string, on bool, pick func()
 			if r.kind == palTell || r.kind == palNew {
 				w = 700
 			}
-			uiText(c.Key("t"), keepWords(autospace(shortTitle(title)))).FontSize(t.MD).FontWeight(w).TextColor(t.Ink).SingleLine().MinWidth(0).Tooltip(title)
+			ui.Row(c.Key("l1")).Gap(t.S2).AlignItems(ui.Center).MinWidth(0).Children(func() {
+				uiText(c.Key("t"), keepWords(autospace(shortTitle(title)))).FontSize(t.MD).FontWeight(w).TextColor(t.Ink).SingleLine().Shrink(1).MinWidth(0).Tooltip(title)
+				a.roleText(c, role) // D1226
+			})
 			if line != "" {
 				ui.Row(c.Key("l2")).Gap(t.S2).AlignItems(ui.Center).MinWidth(0).Children(func() {
 					if r.kind == palConv {

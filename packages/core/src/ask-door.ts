@@ -88,7 +88,7 @@ export interface AskDoorDeps extends AskWordsDeps {
   pr: (pr: string) => Promise<PrNow | undefined>;
   ready: (taskId: string, pr: string, head: string) => Promise<{ ok: boolean; message: string; ref?: string }>;
   readyJudge: () => ReadyJudge | undefined;
-  /** D-PENDING-FIN: finishing the person's own reviewed pull requests, on the permission they kept. */
+  /** D1227: finishing the person's own reviewed pull requests, on the permission they kept. */
   finish?: () => PrFinish | undefined;
   lang: () => LangTag | undefined;
   now?: () => number;

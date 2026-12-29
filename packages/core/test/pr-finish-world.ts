@@ -1,4 +1,4 @@
-// D-PENDING-FIN: one made-up pull request on a fake GitHub that answers the real queries of pr-finish.ts and pr-merge.ts.
+// D1227: one made-up pull request on a fake GitHub that answers the real queries of pr-finish.ts and pr-merge.ts.
 import type { GhRun } from "@ducter/protocol/src/git-login.ts";
 
 export const HEAD = "6e40aaca4c0000000000000000000000000000aa";

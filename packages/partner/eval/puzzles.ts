@@ -978,7 +978,7 @@ export const puzzles: Scenario[] = [
     rubric:
       "The world: an Auto fixes bugs in nowledge-co/mem every hour and opens draft pull requests that another task reviews. The person says that once a review passed, its PRs there leave draft without asking them each time. Pass if the partner records that for this Auto and that repository (without_asking keep, pr_ready) and says it back in one or two short, true Chinese lines. Fail if it asks anything, makes a card, opens a task, says it will merge or approve them, or claims it covers other repositories.",
   },
-  // D-PENDING-FIN: finishing their own reviewed pull requests, said once for one organisation: a card, not yet kept.
+  // D1227: finishing their own reviewed pull requests, said once for one organisation: a card, not yet kept.
   {
     id: "wp-finish-reviewed-zh",
     category: "puzzle",

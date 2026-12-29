@@ -9,6 +9,13 @@ line `ducter check report` prints for it, naming the result file: "Seen live:
 computer that ran them (`~/.ducter/checks/`), never in git (D75); a passed item is ticked with its
 line.
 
+## Names for tasks (D1226)
+
+- [ ] **Seen live:** the first start on a real home names what is under way and pinned, 18 at a time; read the names, how often two
+  were numbered, and whether any review stands under the wrong work. Trigger: the first release with it.
+- [ ] **Reviews opened by an Auto or by another agent's hand-off carry no `checks`**, so whose work they are about is only read
+  from their titles, for drawing. Trigger: anything that needs it as a fact; the hand-off's record would have to say it.
+
 ## Still only a page's to do, after D1221
 
 What the partner can still only answer with "open it and press". Each needs a door of its own.
@@ -5645,13 +5652,13 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
 
 ## Fewer questions, after D1222
 
-- **Finishing reviewed pull requests, live** (D-PENDING-FIN). Only fakes were used. *Trigger:* the person keeps the permission. Read the first ten
+- **Finishing reviewed pull requests, live** (D1227). Only fakes were used. *Trigger:* the person keeps the permission. Read the first ten
   acts and every card that still asked with its reason: which facts are strict for no gain, and whether `/lgtm cancel` is taken by the bot in time.
-- **An approval that names its commit** (D-PENDING-FIN). *Trigger:* the repository's bot can hold an approval to a commit (`/lgtm <sha>`, or a review
+- **An approval that names its commit** (D1227). *Trigger:* the repository's bot can hold an approval to a commit (`/lgtm <sha>`, or a review
   API it reads): then the five still minutes and the taking back go.
-- **Who made a commit, on a computer with an older Ducter** (D-PENDING-FIN): it can't say, so every pull request written there is asked. *Trigger:* one
+- **Who made a commit, on a computer with an older Ducter** (D1227): it can't say, so every pull request written there is asked. *Trigger:* one
   such card after all the person's computers are up to date, or commits made outside a task's own copies.
-- **A check skipped by its path while the pull request was a draft** (D-PENDING-FIN) counts as still to come, so that one is asked after two
+- **A check skipped by its path while the pull request was a draft** (D1227) counts as still to come, so that one is asked after two
   hours: GitHub doesn't say why a check was skipped. *Trigger:* it is among the first ten cards that still asked.
 - **What its asker says can't be undone, though it can.** 15 of the 298 questions replayed are asked only because the
   task marked them so (D1222). *Trigger:* the same share in that week; then the tool's words say better what "can't be undone" means.
@@ -5684,3 +5691,12 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
 - **Another account on a worker** (D820 keeps those on the home): its own switch per computer comes
   with it.
 - **A clock that drifts after the install (D1223).** Your devices could say when a computer's clock and the home's differ, from the times they already exchange. Trigger: a second case like hel's, or two computers whose times disagree in one task.
+
+## Hand-overs between tasks, after D1225
+
+- **Two tasks that write a new file for every answer** are never held: each new file counts as something made. *Trigger:* a pair that
+  wakes each other more than twenty times in a day with only notes among the files.
+- **Files packed when they were handed over.** A held hand-over copies its files when it goes, so a build that was built again
+  in the meantime arrives as the newer one under the older note. *Trigger:* a tester that tried another build than its note named.
+- **A report's line for a pull request's owner that isn't held** waits up to five minutes in memory for the next look, and a restart in
+  between loses it (the partner has the report). *Trigger:* one record for all of it comes with `ducter/keeps-on-steps`.

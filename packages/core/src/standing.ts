@@ -70,9 +70,9 @@ export interface StandingStore {
   tapWrite(conn: ConnGo, at: string, label: string): StandingView | undefined;
   /** D1120: this Auto's reviewed PRs in these repositories (owner/repo) may leave draft without asking. */
   keepReady(a: { keepId: string; keepTitle: string; repos: string[]; quote: string; at: string; seq?: number }): StandingView | undefined;
-  /** D-PENDING-FIN: the person's Go on the card made for it: exactly the owners and repositories that card said. Once a card. */
+  /** D1227: the person's Go on the card made for it: exactly the owners and repositories that card said. Once a card. */
   keepFinish(a: { card: string; orgs: string[]; quote: string; at: string; seq?: number }): StandingView | undefined;
-  /** D-PENDING-FIN: whether a merge in this repository (owner/name) releases or deploys anything, as they answered on a card; forgotten with the permission. */
+  /** D1227: whether a merge in this repository (owner/name) releases or deploys anything, as they answered on a card; forgotten with the permission. */
   deploys(repo: string): "yes" | "no" | undefined;
   keepDeploys(repo: string, answer: "yes" | "no"): void;
   /** D1222: "ask me first" stands for this task, or for everything. */
@@ -103,11 +103,11 @@ interface File {
   heard: Record<string, Heard>;
   /** D596: one-time notes already given (key → ISO time). */
   told?: Record<string, string>;
-  /** D-PENDING-FIN: repository → whether a merge there deploys anything. */
+  /** D1227: repository → whether a merge there deploys anything. */
   deploys?: Record<string, "yes" | "no">;
 }
 
-/** D-PENDING-FIN: finishing pull requests names where, whole owners or repositories, and the card whose Go kept it; anything else is not one. */
+/** D1227: finishing pull requests names where, whole owners or repositories, and the card whose Go kept it; anything else is not one. */
 const goodFinish = (x: Pick<StandingView, "action" | "orgs" | "taskId" | "card">) => x.action !== "pr_finish" || (!!x.card && !x.taskId && !!x.orgs?.length && x.orgs.every((r) => /^[\w.-]+(\/[\w.-]+)?$/.test(r)));
 
 /** D1120: a kept pr_ready names one Auto and whole repositories; anything wider is not one. */

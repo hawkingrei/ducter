@@ -56,7 +56,7 @@ export interface AskReadingBody {
   told?: true;
 }
 
-// D-PENDING-FIN: finishing the person's own reviewed pull requests (pr-finish.ts, which reads GitHub and so isn't for a client).
+// D1227: finishing the person's own reviewed pull requests (pr-finish.ts, which reads GitHub and so isn't for a client).
 /** How far one act of finishing got. `going`: about to; whether it went isn't known until GitHub is read again. */
 export type FinishStage = "going" | "none" | "merged" | "posted" | "accepted" | "refused" | "taken_back";
 /** The `pr_finish` event, on the "asks" stream: one act, step by step; the latest of each id stands. */

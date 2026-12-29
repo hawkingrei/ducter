@@ -287,11 +287,7 @@ test("an app without reactions:read, with a channel bound: Settings and the part
   expect(said[0]).toContain("Event Subscriptions 加上 reaction_added、reaction_removed");
   expect(said[0]).toContain("Reinstall");
   // A restart: Slack lists the same scopes; nothing is said again.
-  rig.hub.stop();
-  const again = rig.make(rig.dir);
-  again.setBinding(bind);
-  await again.start();
-  rig.hub = again;
+  await rig.restart((hub) => hub.setBinding(bind));
   await waitFor(() => rig.hub.view().find((v) => v.kind === "slack")?.scopes);
   await new Promise((r) => setTimeout(r, 100));
   expect(partnerLines()).toHaveLength(1);

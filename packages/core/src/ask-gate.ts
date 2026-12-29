@@ -786,7 +786,7 @@ const once = (s: string) => {
   return [...n].map(([l, k]) => (k > 2 && l.trim() ? `${l} (${k} times)` : Array(k).fill(l).join("\n"))).join("\n");
 };
 /**
- * D-PENDING-FIN: every line the person typed since the work on a pull request began (a day before its first task opened, or
+ * D1227: every line the person typed since the work on a pull request began (a day before its first task opened, or
  * `since`), wherever they typed it, with what it answered, and what anybody else said to Ducter since, through any door (a
  * colleague to a partner of theirs, a message passed on, another agent's mail), marked: it may hold, and lets nothing go.
  * Older ones where they may mean it or name its repository, and the words its goal goes back to. A long one gives up its

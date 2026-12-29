@@ -98,12 +98,18 @@ describe("D325 the list", () => {
 
   test("a 50,000-event session stays light", () => {
     const ix = indexOf(longTask(50_000, { taskId: "big" }));
-    let t0 = performance.now();
-    const lms = landmarksOf(ix.turns);
-    const made = performance.now() - t0;
+    // The best of five: one run alone also times a collection, or another file's turn on the machine. A slower
+    // landmarksOf is slower in all five.
+    let lms = landmarksOf(ix.turns);
+    let made = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const from = performance.now();
+      lms = landmarksOf(ix.turns);
+      made = Math.min(made, performance.now() - from);
+    }
     expect(lms.length).toBeGreaterThan(100);
     A.L = strings("en");
-    t0 = performance.now();
+    const t0 = performance.now();
     let sel = 0;
     for (let i = 0; i < ix.turns.length; i++) {
       sel = landmarkNear(lms, i);

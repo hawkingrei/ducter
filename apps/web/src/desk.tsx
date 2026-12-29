@@ -24,6 +24,7 @@ import { takeKeptFocus } from "./onhand-list.tsx";
 import { TaskMark } from "./row.tsx";
 import { attention, projectNameOf, title, type Task } from "./store.ts";
 import { TaskMenu } from "./task-menu.tsx";
+import { nameOf, nameWords, RoleWord, roleWord, wholeTitle } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { TaskView } from "./views.tsx";
 import { Workbench } from "./workbench.tsx";
@@ -147,7 +148,7 @@ A.deskRefused = () => (asked.clear(), (sent = []), (F.pair = F.joining = F.out =
 
 const groupHolding = (id: string) => allGroups().find((g) => g.members.some((m) => "taskId" in m && m.taskId === id));
 const isPinned = (kind: SidebarRef["kind"], id: string) => view().pins.some((p) => p.kind === kind && p.id === id);
-const nameOf = (id: string, max = 40) => ((x) => (x && cutAtWord(shortTitle(title(x)), max)) || t("task.unknown"))(A.S.tasks.get(id));
+const calledById = (id: string, max = 40) => ((x) => (x && cutAtWord(nameWords(x), max)) || t("task.unknown"))(A.S.tasks.get(id));
 
 /** What stood before a change, for its Undo: the pins, and the group a task left. */
 type Was = { pins: SidebarRef[]; left?: { g: TaskGroupView; ids: string[]; cols: string[][] } };
@@ -183,7 +184,7 @@ function pairName(a: string, b: string): string {
   const p = x && x.card?.projectKey ? projectNameOf(x) : "";
   if (p && p === (y && y.card?.projectKey ? projectNameOf(y) : "")) return cutAtWord(p, 40);
   // Both are said, each cut to its share of the room a group's name has.
-  const [m, n] = [nameOf(a, 40), nameOf(b, 40)];
+  const [m, n] = [calledById(a, 40), calledById(b, 40)];
   const room = GROUP_NAME_MAX - t("desk.pair", "", "").length;
   const half = Math.floor(room / 2);
   const share = (w: string, other: string) => cutAtWord(w, Math.max(half, room - other.length));
@@ -212,7 +213,7 @@ export function deskPut(withId: string, id: string, to: TabTo, o: { show?: boole
     layout(g.id, moveTab(d.cols, id, to));
     if (isPinned("group", g.id) && isPinned("task", id)) sidebar({ op: "unpin", ref: { kind: "task", id } });
     if (!o.quiet)
-      A.toast(t("desk.joined", nameOf(id, 26), g.name), undo(() => {
+      A.toast(t("desk.joined", calledById(id, 26), g.name), undo(() => {
         F.out = { id, groupId: g.id };
         A.send({ t: "task_group", op: "remove", groupId: g.id, member: id });
         layout(g.id, d.cols);
@@ -267,7 +268,7 @@ export function takeOut(id: string) {
   expire(() => F.out?.id === id, () => (F.out = undefined));
   A.send({ t: "task_group", op: "remove", groupId: g.id, member: id });
   if (A.route.name === "task" && A.route.id === id && next && next !== id && A.route.full) A.showTab(next);
-  A.toast(t("focus.out.done", nameOf(id, 26)), undo(() => ((F.out = undefined), putBack(id, was))), 8000);
+  A.toast(t("focus.out.done", calledById(id, 26)), undo(() => ((F.out = undefined), putBack(id, was))), 8000);
   A.changed();
 }
 
@@ -343,8 +344,9 @@ function PickBeside({ at, desk, withId, to, label }: { at: { current: Element | 
       </div>
       <div class="desk-found">
         {found.map((x, n) => (
-          <MenuItem key={x.id} class={n === i ? "pick-on" : undefined} title={title(x)} glyph={<TaskMark x={x} />} onClick={() => take(n)}>
-            <span class="desk-found-t">{shortTitle(title(x))}</span>
+          <MenuItem key={x.id} class={n === i ? "pick-on" : undefined} title={wholeTitle(x)} glyph={<TaskMark x={x} />} onClick={() => take(n)}>
+            <span class="desk-found-t">{shortTitle(nameOf(x))}</span>
+            <RoleWord word={roleWord(x)} />
             {x.card?.projectKey && <span class="desk-found-p">{projectNameOf(x)}</span>}
           </MenuItem>
         ))}
@@ -429,7 +431,7 @@ export function CarryGhost() {
   return createPortal(
     <div class="desk-ghost" style={{ transform: `translate(${Math.max(8, Math.min(carry!.x + 10, innerWidth - 268))}px, ${carry!.y - 18}px)` }} aria-hidden="true">
       <TaskMark x={x} />
-      <span>{shortTitle(title(x))}</span>
+      <span>{nameWords(x)}</span>
     </div>,
     document.body,
   );
@@ -481,7 +483,7 @@ function DropZone({ cols, layout }: { cols: number; layout: boolean }) {
 
 // ---------- the tabs ----------
 
-const tabName = (x: Task) => cutAtWord(shortTitle(title(x)), 60) || t("task.unknown");
+const tabName = (x: Task) => cutAtWord(shortTitle(nameOf(x)), 60) || t("task.unknown");
 /** Whether the tasks here come from more than one project: then each tab says its own. */
 const mixed = (ids: string[]) => new Set(ids.map((id) => ((x) => (x?.card?.projectKey ? projectNameOf(x) : ""))(A.S.tasks.get(id)))).size > 1;
 
@@ -509,13 +511,14 @@ function Tab({ id, start, place: said, front, focused, drag, more, open }: { id:
       data-tab={id}
       onPointerDown={drag}
     >
-      <button type="button" class="ftab-b" role="tab" aria-selected={front} tabIndex={front ? 0 : -1} title={x ? title(x) : undefined} onClick={() => Date.now() - droppedAt > 300 && (open ?? (() => A.showTab(id)))()}>
+      <button type="button" class="ftab-b" role="tab" aria-selected={front} tabIndex={front ? 0 : -1} title={x ? wholeTitle(x) : undefined} onClick={() => Date.now() - droppedAt > 300 && (open ?? (() => A.showTab(id)))()}>
         {x && (
           <span class="ftab-m">
             <TaskMark x={x} />
           </span>
         )}
         <span class="ftab-t">{x ? tabName(x) : t("task.unknown")}</span>
+        {x && <RoleWord word={roleWord(x)} />}
         {where && <span class="ftab-p">{where}</span>}
       </button>
       {front && more}
