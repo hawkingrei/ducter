@@ -1218,6 +1218,18 @@ export interface HarnessEvent {
   at?: number;
 }
 
+/** How a turn ended, in OAR's words (runner/normalize.ts holds the two to each other): what a turn end's `raw` is. */
+export type TurnOutcome = "completed" | "aborted" | "failed";
+export interface TurnEnded {
+  kind: "turn_ended";
+  outcome: TurnOutcome;
+  failure?: string;
+  reason?: string;
+  resetsAt?: string;
+  status?: number;
+  type?: string;
+}
+
 /** D206: one picture handed to an agent with its input: a file on the home. */
 export interface SendImage {
   path: string;

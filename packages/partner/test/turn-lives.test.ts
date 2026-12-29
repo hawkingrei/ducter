@@ -2,8 +2,9 @@
 // is killed at any moment, on a fake clock. Whatever happens:
 // (1) every message and wake is answered or named in a line; (2) none runs more often than the rule allows (a kill
 // or a stop under it gives it one more); (3) no line says something untrue about what was told; (4) no hold is said twice without an
-// answer between, a kill, or a message of the person's that found none of theirs waiting; (5) every message of
-// theirs gets a line or an answer at once, or joined one that did.
+// answer between, a kill, or a message of the person's that found none of theirs waiting; (5) whatever is meant
+// for the person and has to wait has its line at once: a message of theirs its reason, or it joined one that did; a
+// reminder is told itself; for a result or a routine the reason was said since an answer last got through.
 // DUCTER_LIVES=<first>-<last> runs other seeds.
 import { expect, test } from "bun:test";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -25,7 +26,7 @@ const REFUSED = ['401: {"message":"no","type":"invalid_authentication_error"}', 
 const DID = ["nothing", "thought", "looked up", "acted", "led in", "told one"] as const;
 /** counted: a group's line had them among its others; stopped: a line said its last run stopped; unsure: Ducter was killed around that run, so it may still wait;
  *  since: how many lines there were when it last began to wait; from: at its last run; chain: when it came, or what it joined did. */
-type Item = { kind: "message" | "result" | "reminder" | "card" | "group"; name: string; worked: number; may: number; last: boolean; stopped?: boolean; counted?: boolean; unsure?: boolean; since: number; from: number; chain: number };
+type Item = { kind: "message" | "result" | "routine" | "reminder" | "card" | "group"; name: string; worked: number; may: number; last: boolean; stopped?: boolean; counted?: boolean; unsure?: boolean; since: number; from: number; chain: number };
 
 const HOLD = /as soon as it works|as soon as it eases|I'll keep trying|try again in a few minutes|I'll try once more|is answering you|好了我就接着回你|我过几分钟再试|过几分钟我再试一次|先用.*答你/;
 const STOPPED = /What I was doing stopped partway|stopped here|停了。|我先停在这里/;
@@ -105,6 +106,7 @@ async function life(seed: number): Promise<string[]> {
       dirs.push(`${dir}k`);
       cpSync(dir, dirs.at(-1)!, { recursive: true });
       fresh.push(said().length);
+      while (answers.at(-1)! > said().length) answers.pop(); // killed before it was in the Log
       for (const i of items) (i.last = false), i.may++;
       for (const i of running) (i.since = said().length), (i.unsure = true);
       dead();
@@ -152,6 +154,11 @@ async function life(seed: number): Promise<string[]> {
   const settle = async () => {
     for (let i = 0; i < 3; i++) await quiet(), await Bun.sleep(1);
     for (const i of items) if (open(i) && said().length <= i.chain) bad.push(`${i.name} waits and nobody said why`);
+    for (const i of items) {
+      if (i.last || said().some((l) => l.includes(i.name))) continue;
+      if (i.kind === "reminder") bad.push(`${i.name} is due and wasn't told`);
+      if ((i.kind === "result" || i.kind === "routine") && !said().slice(answers.at(-1)).some((l) => HOLD.test(l))) bad.push(`${i.name} waits and nobody said why`);
+    }
   };
   const later = async (tries: number) => {
     for (let i = 0; i < tries; i++) clock.advance(11 * 60_000), await quiet(), await Bun.sleep(0);
@@ -159,7 +166,7 @@ async function life(seed: number): Promise<string[]> {
   };
   const add = (kind: Item["kind"]) => {
     const n = items.length + 1;
-    const name = { message: `question ${n}q`, result: `Errand ${n}e`, reminder: `Call number ${n}c`, card: `Plan ${n}p`, group: `Ann${n}g` }[kind];
+    const name = { message: `question ${n}q`, result: `Errand ${n}e`, routine: `News ${n}r`, reminder: `Call number ${n}c`, card: `Plan ${n}p`, group: `Ann${n}g` }[kind];
     const joined = items.find(open);
     const it: Item = { kind, name, worked: 0, may: 2, last: false, since: said().length, from: said().length, chain: joined?.chain ?? said().length };
     if (theirs(it) && (!joined || joined.unsure)) fresh.push(said().length);
@@ -168,6 +175,7 @@ async function life(seed: number): Promise<string[]> {
     const put = (origin: string, k: string, body: object) => ((e) => d.me.dead || d.partner.onTrigger(e))(d.fc.core.log.append({ stream: "channel", origin, kind: k, body } as never));
     if (kind === "message") put("user", "user_msg", { text: `Please answer my ${name}` });
     if (kind === "reminder") put("system", "waiter", { waiterId: `w${n}`, at: "2026-12-29T01:00:00.000Z", reason: name, state: "fired" });
+    if (kind === "routine") put("system", "routine", { routineId: `r${n}`, name, state: "paused", pausedBy: "system" });
     if (kind === "result") titles.set(`tk${n}`, name), put("worker", "report", { taskId: `tk${n}`, state: "done", summary: `${name} is done`, evidence: [] });
     if (kind === "group") put("user", "chat_other", { kind: "slack", chat: "C1", who: name, text: "@Ducter the numbers, please", messageId: `m${n}` });
     if (kind === "card") {
@@ -180,7 +188,7 @@ async function life(seed: number): Promise<string[]> {
   for (let i = 0, n = 3 + Math.floor(r() * 6); i < n; i++) {
     const x = r();
     if (x < 0.65) {
-      add(pick(["message", "message", "result", "reminder", "card", "group"] as const));
+      add(pick(["message", "message", "result", "routine", "reminder", "card", "group"] as const));
       if (d.me.dead || r() < 0.6) await settle();
     } else if (x < 0.85) story.push("(time)"), await later(pick([1, 2, 6]));
     else {

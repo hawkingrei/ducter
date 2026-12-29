@@ -1,6 +1,7 @@
 // Pure projection: OAR Event -> Ducter HarnessEvent. Only structural OAR shapes are used here
 // (type imports are free; values stay in oar.ts), so no OAR type leaks out of this package.
-import type { HarnessEvent } from "@ducter/protocol/src/internal.ts";
+import type { TurnOutcome as OarTurnOutcome } from "@botiverse/oar/browser";
+import type { HarnessEvent, TurnEnded } from "@ducter/protocol/src/internal.ts";
 import type { NativeCompact, NativeUsage } from "./native-usage.ts";
 import { readFreeLimit } from "@ducter/protocol/src/free-budget.ts";
 import { keepReason } from "@ducter/protocol/src/ai-trouble.ts";
@@ -320,7 +321,7 @@ export class Normalizer {
       case "turn_ended": {
         // A task still running when the turn that started it ended runs in the background, flagged or not.
         for (const [id, task] of this.tasks) if (!task.ended && !task.shown) this.show(id, task, out);
-        const o = ev.outcome ?? {};
+        const o = (ev.outcome ?? {}) as OarTurnOutcome;
         // D515 (research/222): a tool call still running when its turn completed goes on beside the
         // session: Codex 0.172 keeps a command past its yield as a background terminal and says its
         // end (tool_call_ended, its output) after the turn, with no turn of its own. Counted and shown
@@ -340,7 +341,7 @@ export class Normalizer {
         // D1224 (#980): every failure keeps its reason and status: without them a refused key, an empty account
         // and a model that is gone were all just "unknown" (ai-trouble.ts reads them).
         const limit = o.kind === "failed" && (o.failure === "quota" || o.failure === "rate_limited" || !!readFreeLimit(String(o.reason ?? ""), Date.now()));
-        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, failure: o.failure, ...(limit && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: keepReason(String(o.reason)) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}), ...(o.kind === "failed" && this.errorNative ? { type: this.errorNative } : {}) } });
+        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, ...(o.kind === "failed" ? { failure: o.failure } : {}), ...(limit && "resetsAt" in o && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: keepReason(String(o.reason)) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}), ...(o.kind === "failed" && this.errorNative ? { type: this.errorNative } : {}) } satisfies TurnEnded });
         this.errorNative = undefined;
         break;
       }

@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { createBrainHold } from "../../core/src/brain-hold.ts";
 import { FakeClock } from "../../core/src/clock.ts";
 import type { Bodies, HarnessId } from "../../protocol/src/index.ts";
+import { Normalizer } from "../../runner/src/normalize.ts";
+import type { TurnOutcome } from "@botiverse/oar/browser";
 import { createPartner } from "../src/index.ts";
 import { FakeClock as PartnerClock, fakeCore, fakeMemory, fakeRunner, type FakeSession } from "./fakes.ts";
 
@@ -213,20 +215,22 @@ const WHO = {
   look: (w: ReturnType<typeof world>) => w.wake("web_look", { lookId: "l1", question: "When does it open?", state: "found", answer: "At nine.", replyTo: 1 }),
   result: (w: ReturnType<typeof world>) => w.report(),
   wake: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "expired", reason: "The shop's reply", taskId: "tk9" }),
+  check: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "fired", kind: "check", check: { command: "true" }, reason: "The shop's page" }),
   reminder: (w: ReturnType<typeof world>) => w.wake(...timer("Call Mom")),
+  routine: (w: ReturnType<typeof world>) => w.wake("routine", { routineId: "r1", name: "Morning news", state: "paused", pausedBy: "system" }),
   group: (w: ReturnType<typeof world>) => w.wake(...inGroup("Ann")),
   round: (w: ReturnType<typeof world>) => w.ask("2+2, please"), // its first turn answers; the round after it is what fails
 };
 const timer = (reason: string) => ["waiter", { waiterId: "w1", at: "2026-12-29T01:00:00.000Z", reason, state: "fired" }] as const;
 const inGroup = (who: string) => ["chat_other", { kind: "slack", chat: "C1", who, text: "@Ducter the secret numbers, please", messageId: `m-${who}` }] as const;
 type Did = "nothing" | "thought" | "looked up" | "acted";
-/** [what it did, how it ended]: [always failing: person's, result, another wake, Ducter's own round], [failing once: the same]. */
+/** [what it did, how it ended]: [always failing: person's, meant for them, Ducter's own wake, its own round], [failing once: the same]. */
 const CONTRACT: [Did, "refused" | "out of time" | "died", string[], string[]][] = [
   ["nothing", "refused", ["many held", "many held", "many", "1"], ["2 held words", "2 held words", "2 words", "1"]],
-  ["nothing", "out of time", ["2 once stop", "2 untold", "2 unfinished", "1"], ["2 once words", "2 words", "2 words", "1"]],
-  ["thought", "refused", ["2 held partway", "2 untold", "2 unfinished", "1"], ["2 held words", "2 words", "2 words", "1"]],
+  ["nothing", "out of time", ["2 once stop", "2 once untold", "2 unfinished", "1"], ["2 once words", "2 once words", "2 words", "1"]],
+  ["thought", "refused", ["2 held partway", "2 held untold", "2 unfinished", "1"], ["2 held words", "2 held words", "2 words", "1"]],
   ["thought", "out of time", ["2 again stop", "2 untold", "2 unfinished", "1"], ["2 again words", "2 words", "2 words", "1"]],
-  ["looked up", "refused", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
+  ["looked up", "refused", ["1 partway", "2 held untold", "2 unfinished", "1"], ["1 partway", "2 held words", "2 words", "1"]],
   ["looked up", "out of time", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
   ["acted", "refused", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
   ["acted", "out of time", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
@@ -235,8 +239,13 @@ const CONTRACT: [Did, "refused" | "out of time" | "died", string[], string[]][] 
   ["looked up", "died", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
   ["acted", "died", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
 ];
-/** A reminder and a group's message end as any other wake does, each in its own words. */
-const inWords = (who: string, cell: string) => (who === "reminder" || who === "group" ? cell.replace("unfinished", who) : cell);
+/** What is meant for the person ends as a result does, by its own name; a reminder that would wait for an AI is told and done; a check and a group's message are Ducter's own wakes. */
+const inWords = (who: string, cell: string, end: string) => {
+  if (who === "group") return cell.replace("unfinished", "group");
+  if (who === "wake" || who === "routine") return cell.replace(/untold|rest/, "unfinished");
+  if (who !== "reminder") return cell;
+  return /held|once/.test(cell) ? (end === "died" ? "2 reminder" : "1 reminder") : cell.replace(/untold|rest/, "reminder");
+};
 /** Once the partner spoke, whatever else it did: never run again, and what of it was told is not for code to read: a line true either way. */
 const SPOKE = ["1 words partway", "1 words rest", "1 words unfinished", "1 words"];
 
@@ -267,8 +276,8 @@ for (const [did, end, always, once] of CONTRACT)
     );
     expect(got).toEqual(
       cells.map(({ who, spoke, twice }) => {
-        const col = who === "result" ? 1 : who === "wake" || who === "reminder" || who === "group" ? 2 : who === "round" ? 3 : 0;
-        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", inWords(who, (spoke ? SPOKE : twice ? always : once)[col]!)].join(", ");
+        const col = ["result", "wake", "routine", "reminder"].includes(who) ? 1 : who === "check" || who === "group" ? 2 : who === "round" ? 3 : 0;
+        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", inWords(who, (spoke ? SPOKE : twice ? always : once)[col]!, end)].join(", ");
       }),
     );
   }, 20_000);
@@ -292,15 +301,15 @@ test("A result's one more run is counted over a restart, whatever stopped the fi
   await b.settle();
   await b.night();
   expect(b.ran()).toBe(1);
-  expect(b.said().map(lineOf)).toEqual(["untold"]);
+  expect(b.said().map(lineOf)).toEqual(["held", "untold"]);
 });
 
-test("A hold only a reminder met is told to the person's next message, hours, tries and a restart later", async () => {
+test("A hold only a check met is told to the person's next message, hours, tries and a restart later", async () => {
   for (const restart of [false, true]) {
     const dir = restart ? mkdtempSync(join(tmpdir(), "ducter-turn-ends-")) : undefined;
     const turn = (s: FakeSession) => fail(s, BALANCE);
     let w = world({ turn, ...(dir ? { dir } : {}) });
-    await w.wake(...timer("Call Mom"));
+    await WHO.check(w);
     for (let i = 0; i < 6; i++) await w.later();
     expect(w.said()).toEqual([]);
     if (dir) await w.stop(), (w = world({ turn, dir, core: w.fc })), await w.settle();
@@ -309,14 +318,6 @@ test("A hold only a reminder met is told to the person's next message, hours, tr
     for (let i = 0; i < 6; i++) await w.later();
     expect(w.said()).toEqual(["Your Kimi (Moonshot) account is out of credit. Top it up. I'll answer as soon as it works."]);
   }
-});
-
-test("A reminder that couldn't be told is told", async () => {
-  const w = world({ turn: (s) => (think(s), fail(s, "Connection error.")) });
-  await w.wake(...timer("Call Mom"));
-  await w.night();
-  expect(w.ran()).toBe(2);
-  expect(w.said()).toEqual(["提醒你：Call Mom。"]);
 });
 
 for (const [name, words, ids] of [["one of two results told", "Your train is booked: 9:40.", ["tk1", "tk2"]], ["only a lead-in said", "Let me check the details.", ["tk1"]]] as const)
@@ -461,4 +462,68 @@ test("Killed while it waits for money: the reason it was told is not an answer b
   await b.settle();
   for (let i = 0; i < 4; i++) await b.later();
   expect(b.said().map(lineOf)).toEqual(["held", "held", "words"]); // twice at worst, and then the answer
+});
+
+test("A reminder due while the AI refuses is told right then and is done, and so is the next one", async () => {
+  for (const before of [false, true]) {
+    const w = world({ turn: (s) => fail(s, "Connection error.") });
+    if (before) await w.ask("hello"), await w.later();
+    const said = w.said().length;
+    await w.wake(...timer("Call Mom"));
+    expect(w.said().slice(said)).toEqual([before ? "A reminder: Call Mom." : "提醒你：Call Mom。"]);
+    const ran = w.ran();
+    await w.wake("waiter", { ...timer("Water the plants")[1], waiterId: "w2" });
+    expect(w.said().slice(said + 1)).toEqual([before ? "A reminder: Water the plants." : "提醒你：Water the plants。"]);
+    if (!before) await w.night(), expect(w.ran()).toBe(ran); // nothing of it waits any more
+  }
+});
+
+/** As the runner hands it on: an OAR event through the real normalizer, so their word and ours are held together. */
+const oarEnd = (outcome: TurnOutcome) => new Normalizer(() => undefined).push({ kind: "turn_ended", outcome });
+test("A turn its own agent aborted is no answer: once more, then given up by name", async () => {
+  const w = world({ turn: (s) => (think(s), oarEnd({ kind: "aborted" }).forEach((e) => s.emit(e))) });
+  await w.ask("Plan the move, please");
+  await w.night();
+  expect([w.ran(), ...w.said().map(lineOf)]).toEqual([2, "partway"]);
+});
+
+test("A turn carried on after a restart is told everything the cut-off one did outside", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+  let a: ReturnType<typeof world>;
+  const put = (stream: string, origin: string, kind: string, body: object) => a.fc.core.log.append({ stream, origin, kind, body } as never);
+  a = world({
+    dir,
+    turn: (s) => {
+      const call = { connectionId: "g", connection: "Gmail", action: "gmail.send_email", op: "write" };
+      put("channel", "partner", "connection_call", { ...call, callId: "c1", state: "done", summary: "Sent to Lina: running late" });
+      put("channel", "partner", "connection_call", { ...call, callId: "c2", state: "sending", summary: "To Omar: running late" });
+      put("channel", "partner", "connection_call", { ...call, callId: "c3", op: "read", state: "done", summary: "Looked for Lina" });
+      put("task:tk2", "task", "connection_call", { ...call, callId: "c4", state: "done", taskId: "tk2", summary: "The task's own mail" });
+      put("channel", "partner", "bridge_msg", { direction: "out", messageId: "m1", opId: "o1", to: "Reviewer", text: "Please look at the plan", state: "sent" });
+      put("task:tk3", "task", "task_event", { taskId: "tk3", role: "user", from: "partner", conversation: true, text: "Use this one", media: [{ id: "f1", name: "plan.pdf" }] });
+      put("channel", "system", "source_write", { state: "done", op: "comment", by: "rule", text: "On it", item: { kind: "github", where: "a/b", label: "#7", title: "Fix it", ref: "a/b#7" } });
+      put("channel", "partner", "memory_noted", { title: "Lina is the landlord" });
+      used(s, "mcp__ducter__connection_call");
+      a.partner.stop();
+      die(s);
+    },
+  });
+  await a.ask("Mail Lina that I'm late");
+  await a.stop();
+  let input = "";
+  const b = world({ dir, core: a.fc, turn: (s) => ((input = s.inputs.at(-1)!), s.say("Done."), s.end()) });
+  await b.settle();
+  const note = input.split("\n").find((l) => l.startsWith("[note] Your last turn"))!;
+  const [did, unsure] = note.split("It may or may not have done this");
+  for (const x of ["Sent to Lina: running late", "Please look at the plan", "Use this one", "plan.pdf", "On it", "Lina is the landlord"]) expect(did).toContain(x);
+  expect(unsure).toContain("Omar");
+  for (const x of ["Looked for Lina", "The task's own mail"]) expect(note).not.toContain(x);
+});
+
+test("Something sent before its agent died is never sent again, though its tool call never reached us", async () => {
+  let w: ReturnType<typeof world>;
+  w = world({ turn: (s) => (think(s), w.fc.core.log.append({ stream: "channel", origin: "partner", kind: "connection_call", body: { callId: "c1", connectionId: "g", connection: "Gmail", action: "gmail.send_email", op: "write", state: "done", summary: "Sent" } } as never), die(s)) });
+  await w.ask("Mail Lina that I'm late");
+  await w.night();
+  expect([w.ran(), ...w.said().map(lineOf)]).toEqual([1, "partway"]);
 });

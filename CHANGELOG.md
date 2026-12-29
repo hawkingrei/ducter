@@ -12,12 +12,14 @@ en: When your partner's AI can't answer, it says why and what to do
   the one thing to do, with a button to the right settings when that is where the fix is. **See why** shows the provider's own
   words. Before, it only said that the AI "isn't working right now". (#980)
 - Kimi retired the model Ducter used to pick. If you never chose a model yourself, your partner moves to Kimi K3.1 Pro, says
-  so once and answers the same message. Kimi charges two to two and a half times as much for it. A model you picked stays yours: you
-  are told, and you decide.
+  so once and answers the same message. Kimi charges two to two and a half times as much for it. When K3.1 Pro is gone too, it
+  goes on to Kimi K3, at three to nearly four times the old price. A model you picked stays yours: you are told, and you decide.
 - A key pasted or a model picked to fix it answers what was waiting right away.
 - When no answer comes in time, it tries once more and then tells you. Before, the message could end without a word.
-- If the AI's own program crashes or Ducter restarts in the middle of an answer, your message is no longer lost: it is taken up
-  again. A reminder that comes due while the AI is down still reaches you.
+- If Ducter restarts in the middle of an answer, your message is taken up again, and your partner knows what it had already
+  done for it. If the AI's own program crashes, it is taken up again too, or, when your partner had already looked something
+  up or done something, you are told that it stopped.
+- A reminder that comes due while the AI is down reaches you right then. A routine or a task's result that has to wait says why.
 - If work stops partway, you hear that it did and why. When a task's result couldn't be told, one line points to the task.
 
 **Updates that check themselves**

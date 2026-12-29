@@ -33,8 +33,9 @@ The Mac app runs the same check-up by itself when it starts, and shows only what
 
 The line says what went wrong and the one thing to do; **See why** under it shows what the AI
 service itself said, without anything that could be a key or an address. What you sent is kept, and
-answered in order once it works. When it stops after it already did something, it says so and doesn't start
-over by itself: tell it when to carry on.
+answered in order once it works. A reminder that comes due meanwhile reaches you right then. When it
+stops after it already looked something up or did something, it says so and doesn't start over by
+itself: tell it when to carry on.
 
 - **Didn't accept the API key.** Paste a new one in **Settings › Partner**. A key from the same service is used at
   once. A key from another service takes over when no other AI can answer; otherwise it's kept for tasks, and

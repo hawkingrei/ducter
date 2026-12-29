@@ -152,13 +152,25 @@ async function moved(from: Side, to: Side) {
   await talk(to, `still here ${++n}`);
 }
 
-/** Never two: looked at all the time, whatever a test does. */
+/** What the old one was told at its start is in this folder's Log: it is that Ducter, not an empty one somebody chose to start here. */
+const isThatOne = (s: Side) => {
+  try {
+    return events(s).some((e) => e.includes("the blue door"));
+  } catch {
+    return false; // no Log there yet, or its folder is being put in place
+  }
+};
+/**
+ * Never two of the same Ducter: looked at all the time, whatever a test does. The old one answers as home before and
+ * after the new one does on the moved Log, so it was home at that moment too, not only near it.
+ */
 async function watch() {
   while (watching) {
     const a = await isHome("old").catch(() => false);
     // Before the move its folder isn't there, and what answers on the port is another test's.
     const b = a && existsSync(data("new")) && (await isHome("new").catch(() => false));
-    if (b && (await isHome("old").catch(() => false))) both.push(new Date().toISOString());
+    // The Log is read last, and only when both answer: opened while a Ducter starts, it would lock that one out.
+    if (b && (await isHome("old").catch(() => false)) && isThatOne("new")) both.push(new Date().toISOString());
     await Bun.sleep(15);
   }
 }
