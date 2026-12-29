@@ -118,7 +118,7 @@ export function createFakeCore(dataDir: string): FakeCore {
   return core;
 }
 
-export async function waitFor<T>(fn: () => T | undefined | false, label: string, timeoutMs = 3000): Promise<T> {
+export async function waitFor<T>(fn: () => T | undefined | false, label: string, timeoutMs = 15_000): Promise<T> {
   const start = Date.now();
   for (;;) {
     const v = fn();

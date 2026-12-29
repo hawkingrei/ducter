@@ -2,10 +2,9 @@
 // (1180), and its leaf and title share a top line. Rendered in headless Chrome against the real
 // app.css; the static markup is the component's tree (test/cal-card.test.tsx reads the real one).
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 const title = "和 Lina 对一下 HawDB 发布和这周所有市场材料";
@@ -50,54 +49,19 @@ const page = (widths: number[], viewport: number) =>
   }
   </script></body></html>`;
 
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [
-    process.env.CHROME_PATH,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-  ].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  return undefined;
-}
-
-const browser = chrome();
 const run = (widths: number[], viewport: number) => {
-  const dir = mkdtempSync(join(tmpdir(), "ducter-cal-geometry-"));
-  const file = join(dir, "cal.html");
-  const profile = join(dir, "profile");
-  try {
-    writeFileSync(file, page(widths, viewport));
-    const r = spawnSync(browser!, [
-      "--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--hide-scrollbars",
-      "--user-data-dir=" + profile, "--window-size=" + viewport + ",1600",
-      "--virtual-time-budget=2000", "--dump-dom", "file://" + file,
-    ], { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-    const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(r.stdout ?? "");
-    if (!m) throw new Error(`Chrome drew no result: ${(r.stderr ?? "").slice(-800)}`);
-    return JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { widths: number[]; viewport: number; bad: { w: number; why: string }[] };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  return drawn<{ widths: number[]; viewport: number; bad: { w: number; why: string }[] }>(page(widths, viewport), { width: viewport, height: 1600 });
 };
 
-if (!browser) {
-  test.skip("the calendar card fits its widths (no Chrome or Chromium here)", () => {});
-} else {
-  describe("the calendar card's geometry (D642)", () => {
-    test("320, 390 and 430: no overflow, the leaf and title on one top line", () => {
-      const got = run([320, 390, 430], 500);
-      expect(got.widths).toEqual([320, 390, 430]);
-      expect(got.bad).toEqual([]);
-    });
-    test("1180: the conversation's widest column, still one card", () => {
-      const got = run([1180], 1180);
-      expect(got.widths).toEqual([1180]);
-      expect(got.bad).toEqual([]);
-    });
+describe("the calendar card's geometry (D642)", () => {
+  rendered("320, 390 and 430: no overflow, the leaf and title on one top line", async () => {
+    const got = await run([320, 390, 430], 500);
+    expect(got.widths).toEqual([320, 390, 430]);
+    expect(got.bad).toEqual([]);
   });
-}
+  rendered("1180: the conversation's widest column, still one card", async () => {
+    const got = await run([1180], 1180);
+    expect(got.widths).toEqual([1180]);
+    expect(got.bad).toEqual([]);
+  });
+});

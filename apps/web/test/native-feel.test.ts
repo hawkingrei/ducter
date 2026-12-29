@@ -8,11 +8,10 @@
 //     with a mouse and with touch (`pointer: coarse`, the phone apps).
 //  3. Edges: the page never rubber-bands as a whole, and nothing flashes grey on a tap.
 import { describe, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isZoomed, unzoom, VIEWPORT } from "../src/zoom.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const web = join(import.meta.dir, "..");
 const css = readFileSync(join(web, "static/app.css"), "utf8");
@@ -84,16 +83,7 @@ describe("chrome is not text, content is", () => {
     expect([...names].sort()).toEqual([...listed].sort());
   });
 
-  test("under the real app.css, with a mouse and with touch", async () => {
-    const CHROME_BIN = [
-      process.env.CHROME_PATH,
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "/Applications/Chromium.app/Contents/MacOS/Chromium",
-      `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-      "/usr/bin/google-chrome",
-      "/usr/bin/chromium",
-    ].find((p): p is string => !!p && existsSync(p));
-    if (!CHROME_BIN) return;
+  rendered("under the real app.css, with a mouse and with touch", async () => {
     const built = await Bun.build({
       entrypoints: [join(import.meta.dir, "native-feel-probe.tsx")],
       target: "browser",
@@ -102,102 +92,51 @@ describe("chrome is not text, content is", () => {
       define: { "process.env.NODE_ENV": '"production"' },
     });
     if (!built.success) throw new AggregateError(built.logs, "the probe didn't build");
-    const dir = mkdtempSync(join(tmpdir(), "ducter-native-feel-"));
-    writeFileSync(join(dir, "probe.js"), await built.outputs[0]!.text());
-    writeFileSync(
-      join(dir, "probe.html"),
-      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="${VIEWPORT}"><style>${css}</style></head><body><div id="app"></div><script type="module" src="probe.js"></script></body></html>`,
-    );
-    const proc = spawn(CHROME_BIN, [
-      "--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check",
-      "--allow-file-access-from-files", "--remote-debugging-port=0", `--user-data-dir=${join(dir, "profile")}`, "about:blank",
-    ], { stdio: "ignore" });
-    try {
-      // Chrome picks its own port and writes it to DevToolsActivePort (a random port can be taken,
-      // D663); a loaded CI runner can take well over 10 s to start it.
-      let wsUrl = "";
-      for (let i = 0; i < 300 && !wsUrl; i++) {
-        try {
-          const [p, path] = readFileSync(join(dir, "profile", "DevToolsActivePort"), "utf8").split("\n");
-          if (p && path) wsUrl = `ws://127.0.0.1:${p.trim()}${path.trim()}`;
-        } catch {}
-        if (!wsUrl) await Bun.sleep(100);
+    const js = await built.outputs[0]!.text();
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="${VIEWPORT}"><style>${css}</style></head><body><div id="app"></div><script type="module" src="probe.js"></script></body></html>`;
+    const read = (touch: boolean) => `(() => {
+      const sel = (el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect;
+      // Every element in a control that holds words of its own (a text node with letters).
+      const worded = (root) => [root, ...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+      const out = { coarse: matchMedia('(pointer: coarse)').matches, missing: [], chrome: [], content: {} };
+      for (const name of ${JSON.stringify([...CHROME, ...CHROME_TOUCH])}) {
+        const box = document.querySelector('[data-c="' + name + '"]');
+        if (!box || !box.firstElementChild) { out.missing.push(name); continue; }
+        const touchOnly = ${JSON.stringify(CHROME_TOUCH)}.includes(name);
+        if (touchOnly && !${touch}) continue;
+        for (const el of worded(box)) if (sel(el) !== 'none') out.chrome.push(name + ' <' + el.tagName.toLowerCase() + ' class="' + el.className + '"> ' + sel(el));
       }
-      if (!wsUrl) throw new Error("headless Chrome did not start in 30 s");
-      const ws = new WebSocket(wsUrl);
-      await new Promise<void>((ok, bad) => ((ws.onopen = () => ok()), (ws.onerror = () => bad(new Error("ws")))));
-      let id = 0;
-      const pend = new Map<number, { ok: (v: any) => void; bad: (e: Error) => void }>();
-      ws.onmessage = (m) => {
-        const msg = JSON.parse(String(m.data));
-        const p = msg.id && pend.get(msg.id);
-        if (p) (pend.delete(msg.id), msg.error ? p.bad(new Error(JSON.stringify(msg.error))) : p.ok(msg.result));
+      const pick = {
+        Field: '[data-c=Field] input', TextBox: '[data-c=TextBox] textarea, [data-c=TextBox] input', FindField: '[data-c=FindField] input',
+        NumberField: '[data-c=NumberField] input', CodeToCopy: '[data-c=CodeToCopy] code', AskText: '[data-c=AskText] .ask-said',
+        CodeChip: '[data-c=CodeChip] code', selectWords: '#select-words', fileCode: '#file-code .tx', doc: '#doc p', docHead: '#doc h1',
+        transcript: '#transcript p', composer: '#composer', bubble: '#bubble-md p', bubbleCode: '#bubble-code pre', plain: '#plain',
       };
-      const raw = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
-        new Promise<any>((ok, bad) => {
-          const n = ++id;
-          pend.set(n, { ok, bad });
-          ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
-        });
-      const read = (touch: boolean) => `(() => {
-        const sel = (el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect;
-        // Every element in a control that holds words of its own (a text node with letters).
-        const worded = (root) => [root, ...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
-        const out = { coarse: matchMedia('(pointer: coarse)').matches, missing: [], chrome: [], content: {} };
-        for (const name of ${JSON.stringify([...CHROME, ...CHROME_TOUCH])}) {
-          const box = document.querySelector('[data-c="' + name + '"]');
-          if (!box || !box.firstElementChild) { out.missing.push(name); continue; }
-          const touchOnly = ${JSON.stringify(CHROME_TOUCH)}.includes(name);
-          if (touchOnly && !${touch}) continue;
-          for (const el of worded(box)) if (sel(el) !== 'none') out.chrome.push(name + ' <' + el.tagName.toLowerCase() + ' class="' + el.className + '"> ' + sel(el));
-        }
-        const pick = {
-          Field: '[data-c=Field] input', TextBox: '[data-c=TextBox] textarea, [data-c=TextBox] input', FindField: '[data-c=FindField] input',
-          NumberField: '[data-c=NumberField] input', CodeToCopy: '[data-c=CodeToCopy] code', AskText: '[data-c=AskText] .ask-said',
-          CodeChip: '[data-c=CodeChip] code', selectWords: '#select-words', fileCode: '#file-code .tx', doc: '#doc p', docHead: '#doc h1',
-          transcript: '#transcript p', composer: '#composer', bubble: '#bubble-md p', bubbleCode: '#bubble-code pre', plain: '#plain',
-        };
-        for (const [k, q] of Object.entries(pick)) { const el = document.querySelector(q); out.content[k] = el ? sel(el) : 'missing'; }
-        return out;
-      })()`;
-      for (const touch of [false, true]) {
-        const { targetId } = await raw("Target.createTarget", { url: "about:blank" });
-        const { sessionId } = await raw("Target.attachToTarget", { targetId, flatten: true });
-        const sc = (m: string, p: Record<string, unknown> = {}) => raw(m, p, sessionId);
-        await sc("Page.enable");
-        await sc("Runtime.enable");
-        await sc("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: touch });
-        if (touch) await sc("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-        await sc("Page.navigate", { url: `file://${join(dir, "probe.html")}` });
-        let r: any;
-        for (let i = 0; i < 50; i++) {
-          await Bun.sleep(100);
-          r = (await sc("Runtime.evaluate", { expression: `window.__ready ? ${read(touch)} : null`, returnByValue: true })).result?.value;
-          if (r) break;
-        }
-        expect(r, "the probe never drew").toBeTruthy();
-        const how = touch ? "touch" : "mouse";
-        expect(r.coarse, `${how}: pointer: coarse`).toBe(touch);
-        expect(r.missing, `${how}: controls the probe didn't draw`).toEqual([]);
-        expect(r.chrome, `${how}: selectable chrome`).toEqual([]);
-        const c = r.content as Record<string, string>;
-        for (const k of ["Field", "TextBox", "FindField", "NumberField", "AskText", "selectWords", "fileCode", "doc", "docHead", "transcript", "composer"])
-          expect([how, k, c[k] === "text" || c[k] === "auto" ? "selectable" : c[k]]).toEqual([how, k, "selectable"]);
-        // A code to copy is picked whole (D599), a code chip is code.
-        expect([how, c.CodeToCopy]).toEqual([how, "all"]);
-        expect([how, c.CodeChip === "none" || c.CodeChip === "missing" ? c.CodeChip : "ok"]).toEqual([how, "ok"]);
-        // A partner's message: selectable with a mouse (D236's part, #307's Quote); on a touch screen a long press is
-        // Ducter's own menu and 选择文字 / Select text gives the words their own sheet (D254), where Quote lives too.
-        expect([how, "bubble", c.bubble]).toEqual([how, "bubble", touch ? "none" : "auto"]);
-        expect([how, "bubble code", c.bubbleCode]).toEqual([how, "bubble code", touch ? "none" : "auto"]);
-        // Plain words of the app's own (an empty state, a heading): deny by default on a touch screen.
-        expect([how, "plain", c.plain]).toEqual([how, "plain", touch ? "none" : "auto"]);
-        await raw("Target.closeTarget", { targetId });
-      }
-      ws.close();
-    } finally {
-      proc.kill();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 60000);
+      for (const [k, q] of Object.entries(pick)) { const el = document.querySelector(q); out.content[k] = el ? sel(el) : 'missing'; }
+      return out;
+    })()`;
+    for (const touch of [false, true]) await withChrome(async (tab) => {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: touch });
+      if (touch) await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      writeFileSync(join(tab.dir, "probe.js"), js);
+      await tab.show(html, "window.__ready");
+      const r = await tab.probe(read(touch));
+      const how = touch ? "touch" : "mouse";
+      expect(r.coarse, `${how}: pointer: coarse`).toBe(touch);
+      expect(r.missing, `${how}: controls the probe didn't draw`).toEqual([]);
+      expect(r.chrome, `${how}: selectable chrome`).toEqual([]);
+      const c = r.content as Record<string, string>;
+      for (const k of ["Field", "TextBox", "FindField", "NumberField", "AskText", "selectWords", "fileCode", "doc", "docHead", "transcript", "composer"])
+        expect([how, k, c[k] === "text" || c[k] === "auto" ? "selectable" : c[k]]).toEqual([how, k, "selectable"]);
+      // A code to copy is picked whole (D599), a code chip is code.
+      expect([how, c.CodeToCopy]).toEqual([how, "all"]);
+      expect([how, c.CodeChip === "none" || c.CodeChip === "missing" ? c.CodeChip : "ok"]).toEqual([how, "ok"]);
+      // A partner's message: selectable with a mouse (D236's part, #307's Quote); on a touch screen a long press is
+      // Ducter's own menu and 选择文字 / Select text gives the words their own sheet (D254), where Quote lives too.
+      expect([how, "bubble", c.bubble]).toEqual([how, "bubble", touch ? "none" : "auto"]);
+      expect([how, "bubble code", c.bubbleCode]).toEqual([how, "bubble code", touch ? "none" : "auto"]);
+      // Plain words of the app's own (an empty state, a heading): deny by default on a touch screen.
+      expect([how, "plain", c.plain]).toEqual([how, "plain", touch ? "none" : "auto"]);
+    }, { args: ["--allow-file-access-from-files"] });
+  });
 });

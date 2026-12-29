@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DROPS, FIT_MARGIN, dropsAt, fitLevel } from "../src/composer-fit.ts";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -84,8 +84,7 @@ window.__row = () => {
 type Row = { drop: string; hints: boolean; ring: boolean; agent: boolean; effort: boolean; modelCut: boolean; oneLine: boolean; centres: number[]; inside: boolean };
 
 describe("D929: the rendered row", () => {
-  test("one line, one centre, and what is shown always follows the order, zh and en at 320 to 1000", async () => {
-    if (!CHROME) return; // a machine without Chrome skips the rendered geometry tests
+  rendered("one line, one centre, and what is shown always follows the order, zh and en at 320 to 1000", async () => {
     const js = await bundle();
     const langs = [
       { lang: "zh", agent: "Antigravity", model: "gemini-3.8-pro-preview", effort: "高", ring: "上下文", hints: ["能做的", "输入"] as [string, string] },
@@ -120,5 +119,5 @@ describe("D929: the rendered row", () => {
         }
       }
     });
-  }, 60_000);
+  });
 });

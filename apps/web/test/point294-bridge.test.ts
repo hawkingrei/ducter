@@ -8,20 +8,8 @@
 // a closed shadow root on the page's own tokens (checked by the host's presence
 // and position here; the look is the shots' business).
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
 import { APP_POINT_HTML_MAX, APP_POINT_TEXT_MAX, appDocument } from "@ducter/protocol";
-
-const CHROME = [
-  process.env.CHROME_PATH,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-].find((p): p is string => !!p && existsSync(p));
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const DRIVER = `
 var wins=[],out=null;
@@ -32,8 +20,8 @@ var tap=function(x,y){document.dispatchEvent(new PointerEvent("pointerdown",{cli
 document.dispatchEvent(new PointerEvent("pointerup",{clientX:x,clientY:y,bubbles:true,button:0}));};
 var key=function(k,o){o=o||{};document.dispatchEvent(new KeyboardEvent("keydown",{key:k,bubbles:true,cancelable:true,isComposing:!!o.isComposing,keyCode:o.keyCode||0}));};
 var step=function(fn){return new Promise(function(res){setTimeout(function(){fn();res();},30);});};
-var fail=function(e){out.textContent="ERR: "+(e&&e.stack||e)+" BODY:"+document.body.innerHTML.slice(0,200)+" TOTAL:"+String(!!document.getElementById("total"))+" EMBER:"+String(!!document.getElementById("ember123"))+" LONG:"+String(!!document.querySelector(".long"))+" WINS:"+JSON.stringify(wins.map(function(m){return m.t;}))};
-out=document.createElement("pre");out.id="out";document.body.appendChild(out);
+var fail=function(e){out.textContent=JSON.stringify("ERR: "+(e&&e.stack||e)+" BODY:"+document.body.innerHTML.slice(0,200)+" TOTAL:"+String(!!document.getElementById("total"))+" EMBER:"+String(!!document.getElementById("ember123"))+" LONG:"+String(!!document.querySelector(".long"))+" WINS:"+JSON.stringify(wins.map(function(m){return m.t;})))};
+out=document.createElement("pre");out.id="result";document.body.appendChild(out);
 function waitFor(fn,ms){return new Promise(function(res,rej){var t=Date.now();var iv=setInterval(function(){var v;try{v=fn();}catch(e){v=null;}if(v){clearInterval(iv);return res(v);}if(Date.now()-t>(ms||5000)){clearInterval(iv);rej(new Error("waitFor timeout"));}},20);});}
 // Turn 点选 on once, the way the host would (the bridge accepts only its own app's messages).
 window.postMessage({ducterApp:"a1",t:"pointing",on:true},"*");
@@ -53,8 +41,7 @@ out.textContent=JSON.stringify({hostFixed:window.__hostFixed,padOn:window.__padO
 .catch(fail);
 `;
 
-test("the bridge: point on, hover, three pins, Esc (never mid-IME), the payload's caps", () => {
-  if (!CHROME) return; // no Chrome here: this is CI's and the shot runner's; the rules are unit-tested
+rendered("the bridge: point on, hover, three pins, Esc (never mid-IME), the payload's caps", async () => {
   const doc = appDocument(
     { id: "a1", name: "北京出差花销", html: `<main class="k-app">
   <section class="k-sum" id="total" aria-label="这个月的花销">
@@ -67,17 +54,8 @@ test("the bridge: point on, hover, three pins, Esc (never mid-IME), the payload'
 </main>`, data: {} },
     { transport: "message", dark: false, lang: "zh-CN" },
   );
-  const dir = mkdtempSync(join(tmpdir(), "point294-"));
-  const file = join(dir, "index.html");
-  writeFileSync(file, doc.replace("</body></html>", `<script>${DRIVER}</script></body></html>`));
-  const prof = mkdtempSync(join(tmpdir(), "point294p-"));
-  const run = spawnSync(CHROME, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(prof, "profile")}`, "--virtual-time-budget=8000", "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(prof, { recursive: true, force: true });
-  if (run.status !== 0) throw new Error(`chrome: ${run.stderr.slice(0, 800)}`);
-  const m = /<pre id="out">([\s\S]*?)<\/pre>/.exec(run.stdout);
-  if (!m?.[1] || m[1].startsWith("ERR")) throw new Error(`no result: ${m?.[1] ?? run.stdout.slice(0, 600)}`);
-  const r = JSON.parse(m[1]);
+  const r = await drawn<any>(doc.replace("</body></html>", `<script>${DRIVER}</script></body></html>`), { width: 800, height: 600 });
+  if (typeof r === "string") throw new Error(r);
   expect(r.hostFixed).toBe(true);
   expect(r.afterIME).toBe(0); // the composing Esc never left
   expect(r.ended).toBe(1); // the real Esc left, once
@@ -105,7 +83,7 @@ var move=function(x,y){document.dispatchEvent(new PointerEvent("pointermove",{cl
 var down=function(x,y){document.dispatchEvent(new PointerEvent("pointerdown",{clientX:x,clientY:y,bubbles:true,button:0,pointerType:"mouse"}));};
 var up=function(x,y){document.dispatchEvent(new PointerEvent("pointerup",{clientX:x,clientY:y,bubbles:true,button:0,pointerType:"mouse"}));};
 var step=function(fn,ms){return new Promise(function(res){setTimeout(function(){fn();res();},ms||45);});};
-out=document.createElement("pre");out.id="out";document.body.appendChild(out);
+out=document.createElement("pre");out.id="result";document.body.appendChild(out);
 function waitFor(fn,ms){return new Promise(function(res,rej){var t=Date.now();var iv=setInterval(function(){var v;try{v=fn();}catch(e){v=null;}if(v){clearInterval(iv);return res(v);}if(Date.now()-t>(ms||5000)){clearInterval(iv);rej(new Error("waitFor timeout"));}},20);});}
 window.postMessage({ducterApp:"a1",t:"pointing",on:true},"*");
 waitFor(function(){return window.__ptRoot;})
@@ -182,11 +160,10 @@ waitFor(function(){return window.__ptRoot;})
     });
   });
 })
-.catch(function(e){out.textContent="ERR: "+(e&&e.stack||e);});
+.catch(function(e){out.textContent=JSON.stringify("ERR: "+(e&&e.stack||e));});
 `;
 
-test("the bridge: marquee selection, no duplicate pin, single delete, clear all, edge flip, and Done", () => {
-  if (!CHROME) return;
+rendered("the bridge: marquee selection, no duplicate pin, single delete, clear all, edge flip, and Done", async () => {
   const doc = appDocument(
     {
       id: "a1",
@@ -203,17 +180,8 @@ test("the bridge: marquee selection, no duplicate pin, single delete, clear all,
     },
     { transport: "message", dark: false, lang: "zh-CN" },
   );
-  const dir = mkdtempSync(join(tmpdir(), "point294ux-"));
-  const file = join(dir, "index.html");
-  writeFileSync(file, doc.replace("</body></html>", `<script>${DRIVER_UX}</script></body></html>`));
-  const prof = mkdtempSync(join(tmpdir(), "point294uxp-"));
-  const run = spawnSync(CHROME, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(prof, "profile")}`, "--virtual-time-budget=8000", "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
-  try { rmSync(dir, { recursive: true, force: true }); } catch {}
-  try { rmSync(prof, { recursive: true, force: true }); } catch {}
-  if (run.status !== 0) throw new Error(`chrome: ${run.stderr.slice(0, 800)}`);
-  const m = /<pre id="out">([\s\S]*?)<\/pre>/.exec(run.stdout);
-  if (!m?.[1] || m[1].startsWith("ERR")) throw new Error(`no result: ${m?.[1] ?? run.stdout.slice(0, 600)}`);
-  const r = JSON.parse(m[1]);
+  const r = await drawn<any>(doc.replace("</body></html>", `<script>${DRIVER_UX}</script></body></html>`), { width: 800, height: 600 });
+  if (typeof r === "string") throw new Error(r);
   expect(r.afterMarquee).toEqual({ count: 2, beads: ["1", "2"] });
   expect(r.afterDupClick).toBe(2);
   expect(r.editingAfterSwitch).toBe("1");

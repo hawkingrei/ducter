@@ -120,8 +120,10 @@ const HELPER_JSON = {
   helpers: HEL_ENDS.filter((k) => k.kind === "helper").map(HELPER),
 };
 
-/** The old home's records: helpers.json, task_open + task_loop, routine + its run. No Keep yet. */
-export function seedEnds(dataDir: string): void {
+/** The old home's records: helpers.json, task_open + task_loop, routine + its run. No Keep yet.
+ *  `loops: false` leaves out the three loops: their rounds go off every ten minutes of the fake clock (some
+ *  1,300 in three days, each written to the Log), so a test about a routine over days goes without them. */
+export function seedEnds(dataDir: string, o: { loops?: boolean } = {}): void {
   writeFileSync(join(dataDir, "helpers.json"), JSON.stringify(HELPER_JSON, null, 2) + "\n", { mode: 0o600 });
   const log = openLog({ path: join(dataDir, "ducter.db"), persona: "default" });
   const task = (taskId: string, title: string, brief: string, attention: Bodies["task_state"]["attention"]) => {
@@ -130,6 +132,7 @@ export function seedEnds(dataDir: string): void {
   };
   for (const k of HEL_ENDS) {
     if (k.kind === "loop") {
+      if (o.loops === false) continue;
       task(k.id, k.title, k.said, "blocked");
       const b: TaskLoopBody = { taskId: k.id, state: "on", reason: k.title, everyMs: 45 * MIN, rhythmBy: "task", since: at(-60 * 24), by: "brief", ...(k.until ? { until: k.until } : {}) };
       log.append({ stream: `task:${k.id}`, origin: "system", kind: "task_loop", body: b });

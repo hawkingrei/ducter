@@ -3,33 +3,11 @@
 // and nothing scrolls sideways. Rendered under the real app.css in headless Chrome; the Mac has
 // the same check at 1150 (mem_seen_test.go).
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
-
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [
-    process.env.CHROME_PATH,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-  ].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
-    const found = Bun.which(n);
-    if (found) return found;
-  }
-  return undefined;
-}
 
 const LONG = "A very long memory title that should wrap inside the column and never run past the page at three hundred and ninety pixels wide";
 const TITLE = (s: string) => `<span class="lbl">${s}</span>`;
@@ -94,42 +72,8 @@ test("the action is the muted quiet style, and the head and rows start on one ed
   expect(block(".recalled-title")).toMatch(/overflow-wrap:\s*anywhere/);
 });
 
-const browser = chrome();
-if (!browser) {
-  test.skip("the recalled line fits 390 and 1150 (no Chrome or Chromium here)", () => {});
-} else {
-  test("the recalled line fits 390 and 1150 (rendered in Chrome)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ducter-mem-seen-"));
-    const file = join(dir, "mem-seen.html");
-    const profile = join(dir, "profile");
-    try {
-      writeFileSync(file, html);
-      const run = spawnSync(
-        browser,
-        [
-          "--headless=new", "--use-mock-keychain",
-          "--disable-gpu",
-          "--no-sandbox",
-          "--disable-crash-reporter",
-          "--no-first-run",
-          "--no-default-browser-check",
-          "--hide-scrollbars",
-          `--user-data-dir=${profile}`,
-          "--virtual-time-budget=2000",
-          "--window-size=500,1200",
-          "--dump-dom",
-          `file://${file}`,
-        ],
-        { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 },
-      );
-      const out = `${run.stdout ?? ""}`;
-      const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-      if (!m) throw new Error(`Chrome drew no result (status ${run.status}):\n${out.slice(-1200)}\n${run.stderr?.slice(-1200) ?? ""}`);
-      const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { widths: string[]; bad: { w: string; why: string }[] };
-      expect(got.widths).toEqual(["390", "1150"]);
-      expect(got.bad).toEqual([]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-}
+rendered("the recalled line fits 390 and 1150 (rendered in Chrome)", async () => {
+  const got = await drawn<{ widths: string[]; bad: { w: string; why: string }[] }>(html, { width: 500, height: 1200 });
+  expect(got.widths).toEqual(["390", "1150"]);
+  expect(got.bad).toEqual([]);
+});

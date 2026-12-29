@@ -1,21 +1,13 @@
 // D1128: the way back floats over the transcript, in the conversation and in an opened task: the
 // transcript is as tall with it as without, so nothing moves as it comes and goes. The real client.
 //   DUCTER_SHOTS=<dir> also takes the pictures (DEMO_LANG, DARK=1).
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { afterAll, beforeAll, describe, expect } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { CHROME, rendered, withChrome } from "./chrome-probe.ts";
+import { type Demo, startDemo } from "./demo.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise<number>((ok) => {
-  const s = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = s.address() as { port: number };
-    s.close(() => ok(port));
-  });
-});
 
 /** The scroller of the view, how tall it is, and the way back over it. */
 const SEEN = (pane: string, btn: string) => `(() => {
@@ -28,26 +20,17 @@ const SEEN = (pane: string, btn: string) => `(() => {
 type Seen = { tall: number; room: number; bottom: number; btn?: { top: number; bottom: number; right: number; wide: number; hit: boolean } } | null;
 
 describe.if(!!CHROME)("the way back floats", () => {
-  const dir = mkdtempSync(join(tmpdir(), "way-back-"));
   const lang = process.env.DEMO_LANG ?? "zh";
-  let kid: ChildProcess;
+  let demo: Demo | undefined;
   let url = "";
   beforeAll(async () => {
-    const port = await freePort();
-    kid = spawn("bun", [join(import.meta.dir, "../demo-sidebar.ts")], { env: { ...process.env, GH_CONFIG_DIR: dir, DUCTER_PORT: String(port), DUCTER_DATA_DIR: mkdtempSync(join(dir, "home")), DEMO_LANG: lang, DEMO_MEM: "none", DEMO_STATE: "focus", DEMO_TALK: "1" }, stdio: "ignore" });
-    url = `http://127.0.0.1:${port}`;
-    for (let i = 0; !(await fetch(`${url}/health`).then((r) => r.ok, () => false)); i++) {
-      if (i > 500) throw new Error("the demo did not start");
-      await sleep(100);
-    }
+    demo = await startDemo("demo-sidebar.ts", { DEMO_LANG: lang, DEMO_MEM: "none", DEMO_STATE: "focus", DEMO_TALK: "1" });
+    url = demo.url;
   }, 60_000);
-  afterAll(() => {
-    kid?.kill("SIGKILL");
-    rmSync(dir, { recursive: true, force: true });
-  });
+  afterAll(() => demo?.stop());
 
   for (const w of [320, 390, 1000, 1400]) {
-    test(`${w}: the transcript keeps its height`, async () => {
+    rendered(`${w}: the transcript keeps its height`, async () => {
       await withChrome(async (tab) => {
         const shots = process.env.DUCTER_SHOTS;
         const phone = w < 1000;
@@ -100,6 +83,6 @@ describe.if(!!CHROME)("the way back floats", () => {
           }
         }
       });
-    }, 60_000);
+    });
   }
 });

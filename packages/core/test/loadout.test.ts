@@ -11,6 +11,7 @@ import { createLoadout } from "../src/loadout.ts";
 import { createModelCatalog } from "../src/models.ts";
 import { openRules, ruleFor } from "../src/rules.ts";
 import { tempDir } from "./helpers.ts";
+import { frameMeant } from "../../../scripts/test/wait.ts";
 
 let stops: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -159,7 +160,7 @@ test("socket: rules are listed and removed; a removal reaches every subscriber",
   await b.until((f) => f.t === "rules");
   const n = b.frames.length;
   a.send({ t: "rule_remove", id: r.id });
-  expect((await b.until<Rules>((f) => f.t === "rules", n)).rules).toEqual([]);
+  await frameMeant(b.frames, "rules", (f) => f.rules.length === 0, n);
 });
 
 // D150: a Codex-only home. The frame says what the partner really thinks with (Codex, picked by

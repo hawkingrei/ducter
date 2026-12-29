@@ -137,7 +137,7 @@ describe("D650: the stall ask, and six more rounds", () => {
   test("rounds with nothing new are no question, and an old one still open closes", async () => {
     const t = tempDir();
     stops.push(t.cleanup);
-    seedEnds(t.dir);
+    seedEnds(t.dir, { loops: false });
     seedStall(t.dir, "t_stall", Array(6).fill("没有新变化。"));
     const first = boot(t.dir);
     await flush();
