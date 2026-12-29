@@ -1,4 +1,4 @@
-// D-PENDING (#980): two `ducter worker` processes with one identity (one started by hand beside the
+// D1224 (#980): two `ducter worker` processes with one identity (one started by hand beside the
 // background one, or worker.json copied to another computer) used to take the home's one place from
 // each other about every second, for ever (run live: 17 times in 25 s), dropping each other's tasks.
 // The newest keeps it; the one it replaced stands by, and takes over when the other has gone.

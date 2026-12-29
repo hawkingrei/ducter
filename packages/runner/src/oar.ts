@@ -1248,7 +1248,7 @@ export function createOarHarnessPort(opts: OarPortOptions = {}): HarnessPort {
         mem && !spec.resumeSessionId ? readContext(mem.exec, mem.nmem, mem.fact.contextApp, mem.env).then((b) => (steps.push({ step: "Mem context", ms: Math.round(performance.now() - opened) }), b)) : Promise.resolve(undefined),
       ]);
       const saver = mem ? threadSaver(() => saveThread(mem.exec, mem.nmem, mem.fact.threadFrom, session.id, spec.cwd, mem.env), opts.memSteps) : undefined;
-      const wrapped = wrapSession(session, spec.resumeSessionId ? undefined : a.preamble, spec.harness, { ...(bundle ? { lead: bundle } : {}), ...(saver ? { turnEnded: () => saver.turnEnded() } : {}), servers: spec.mcp.map((m) => m.name) });
+      const wrapped = wrapSession(session, spec.resumeSessionId ? undefined : a.preamble, spec.harness, { ...(bundle ? { lead: bundle } : {}), ...(saver ? { turnEnded: () => saver.turnEnded() } : {}), servers: spec.mcp.map((m) => m.name), ...(spec.readOnly ? { beats: true } : {}) });
       wrapped.openSteps = steps;
       if (typeof session.configure === "function") {
         let now = spec;
@@ -1579,7 +1579,10 @@ export function tuneOf(was: SessionOptions, will: SessionOptions): { model?: str
 const NOT_NOW: ReadonlySet<string> = new Set(["unsupported", "no_active_turn", "busy"]);
 const SESSION_OVER: ReadonlySet<string> = new Set(["runtime_exited", "disposed", "session_released", "session_not_found"]);
 
-function wrapSession(s: Session, preamble?: string, harness?: HarnessId, mem: { lead?: string; turnEnded?: () => void; servers?: string[] } = {}): HarnessSessionExt {
+const LIFE: ReadonlySet<string> = new Set(["reasoning", "text_delta", "tool_call_input_delta", "tool_call_progress"]);
+const BEAT_MS = 5_000;
+
+function wrapSession(s: Session, preamble?: string, harness?: HarnessId, mem: { lead?: string; turnEnded?: () => void; servers?: string[]; beats?: boolean } = {}): HarnessSessionExt {
   // At turn_ended OAR has already folded the turn's usage (live, claude 2.1.319: contextUsage()
   // read in the turn_ended callback equals the usage record that follows it).
   const normalizer = new Normalizer(() => {
@@ -1639,7 +1642,11 @@ function wrapSession(s: Session, preamble?: string, harness?: HarnessId, mem: { 
     if (harness && REPORTS_MCP_STARTUP.has(harness)) while (!ended && unknown() && Date.now() - t0 < TOOLS_WAIT.first) await sleep(Math.min(250, TOOLS_WAIT.first));
     while (!ended && pending() && Date.now() - t0 < TOOLS_WAIT.ready) await sleep(250);
   };
+  // D1224 (#980): thinking, and words or a call being written, say nothing until they are whole. The partner
+  // hears that much is going on, now and then, so a turn at work is never taken for one that got no answer.
+  let beat = 0;
   const unsubscribe = s.events((ev) => {
+    if (mem.beats && LIFE.has(ev.kind) && !ev.agentPath.length && Date.now() - beat > BEAT_MS) (beat = Date.now()), push([{ role: "system", raw: { kind: "alive" } }]);
     if (ev.kind === "mcp_server_startup" && !ev.agentPath.length) {
       startup.set(String((ev as { server?: unknown }).server), String((ev as { status?: unknown }).status));
       startupWake?.();

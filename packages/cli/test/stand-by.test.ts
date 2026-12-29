@@ -1,4 +1,4 @@
-// D-PENDING (#980): a worker another process replaced stands by instead of taking the place back at once.
+// D1224 (#980): a worker another process replaced stands by instead of taking the place back at once.
 import { expect, test } from "bun:test";
 import { liveOf, STAND_BY_BLIND_MS, STAND_BY_MS, standBy, wasReplaced } from "../src/stand-by.ts";
 

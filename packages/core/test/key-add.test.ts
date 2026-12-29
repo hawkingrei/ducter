@@ -1,7 +1,7 @@
 // D298: a key pasted in an app reaches the home once, is checked against a fake network, kept,
 // and made what the partner thinks with when nothing could think before. No frame carries it back.
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerFrame } from "@ducter/protocol";
 import { startCore } from "../src/core.ts";
@@ -51,7 +51,7 @@ test("key_add: checked, kept, the partner thinks with it; the answer never carri
   }
 });
 
-test("D-PENDING (#980): a new key pasted while the partner's own is refused: it thinks with the new one at once, and the hold ends", async () => {
+test("D1224 (#980): a new key pasted while the partner's own is refused: it thinks with the new one at once, and the hold ends", async () => {
   const t = tempDir();
   const keyFetch = (async (u: string | URL) => new Response(JSON.stringify({ data: { available_balance: 5 }, is_available: true }), { status: String(u).includes("moonshot.cn") ? 401 : 200 })) as typeof fetch;
   const core = startCore({
@@ -94,3 +94,101 @@ test("D-PENDING (#980): a new key pasted while the partner's own is refused: it 
     t.cleanup();
   }
 });
+
+// D1224 (#980): whose choice it is, and when a pasted key changes it.
+const KIMI = "moonshotai-cn/kimi-k3.1-pro";
+const HOME = ["claude-code", "codex", "pi"];
+async function home(agents: string[], go: (x: { core: ReturnType<typeof startCore>; dir: string; paste: (key: string) => Promise<{ ok: boolean; say?: { zh: string; en: string } }> }) => Promise<void>) {
+  const t = tempDir();
+  const core = startCore({
+    dataDir: t.dir,
+    port: 0,
+    batchMs: 5,
+    keyFetch: (async () => new Response(JSON.stringify({ is_available: true, data: { available_balance: 5 } }), { status: 200 })) as unknown as typeof fetch,
+    keyCanRun: () => true,
+    deviceProbes: { cua: async () => null, harnesses: async () => agents.map((harness) => ({ harness: harness as "pi", installed: true, loggedIn: true })), kind: async () => "laptop" },
+  });
+  core.setPartner({ onTrigger: () => {} });
+  const paste = async (key: string) => {
+    const frames: ServerFrame[] = [];
+    const ws = new WebSocket(core.url);
+    ws.onmessage = (m) => frames.push(JSON.parse(String(m.data)));
+    await new Promise<void>((res) => (ws.onopen = () => res()));
+    ws.send(JSON.stringify({ t: "hello", locale: "en", client: "web" }));
+    for (let i = 0; i < 300 && !frames.length; i++) await Bun.sleep(10);
+    ws.send(JSON.stringify({ t: "key_add", key, clientId: "k" }));
+    for (let i = 0; i < 300 && !frames.some((f) => f.t === "key_add_result"); i++) await Bun.sleep(10);
+    ws.close();
+    return (frames.find((f) => f.t === "key_add_result") as Extract<ServerFrame, { t: "key_add_result" }>).result as never;
+  };
+  try {
+    await go({ core, dir: t.dir, paste });
+  } finally {
+    core.stop();
+    t.cleanup();
+  }
+}
+const DEEPSEEK = ["sk", "fedcba9876543210fedcba9876543210"].join("-");
+
+test("D1224: a model the person picked never moves; Ducter's own does, keeping how hard it thinks", () =>
+  home(["pi"], async ({ core }) => {
+    const s = core.settings!;
+    s.set({ brain: { harness: "pi", model: KIMI, effort: "low" } });
+    expect(s.modelGone("pi", KIMI)).toBeUndefined();
+    expect(s.get().brain).toEqual({ harness: "pi", model: KIMI, effort: "low" });
+    s.brainToKey("pi", KIMI);
+    s.set({ brain: { harness: "pi", model: KIMI, effort: "high" } }); // only how hard: still Ducter's model
+    expect(s.modelGone("pi", KIMI)).toBe("moonshotai-cn/kimi-k3");
+    expect(s.get().brain).toEqual({ harness: "pi", model: "moonshotai-cn/kimi-k3", effort: "high" });
+  }));
+
+for (const [name, trouble] of [["signed out", { kind: "auth" }], ["refused", { kind: "refused", status: 403 }]] as const)
+  test(`D1224: a key pasted while Claude Code is ${name} and another AI answers: the choice stays, and the reply says how to switch`, () =>
+    home(HOME, async ({ core, paste }) => {
+      core.settings!.set({ brain: { harness: "claude-code", model: "opus", effort: "high" } });
+      await core.brainHold!.hit({ harness: "claude-code", failure: "error", trouble });
+      const r = await paste(DEEPSEEK);
+      expect(core.settings!.get().brain).toEqual({ harness: "claude-code", model: "opus", effort: "high" });
+      expect(core.brainHold!.now()?.from).toBe("claude-code");
+      expect(r.say?.en).toContain("I still think with Claude Code; to switch to DeepSeek, go to Settings › Partner.");
+    }));
+
+test("D1224: a key for the agent that is signed out: tried now, with the model and effort it had", () =>
+  home(HOME, async ({ core, paste }) => {
+    core.settings!.set({ brain: { harness: "claude-code", model: "sonnet", effort: "high" } });
+    await core.brainHold!.hit({ harness: "claude-code", failure: "error", trouble: { kind: "auth", model: "sonnet" } });
+    await paste(["sk-ant-api03", "NotReal0000000000000000000000000000000000000"].join("-"));
+    expect(core.settings!.get().brain).toEqual({ harness: "claude-code", model: "sonnet", effort: "high" });
+    expect(core.brainHold!.now()).toBeUndefined();
+  }));
+
+test("D1224: another provider's key takes over from a pasted one with no balance only when nobody else answers", async () => {
+  const run = (agents: string[]) =>
+    new Promise<string | undefined>((done, no) =>
+      home(agents, async ({ core, paste }) => {
+        core.settings!.set({ brain: { harness: "pi", model: KIMI } });
+        await core.brainHold!.hit({ harness: "pi", failure: "error", trouble: { kind: "balance", provider: "moonshot-cn" } });
+        for (let i = 0; i < 300 && agents.length > 1 && !core.brainHold!.now()?.to; i++) await Bun.sleep(10);
+        await paste(DEEPSEEK);
+        done(JSON.stringify(core.settings!.get().brain));
+      }).catch(no),
+    );
+  expect(await run(["pi"])).toContain("deepseek");
+  expect(await run(["pi", "codex"])).toContain(KIMI);
+});
+
+test("D1224: a second partner's retired model moves by the same rule, on its own record", () =>
+  home(["pi"], async ({ core, dir }) => {
+    const model = "moonshotai-cn/kimi-k2.6";
+    const file = join(dir, "partners.json");
+    core.settings!.set({ brain: { harness: "claude-code", model: "opus" } });
+    const gone = (brainBy?: string) => {
+      writeFileSync(file, JSON.stringify({ others: [{ id: "mochi", name: "Mochi", look: "sage", createdAt: "2026-12-01T00:00:00Z", brain: { harness: "pi", model }, ...(brainBy ? { brainBy } : {}) }] }));
+      return core.partnerView("mochi").settings!.modelGone!("pi", model);
+    };
+    expect(gone("you")).toBeUndefined();
+    expect(gone()).toBe(KIMI);
+    expect(core.partnerView("mochi").settings!.get().brain).toEqual({ harness: "pi", model: KIMI });
+    expect(JSON.parse(readFileSync(file, "utf8")).others[0]).toMatchObject({ brain: { model: KIMI }, brainBy: "ducter" });
+    expect(core.settings!.get().brain).toEqual({ harness: "claude-code", model: "opus" });
+  }));

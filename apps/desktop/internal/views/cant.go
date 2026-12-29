@@ -256,11 +256,15 @@ func (a *App) cantSend(f protocol.TaskAction) {
 	a.send(f)
 }
 
-// troubleWhy (#980) is 看看为什么 / See why under a line that says an AI
-// couldn't answer: the provider's own short reason, one tap away and never in
-// the line itself. Nothing when it gave none.
-func (a *App) troubleWhy(c *ui.Context, id string, w *protocol.AiTrouble) {
-	if w.Detail == "" {
+// troubleWhy (#980) stands under a line that says an AI couldn't answer: the
+// way to mend it, and 看看为什么 / See why, the provider's own short reason one
+// tap away. here: on Settings › Partner, where what it thinks with is the row above.
+func (a *App) troubleWhy(c *ui.Context, id string, w *protocol.AiTrouble, here bool) {
+	way := w.Way()
+	if here && way == "thinks" {
+		way = ""
+	}
+	if way == "" && w.Detail == "" {
 		return
 	}
 	t, key := a.T, "ai:"+id
@@ -269,12 +273,29 @@ func (a *App) troubleWhy(c *ui.Context, id string, w *protocol.AiTrouble) {
 		label = a.L.T("cant.why.close")
 	}
 	ui.Column(c.Key("ai-why")).Gap(t.S1).AlignItems(ui.Start).Children(func() {
-		if a.button(c, label, btnText, t.ControlSM, t.Bg) {
-			if a.cantOpen == nil {
-				a.cantOpen = map[string]bool{}
+		ui.Row(c.Key("ai-why-row")).Gap(t.S1).AlignItems(ui.Center).Wrap().Children(func() {
+			if way != "" {
+				words := a.L.T("ai.trouble.go")
+				if way == "devices" {
+					words = a.L.T("nav.devices.label")
+				}
+				ui.Row(c.Key("ai-why-go")).Padding(0, 10).Children(func() {
+					if a.quietLink(c, "ai-go:"+id, words, words) {
+						if way == "devices" {
+							a.OpenDevices()
+						} else {
+							a.landOn(TabPartner, a.L.T("loadout.brain.title"), a.L.T("loadout.brain.title.default"))
+						}
+					}
+				})
 			}
-			a.cantOpen[key] = !open
-		}
+			if w.Detail != "" && a.button(c, label, btnText, t.ControlSM, t.Bg) {
+				if a.cantOpen == nil {
+					a.cantOpen = map[string]bool{}
+				}
+				a.cantOpen[key] = !open
+			}
+		})
 		if open {
 			ui.Row(c.Key("ai-why-words")).Padding(0, 0, 0, 10).Children(func() {
 				uiText(c, w.Detail).Selectable().FontSize(t.SM).LineHeight(1.5).TextColor(t.InkMuted)

@@ -1,7 +1,7 @@
 // D156: the AI agents' own versions and their updates. Fakes only: a fake registry (fetch), a
 // fake npm / brew / claude (a run that changes a fake installed version), a fake clock. No
 // network, no install, nothing on this Mac's own CLIs is touched.
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { DeviceHarness, ServerFrame } from "@ducter/protocol";
 import { HARNESS_FACTS } from "@ducter/protocol/src/harness-facts.ts";
 import type { HarnessId } from "@ducter/protocol/src/harnesses.ts";
@@ -587,16 +587,40 @@ test("the worker: an agent's updater waits while this computer's own Ducter upda
   expect(f.m.version).toBe("0.167.2");
 });
 
-test("D-PENDING (#980): a new version the partner's agent stops answering on is put back; one that didn't answer before proves nothing", async () => {
+describe("D1224 (#980): an update of the agent the partner thinks with", () => {
   const machine = () => fakeMachine({ how: "npm", version: "1.5.1", path: "/u/.npm/bin/pi", behave: (argv, m) => void (m.version = argv.join(" ").includes("1.5.1") ? "1.5.1" : "1.12.0") });
-  const go = (f: ReturnType<typeof machine>, answers: () => Promise<boolean>) => updateAgent(f.sys, { harness: "pi", to: "1.12.0", latest: "1.12.0", detect: f.detect, loggedIn: f.loggedIn, answers, exists: () => true });
-  const broken = machine();
-  expect(await go(broken, async () => (await broken.detect())?.version === "1.5.1")).toMatchObject({ ok: false, reason: "version", rolledBack: true });
-  expect((await broken.detect())?.version).toBe("1.5.1");
-  const noBalance = machine();
-  expect(await go(noBalance, async () => false)).toMatchObject({ ok: true, to: "1.12.0" });
-  // One lost answer isn't the version's fault.
-  const blip = machine();
-  const said = [true, false, true];
-  expect(await go(blip, async () => said.shift()!)).toMatchObject({ ok: true, to: "1.12.0" });
+  const go = (f: ReturnType<typeof machine>, answers: () => Promise<boolean>, more: { signal?: AbortSignal; waited?: number[] } = {}) =>
+    updateAgent({ ...f.sys, sleep: async (ms: number) => void more.waited?.push(ms) }, { harness: "pi", to: "1.12.0", latest: "1.12.0", detect: f.detect, loggedIn: f.loggedIn, answers, exists: () => true, ...(more.signal ? { signal: more.signal } : {}) });
+  const version = async (f: ReturnType<typeof machine>) => (await f.detect())?.version;
+
+  test("a new version that never answers while the old one does is put back; the asks are spaced", async () => {
+    const f = machine(), waited: number[] = [];
+    expect(await go(f, async () => (await version(f)) === "1.5.1", { waited })).toMatchObject({ ok: false, reason: "version", rolledBack: true });
+    expect(await version(f)).toBe("1.5.1");
+    expect(waited).toEqual([5_000, 30_000]);
+  });
+
+  test("one that didn't answer before proves nothing, and one lost answer isn't the version's fault", async () => {
+    const none = machine();
+    expect(await go(none, async () => false)).toMatchObject({ ok: true, to: "1.12.0" });
+    const blip = machine(), said = [true, false, true];
+    expect(await go(blip, async () => said.shift()!)).toMatchObject({ ok: true, to: "1.12.0" });
+  });
+
+  test("the old one stops answering too (no network, no balance): the update isn't why, so the new one stays", async () => {
+    const f = machine();
+    let n = 0;
+    expect(await go(f, async () => ++n === 1)).toMatchObject({ ok: true, to: "1.12.0" });
+    expect(await version(f)).toBe("1.12.0");
+  });
+
+  test("Stop works during the short turns: before, nothing is installed; after, the old one is put back", async () => {
+    const before = machine(), a = new AbortController();
+    expect(await go(before, () => (a.abort(), new Promise<boolean>(() => {})), { signal: a.signal })).toMatchObject({ ok: false, reason: "stopped", rolledBack: false });
+    expect(await version(before)).toBe("1.5.1");
+    const after = machine(), b = new AbortController();
+    let n = 0;
+    expect(await go(after, () => (++n === 1 ? Promise.resolve(true) : (b.abort(), new Promise<boolean>(() => {}))), { signal: b.signal })).toMatchObject({ ok: false, reason: "stopped", rolledBack: true });
+    expect(await version(after)).toBe("1.5.1");
+  });
 });

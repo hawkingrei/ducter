@@ -274,8 +274,10 @@ interface TurnState {
   failed?: { failure?: string; resetsAt?: string; reason?: string; status?: number };
   /** D435: the limits the session said during the turn (Claude Code's rate_limit_event, Codex's rate limits). */
   limitsSeen?: HarnessEvent["limits"];
-  /** D435: the agent said or did something this turn (a failure after it is not a silent turn). */
-  spoke?: boolean;
+  /** D1224: anything at all came from the agent this turn, thinking included: it answered, however slowly. */
+  alive?: boolean;
+  /** D435: it said or did something this turn (a tool, whole words), so the turn is never run twice. */
+  acted?: boolean;
   /** D449: tool calls that finished this turn (each one more model request). */
   calls?: number;
   recalls: number; // memory_search calls this turn
@@ -1232,13 +1234,16 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   // its size; zero when a session starts fresh.
   let contextTokens = 0;
   let rebuildPending = false; // D733: the fresh session's first turn reports the rebuild's size
+  /** D1224: messages whose turn was cut off once for taking too long: a second time is the last (kept over a hold and a restart). */
+  const cutLong = new Set<number>();
   let harnessCompacted = false; // the harness compacted the live session itself: re-cut at the next turn
 
   if (persist) {
     try {
-      const s = JSON.parse(readFileSync(stateFile, "utf8")) as { sessionId?: string; lastActivity?: number; handledSeq?: number; promptHash?: string; inflight?: { seqs: number[]; from: number }; late?: number[]; contextTokens?: number; promises?: OpenPromise[]; recent?: { text: string; subject: string; at: number }[] };
+      const s = JSON.parse(readFileSync(stateFile, "utf8")) as { sessionId?: string; lastActivity?: number; handledSeq?: number; promptHash?: string; inflight?: { seqs: number[]; from: number }; late?: number[]; cutLong?: number[]; contextTokens?: number; promises?: OpenPromise[]; recent?: { text: string; subject: string; at: number }[] };
       inflight = s.inflight;
       if (Array.isArray(s.late)) lateSeqs = s.late.filter((n) => Number.isInteger(n) && n > 0);
+      if (Array.isArray(s.cutLong)) for (const n of s.cutLong) cutLong.add(n);
       if (Array.isArray(s.promises)) promises = s.promises.filter((p) => typeof p?.text === "string" && Array.isArray(p.tasks)).slice(-PROMISES_MAX);
       if (Array.isArray(s.recent)) recent = s.recent.filter((r) => typeof r?.text === "string" && typeof r?.subject === "string" && Number.isFinite(r?.at)).slice(-40);
       lastSessionId = s.sessionId;
@@ -1262,7 +1267,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     if (!persist) return;
     const late = [...new Set([...deferred, ...queue].map((e) => e.seq))].filter((n) => n > 0 && n <= (handledSeq ?? 0));
     try {
-      writeFileSync(stateFile, JSON.stringify({ sessionId: lastSessionId, lastActivity, handledSeq, promptHash: lastPromptHash, contextTokens, ...(inflight ? { inflight } : {}), ...(late.length ? { late } : {}), ...(promises.length ? { promises } : {}), ...(recent.length ? { recent } : {}) }));
+      writeFileSync(stateFile, JSON.stringify({ sessionId: lastSessionId, lastActivity, handledSeq, promptHash: lastPromptHash, contextTokens, ...(inflight ? { inflight } : {}), ...(late.length ? { late } : {}), ...(cutLong.size ? { cutLong: [...cutLong] } : {}), ...(promises.length ? { promises } : {}), ...(recent.length ? { recent } : {}) }));
     } catch (err) {
       onError(err);
     }
@@ -2208,7 +2213,8 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     if (ev.limits) turn.limitsSeen = turn.limitsSeen ? mergeLimits(turn.limitsSeen, ev.limits) : ev.limits;
     const end = ev.raw as { kind?: string; outcome?: string; failure?: string; resetsAt?: string; reason?: string; status?: number } | undefined;
     if (ev.turnEnd && end?.kind === "turn_ended" && end.outcome === "failed") turn.failed = { ...(end.failure ? { failure: end.failure } : {}), ...(end.resetsAt ? { resetsAt: end.resetsAt } : {}), ...(end.reason ? { reason: end.reason } : {}), ...(end.status ? { status: end.status } : {}) };
-    if ((ev.role === "assistant" && ev.text?.trim()) || ev.tool) turn.spoke = true;
+    if ((ev.role === "assistant" && ev.text?.trim()) || ev.tool) turn.acted = true;
+    if (turn.acted || ev.role === "assistant" || end?.kind === "alive") turn.alive = true;
     if (ev.tool && ev.tool.name !== "ToolSearch") turn.tooled = true;
     // D490: a call of core's own (a wait) that brings the partner back, finished and not refused, keeps a [[later]].
     if (ev.tool && BRINGS_BACK_RE.test(ev.tool.name) && (ev.tool.output !== undefined || ev.tool.ok !== undefined) && ev.tool.ok !== false && !/"ok"\s*:\s*false/.test(ev.tool.output ?? "")) turn.backed = true;
@@ -2835,9 +2841,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       const r = await nextEvent();
       if (r === "timeout") {
         onError(new Error("partner turn timed out; interrupting"));
-        // D-PENDING (#980): a turn cut off with nothing said failed. It used to count as answered: the
-        // message was done with and nobody was ever told.
-        if (turn && !turn.failed && !turn.spoke) turn.failed = { failure: "silent" };
+        // D1224 (#980): a turn cut off here failed: no answer at all, or one that took too long. It used to
+        // count as answered: the message was done with and nobody was ever told.
+        if (turn && !turn.failed) turn.failed = { failure: turn.alive ? "long" : "silent" };
         await session?.interrupt().catch(() => {});
         return;
       }
@@ -2853,10 +2859,11 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       sawEvent = true;
       onHarnessEvent(r.value);
       if (r.value.turnEnd) return;
-      // D-PENDING (#980): pi waits five minutes for an answer, then tries three times more. A provider that
-      // has been silent once that long is told now, not after twenty minutes of "thinking".
+      // D1224 (#980): pi waits five minutes for an answer, then tries three times more. A provider that
+      // has been silent once that long is told now, not after twenty minutes of "thinking". One that was
+      // thinking goes on trying: it may well finish.
       const again = r.value.raw as { kind?: string; reason?: string } | undefined;
-      if (again?.kind === "retry" && turn && !turn.failed && !turn.spoke && readTrouble(partnerRun().harness, { reason: again.reason }, liveModel ?? partnerRun().model).kind === "silent") {
+      if (again?.kind === "retry" && turn && !turn.failed && !turn.alive && readTrouble(partnerRun().harness, { reason: again.reason }, liveModel ?? partnerRun().model).kind === "silent") {
         turn.failed = { failure: "silent", reason: again.reason };
         await session?.interrupt().catch(() => {});
         return;
@@ -2905,7 +2912,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   function hitOf(harness: string, t: Pick<TurnState, "failed" | "limitsSeen">): HoldHit {
     const f = t.failed ?? {};
     const limit = limitHit(harness, { outcome: "failed", ...f }, t.limitsSeen, now());
-    // D-PENDING (#980): what the provider said, by its status and error type. An empty account on a pasted
+    // D1224 (#980): what the provider said, by its status and error type. An empty account on a pasted
     // key is not a throttle, though Kimi answers it with a 429; a subscription's limit stays one.
     const why = readTrouble(harness, f, liveModel ?? partnerRun().model);
     if (why.trouble && !(limit && (limit.resetsAt || limit.free || !why.trouble.provider)))
@@ -2915,7 +2922,12 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     return { harness, failure: "error", ...(why.detail ? { said: why.detail } : f.failure ? { said: f.failure } : {}) };
   }
 
-  /** A turn's outcome for drain: undefined when it was answered; a hit when its agent failed it before saying anything. */
+  /**
+   * D1224: how a turn that has no answer ended, judged in one place (runTurn) and acted on in one
+   * (heldTurn). hit: what its agent failed with; absent: it was cut off for taking too long. partway:
+   * something was already said or done. again: the same triggers are to run once more.
+   */
+  interface Unanswered { hit?: HoldHit; partway: boolean; again: boolean }
   // D478: how the home browses (Ducter's own browser, or the user's own Chrome with their sign-ins),
   // a fact for [devices] (the OWN_ACCOUNT words are no longer read): read at a turn's start, briefly.
   let homeWeb: "chrome" | "ducter" | undefined;
@@ -2976,7 +2988,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     });
   }
 
-  async function runTurn(batch: LogEvent[]): Promise<HoldHit | undefined> {
+  async function runTurn(batch: LogEvent[]): Promise<Unanswered | undefined> {
     // research/244 rule 10: never say a report older than the subject's last result.
     const live = freshReports(batch);
     if (!live.length) {
@@ -3036,7 +3048,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       endWaiting();
       // OAR's RuntimeFailureError says why the open was refused (the sign-in, the model) as a failed turn would.
       const e = err as { message?: string; failure?: string; status?: number };
-      return hitOf(partnerRun().harness, { failed: { ...(e.failure ? { failure: e.failure } : {}), ...(e.status ? { status: e.status } : {}), reason: String(e.message ?? err) } });
+      return { partway: false, again: true, hit: hitOf(partnerRun().harness, { failed: { ...(e.failure ? { failure: e.failure } : {}), ...(e.status ? { status: e.status } : {}), reason: String(e.message ?? err) } }) };
     }
     const redo = carried && batch.some((e) => carried!.seqs.has(e.seq)) ? carried : undefined;
     if (redo) carried = undefined;
@@ -3117,6 +3129,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     if (real.length) inflight = { seqs: real, from: core.log.head() }, saveState();
     stats.turns++;
     const turnFrom = core.log.head();
+    let end: Unanswered | undefined;
     try {
       const reading = readTurn();
       await session!.send(input, "turn", picturesOf(batch));
@@ -3126,16 +3139,18 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       // that agent and drain runs the same triggers again on the next one (or keeps them for later).
       const ranOn = liveHarness ?? partnerRun().harness;
       // D449: the requests this turn spent on the agent's key (one, plus one per finished tool call).
-      if (!turn.failed || turn.spoke) core.freeBudget?.spend(ranOn, 1 + (turn.calls ?? 0));
+      if (!turn.failed || turn.acted) core.freeBudget?.spend(ranOn, 1 + (turn.calls ?? 0));
       if (turn.failed && holdable()) {
         const said = core.log.read({ stream: "channel", fromSeq: turnFrom + 1, limit: 50, kinds: ["ai_msg", "ack", "decision", "job_status"] }).some((e) => e.origin === "partner");
-        if (!turn.spoke && !said && !turn.pending?.trim()) {
+        const partway = !!turn.acted || said || !!turn.pending?.trim();
+        const long = turn.failed.failure === "long";
+        end = { partway, again: !partway && !(long && (!real.length || real.some((n) => cutLong.has(n)))), ...(long ? {} : { hit: hitOf(ranOn, turn) }) };
+        if (end.again) {
           if (redo) carried = redo; // its triggers run again: what the cut-off turn did is still carried
-          return hitOf(ranOn, turn);
+          return end;
         }
-        // It said something first: this turn stands; the agent is held for the next one.
-        void core.brainHold!.hit(hitOf(ranOn, turn)).catch(onError);
       } else if (!turn.failed) core.brainHold?.ok(ranOn);
+      for (const n of real) cutLong.delete(n);
       // D462, D490: a line the partner marked [[later]] (it promised to come back: "我去查你家附近下周二
       // 上午可约的洗牙，查清楚告诉你") with nothing this turn that brings it back (no task, send, wait or
       // card): nothing started. The line, if still unsaid, waits for one correction round. The mark is
@@ -3223,6 +3238,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       }
       if (!batch.some((e) => e.seq < 0)) queueCorrections(); // one correction round, never a loop
       else (corrections.length = 0), (relang.length = 0);
+      return end;
     } finally {
       // An early task whose call never came (the turn was cut off or changed course).
       for (const e of turn?.early ?? []) if (!e.used) e.brief.reject(new Error("task_open never arrived"));
@@ -3243,6 +3259,11 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   const HOLD_TRIES = 4;
   /** Whose answer it was: the provider of the pasted key, else the agent itself. */
   const whose = (t: AiTrouble, from: HarnessId, lang: LangTag) => (t.provider ? keyName(t.provider, lang) : harnessName(from));
+  /** D1224: what went wrong and the one thing to do. */
+  const whyWords = (t: AiTrouble, from: HarnessId, lang: LangTag): string => {
+    const whys = { auth: t.provider ? "whyKey" : "whySignIn", balance: "whyBalance", model: t.model ? "whyModel" : "whyNoModel", refused: "whyRefused", unreachable: "whyUnreachable", silent: "whySilent" } as const;
+    return said(lang, whys[t.kind], { provider: whose(t, from, lang), model: t.model ?? "" });
+  };
   const heldWords = (h: NonNullable<ReturnType<NonNullable<CoreApi["brainHold"]>["now"]>>): string => {
     const lang = userLang() ?? NO_WORDS_YET;
     const vars = { from: harnessName(h.from), to: h.to ? harnessName(h.to) : "", at: clockWords(lang, h.until, now()) };
@@ -3253,25 +3274,38 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       if (h.why === "rate_limited") return said(lang, "waitFreeMinute", fv);
       return said(lang, h.to ? "heldFreeDay" : "waitFreeDay", fv);
     }
-    if (h.trouble) {
-      const whys = { auth: h.trouble.provider ? "whyKey" : "whySignIn", balance: "whyBalance", model: "whyModel", refused: "whyRefused", unreachable: "whyUnreachable", silent: "whySilent" } as const;
-      const line = said(lang, whys[h.trouble.kind], { provider: whose(h.trouble, h.from, lang), model: h.trouble.model ?? "" });
-      return said(lang, h.to ? "whyHeld" : "whyWait", { ...vars, why: line });
-    }
+    if (h.trouble) return said(lang, h.to ? "whyHeld" : "whyWait", { ...vars, why: whyWords(h.trouble, h.from, lang) });
     if (h.to) return said(lang, h.why === "quota" ? (h.resetKnown ? "heldQuota" : "heldQuotaSoon") : h.why === "rate_limited" ? "heldThrottle" : "heldError", vars);
     return said(lang, h.why === "quota" ? (h.resetKnown ? "waitQuota" : "waitQuotaSoon") : h.why === "rate_limited" ? "waitThrottle" : "waitError", vars);
   };
-  /** D-PENDING (#980): what to say about a hold, with what a tap on See why shows. */
+  /** D1224 (#980): what to say about a hold, with what a tap on See why shows. */
   const tellHeld = (h: NonNullable<ReturnType<NonNullable<CoreApi["brainHold"]>["now"]>>) => tellUser(heldWords(h), undefined, h.trouble);
-  /** D435: the batch's agent failed it before it said anything: hold the agent, say it once, run it on the next or keep it. */
-  async function heldTurn(batch: LogEvent[], hit: HoldHit, tries: Map<number, number>): Promise<void> {
-    // D-PENDING (#980): a model Ducter picked that the provider has retired: the next one, said once, and the
+  /** D435, D1224: a turn without its answer: hold its agent and say why once; run the batch again, keep it, or leave it where it stopped. */
+  async function heldTurn(batch: LogEvent[], { hit, again, partway }: Unanswered, tries: Map<number, number>): Promise<void> {
+    const lang = userLang() ?? NO_WORDS_YET;
+    if (!again) {
+      const r = hit && (await core.brainHold!.hit(hit));
+      const why = !hit ? said(lang, "whyLong", {}) : hit.trouble ? whyWords(hit.trouble, hit.harness as HarnessId, lang) : said(lang, hit.failure === "quota" ? "whyQuota" : hit.failure === "rate_limited" ? "whyBusy" : "whyError", { from: harnessName(hit.harness as HarnessId) });
+      // Said each time, whatever was said before: this message isn't run again, so silence would lose it.
+      if (partway && batch.some((e) => e.kind === "user_msg")) tellUser(said(lang, "partway", { why }), undefined, hit?.trouble);
+      else if (!hit && !partway) tellUser(said(lang, "longStop", {}));
+      else if (r?.tell && r.now) tellHeld(r.now);
+      return;
+    }
+    if (!hit) {
+      // Cut off for taking too long: once more, and the message remembers it (through a hold or a restart).
+      for (const e of batch) if (e.seq > 0) cutLong.add(e.seq);
+      tellUser(said(lang, "longAgain", {}));
+      await dropSession();
+      queue.unshift(...batch);
+      return saveState();
+    }
+    // D1224 (#980): a model Ducter picked that the provider has retired: the next one, said once, and the
     // same message runs again now.
     const next = hit.trouble?.kind === "model" ? core.settings?.modelGone?.(hit.harness, liveModel ?? partnerRun().model) : undefined;
     if (next) {
       core.brainHold!.again?.(hit.harness);
-      const lang = userLang() ?? NO_WORDS_YET;
-      tellUser(said(lang, "modelMoved", { provider: whose(hit.trouble!, hit.harness as HarnessId, lang), model: hit.trouble!.model ?? "", next: next.split("/").at(-1)! }), undefined, hit.trouble);
+      tellUser(said(lang, "modelMoved", { provider: whose(hit.trouble!, hit.harness as HarnessId, lang), model: hit.trouble!.model ?? "", next: next.split("/").at(-1)! }), undefined, { ...hit.trouble!, next: next.split("/").at(-1)! });
       await dropSession();
       queue.unshift(...batch);
       return saveState();
@@ -3338,8 +3372,8 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       // D236: replies to different messages are separate turns, each answering its own.
       const batch = queue.splice(0, turnLength(queue, (m) => untrustedOfTurn({ triggers: [] }, { originals: [m], markOf: taskMark })?.from.join() ?? ""));
       try {
-        const hit = await runTurn(batch);
-        if (hit) await heldTurn(batch, hit, tries);
+        const end = await runTurn(batch);
+        if (end) await heldTurn(batch, end, tries);
       } catch (err) {
         onError(err);
         await dropSession();

@@ -6,6 +6,7 @@
 // Shapes are a guess, the check decides: several providers hand out plain `sk-…` keys, so a plain
 // one is tried against each candidate in order and the first that knows it wins.
 import { CLAUDE_TOKEN_ENV, type HarnessId } from "./harnesses.ts";
+import type { Brain } from "./index.ts";
 import { words, type LangTag } from "./lang.ts";
 
 export const KEY_PROVIDERS = [
@@ -44,7 +45,7 @@ export interface KeyProviderInfo {
   /** Which AI agent thinks with it: the first of these that this computer can run. */
   harnesses: HarnessId[];
   /** pi's provider id and the model the partner starts on (provider/model), when pi runs it. */
-  pi?: { provider: string; model?: string; /** D-PENDING: tried in order after `model` when the provider no longer offers it to this account. */ then?: string[]; /** Models Ducter once started people on, retired since. */ was?: string[] };
+  pi?: { provider: string; model?: string; /** D1224: tried in order after `model` when the provider no longer offers it to this account. */ then?: string[]; /** Models Ducter once started people on, retired since. */ was?: string[]; /** pi's own default there (with no model named) is one the provider has retired. */ defaultGone?: true };
   /** The check; absent: it can't be checked without spending (a login token). */
   check?: KeyCheckSpec;
   /** Reached from mainland China without a proxy (for the network line). */
@@ -104,9 +105,9 @@ export const KEY_PROVIDER_INFO: Record<KeyProvider, KeyProviderInfo> = {
     name: both("Kimi（月之暗面）", "Kimi (Moonshot)"),
     env: "MOONSHOT_API_KEY",
     harnesses: ["pi"],
-    // D-PENDING (#980): kimi-k2.6 and kimi-k2.7-code are closed to accounts made since 2026-11-01 and end
+    // D1224 (#980): kimi-k2.6 and kimi-k2.7-code are closed to accounts made since 2026-11-01 and end
     // for everyone at the end of December 2026 (platform.kimi.com/docs/models, read 2026-12-29).
-    pi: { provider: "moonshotai-cn", model: "moonshotai-cn/kimi-k3.1-pro", then: ["moonshotai-cn/kimi-k3"], was: ["moonshotai-cn/kimi-k2.6"] },
+    pi: { provider: "moonshotai-cn", model: "moonshotai-cn/kimi-k3.1-pro", then: ["moonshotai-cn/kimi-k3"], was: ["moonshotai-cn/kimi-k2.6"], defaultGone: true },
     check: { url: "https://api.moonshot.cn/v1/users/me/balance", auth: "bearer", balance: "moonshot" },
     homeInChina: true,
   },
@@ -115,7 +116,7 @@ export const KEY_PROVIDER_INFO: Record<KeyProvider, KeyProviderInfo> = {
     name: both("Kimi（Moonshot 国际站）", "Kimi (Moonshot)"),
     env: "MOONSHOT_API_KEY",
     harnesses: ["pi"],
-    pi: { provider: "moonshotai", model: "moonshotai/kimi-k3.1-pro", then: ["moonshotai/kimi-k3"], was: ["moonshotai/kimi-k2.6"] },
+    pi: { provider: "moonshotai", model: "moonshotai/kimi-k3.1-pro", then: ["moonshotai/kimi-k3"], was: ["moonshotai/kimi-k2.6"], defaultGone: true },
     check: { url: "https://api.moonshot.ai/v1/users/me/balance", auth: "bearer", balance: "moonshot" },
     homeInChina: false,
   },
@@ -266,7 +267,7 @@ export const keyName = (p: KeyProvider, lang: LangTag) => words(KEY_PROVIDER_INF
  * D298: the partner's own words for a key's result, both languages (the clients and the CLI show
  * them as they are). Never the key itself.
  */
-export function keyWords(r: KeyResult): { zh: string; en: string } {
+export function keyWords(r: KeyResult, stays?: { zh: string; en: string }): { zh: string; en: string } {
   const zn = r.provider ? keyName(r.provider, "zh") : "";
   const en = r.provider ? keyName(r.provider, "en") : "";
   if (r.ok && r.preparing)
@@ -281,6 +282,12 @@ export function keyWords(r: KeyResult): { zh: string; en: string } {
     };
   if (r.ok && r.provider === "claude-token")
     return { zh: "收好了。Claude Code 会用这个登录令牌，下次开始时就生效。", en: "Kept. Claude Code signs in with this token from its next start." };
+  // D1224: the partner goes on thinking with what it did (`stays`, by name): say so, and how to change it.
+  if (r.ok && stays)
+    return {
+      zh: `收好了，任务用得上这把 ${zn} 的密钥。我想事情还是用 ${stays.zh}；要换成 ${zn}，去设置 › 伙伴。`,
+      en: `Kept. Tasks can use this ${en} key. I still think with ${stays.en}; to switch to ${en}, go to Settings › Partner.`,
+    };
   if (r.ok && r.checked === false)
     return { zh: `收好了，我会用这把 ${zn} 的密钥来思考和做事。`, en: `Kept. I'll think and work with this ${en} key.` };
   if (r.ok) return { zh: `好了，这把 ${zn} 的密钥能用。从现在起我用它来思考和做事。`, en: `That ${en} key works. From now on I think and work with it.` };
@@ -319,19 +326,21 @@ export function keyWords(r: KeyResult): { zh: string; en: string } {
   }
 }
 
+/** D1224 (#980): who picked what the partner thinks with: Ducter (from a pasted key, or a move), or the person. */
+export type PickedBy = "ducter" | "you";
+
 /**
- * D-PENDING (#980): the model to think with when the provider says `model` isn't there: the next one
- * Ducter starts people on. Undefined for a model Ducter never picked (the person's own choice is
- * theirs to change) and when there is nothing left to try.
+ * D1224 (#980): what to think with when the provider says `model` isn't there any more: the next one
+ * Ducter starts people on, with everything else as it was set. Undefined when the person picked it
+ * (theirs to change) and when none is left. A home from before the pick was kept: only a model Ducter
+ * started people on that has retired since, with nothing else set, was Ducter's.
  */
-export function modelAfter(model: string | undefined): string | undefined {
-  if (!model) return undefined;
-  for (const i of Object.values(KEY_PROVIDER_INFO)) {
-    if (!i.pi?.model) continue;
-    const line = [i.pi.model, ...(i.pi.then ?? [])];
-    if (i.pi.was?.includes(model)) return line[0];
-    const at = line.indexOf(model);
-    if (at >= 0) return line[at + 1];
-  }
-  return undefined;
+export function brainAfter(brain: Brain | undefined, by: PickedBy | undefined, harness: string, model: string | undefined): Brain | undefined {
+  if (!model || brain?.harness !== harness || brain.model !== model) return undefined;
+  const pi = harness === "pi" ? Object.values(KEY_PROVIDER_INFO).find((i) => i.pi?.model && [i.pi.model, ...(i.pi.then ?? []), ...(i.pi.was ?? [])].includes(model))?.pi : undefined;
+  const retired = !!pi?.was?.includes(model);
+  if (!pi || !(by ? by === "ducter" : retired && !brain.effort)) return undefined;
+  const line = [pi.model!, ...(pi.then ?? [])];
+  const next = line[line.indexOf(model) + 1]; // a retired one isn't in the line: its first
+  return next ? { ...brain, model: next } : undefined;
 }

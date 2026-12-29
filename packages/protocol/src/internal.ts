@@ -26,7 +26,7 @@ export interface BrainHoldPort {
   ahead?(): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean; held: boolean }>;
   /** A turn on this agent went through: its hold, if any, is over. */
   ok(harness: string): void;
-  /** D-PENDING (#980): the person changed the key or the model of an agent that keeps failing: try it now. */
+  /** D1224 (#980): the person changed the key or the model of an agent that keeps failing: try it now. */
   again?(harness: string): void;
   /** A hold was set or ended, or its time came (D440: or something to think with arrived). */
   onChange(fn: () => void): () => void;
@@ -985,7 +985,7 @@ export interface MemWriteOutcome {
 
 /** What the partner reads of the settings, and how it lets the user forget a memory. */
 export interface SettingsApi {
-  /** D-PENDING (#980): the next model Ducter would pick when the provider retired the one it picked; undefined: the person's own, or none left. */
+  /** D1224 (#980): the next model Ducter would pick when the provider retired the one it picked; undefined: the person's own, or none left. */
   modelGone?(harness: string, model: string | undefined): string | undefined;
   get(): Settings;
   /** The partner registers how to forget a memory in Mem; taken, or why not. */

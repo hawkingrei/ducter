@@ -551,7 +551,7 @@ export interface Bodies {
    * back to answer itself. `by`: read (which work it is about), or you (the person changed it).
    */
   straight: { msgSeq: number; taskId?: string; title?: string; by: "read" | "you"; answered?: true; /** Held while it is read whose it is: a home that starts gives it to the partner. */ reading?: true; /** Taken back from this task, whose agent may have got the words all the same (its computer went as they were sent). */ mayHave?: { taskId: string; title: string } };
-  ai_msg: { text: string; replyTo?: number; /** D1194: the task whose own words these are: it answered the person itself. */ by?: { taskId: string }; /** D1021 (4): the one task whose report alone woke this turn: the line about it carries its action row, as a reply carries its tasks'. Code sets it, never the model. */ aboutTask?: string; decisionId?: string; media?: MediaRef[]; cal?: CalGlance; /** D830: a task's picks under the words about its report; `text` ends with their plain form. */ picks?: import("./picks.ts").PicksView; first?: FirstWords; ui?: RichUi[]; uiDropped?: number; app?: AppCard; appAnswer?: AppAnswer; shelf?: true; pings?: string[]; /** D511: the Keep this turn made: its receipt card under these words. */ keep?: import("./keeps.ts").KeepCard; /** D598: the hand-off (its message id) no task of the helper took in time: said once. */ stalled?: string; /** D623: the day after the first run: the true facts, each a link, under these words. */ dayAfter?: DayAfter; /** D628: a wait that re-armed with nothing new: this line is said once per task and reason. */ waitSlow?: { taskId: string; reason: string }; /** D824 (research/264 finding 5): the partner's line the first time the home can think: said once, ever. */ canThink?: true; /** D825 (the hello in the viewer's language): words the home's code wrote, rendered in every language with a table; a client shows its interface's (`shownIn`), else `text`. */ inLang?: Record<string, import("./said-in.ts").SaidIn>; /** D967 (the shadow reveal): the week's silent verdicts, with an offer per kind that earned one. */ standinReveal?: import("./stand-in.ts").StandInReveal; /** D-PENDING (#980): the AI this line says couldn't answer, with the provider's own short reason (shown behind See why). */ trouble?: import("./ai-trouble.ts").AiTrouble; /** D633: the one quiet summary of outside things that just ended (counts, for tests and clients that want the facts). */ settled?: { prs: number; issues: number; refs: string[]; /** research/244 rule 4: each one named in words, by its title when Ducter holds one. */ names?: { ref: string; title?: string }[] } };
+  ai_msg: { text: string; replyTo?: number; /** D1194: the task whose own words these are: it answered the person itself. */ by?: { taskId: string }; /** D1021 (4): the one task whose report alone woke this turn: the line about it carries its action row, as a reply carries its tasks'. Code sets it, never the model. */ aboutTask?: string; decisionId?: string; media?: MediaRef[]; cal?: CalGlance; /** D830: a task's picks under the words about its report; `text` ends with their plain form. */ picks?: import("./picks.ts").PicksView; first?: FirstWords; ui?: RichUi[]; uiDropped?: number; app?: AppCard; appAnswer?: AppAnswer; shelf?: true; pings?: string[]; /** D511: the Keep this turn made: its receipt card under these words. */ keep?: import("./keeps.ts").KeepCard; /** D598: the hand-off (its message id) no task of the helper took in time: said once. */ stalled?: string; /** D623: the day after the first run: the true facts, each a link, under these words. */ dayAfter?: DayAfter; /** D628: a wait that re-armed with nothing new: this line is said once per task and reason. */ waitSlow?: { taskId: string; reason: string }; /** D824 (research/264 finding 5): the partner's line the first time the home can think: said once, ever. */ canThink?: true; /** D825 (the hello in the viewer's language): words the home's code wrote, rendered in every language with a table; a client shows its interface's (`shownIn`), else `text`. */ inLang?: Record<string, import("./said-in.ts").SaidIn>; /** D967 (the shadow reveal): the week's silent verdicts, with an offer per kind that earned one. */ standinReveal?: import("./stand-in.ts").StandInReveal; /** D1224 (#980): the AI this line says couldn't answer, with the provider's own short reason (shown behind See why). */ trouble?: import("./ai-trouble.ts").AiTrouble; /** D633: the one quiet summary of outside things that just ended (counts, for tests and clients that want the facts). */ settled?: { prs: number; issues: number; refs: string[]; /** research/244 rule 4: each one named in words, by its title when Ducter holds one. */ names?: { ref: string; title?: string }[] } };
   // D623: the day after the first run. Code logs the true facts it found; the partner is
   // woken by it and says one short recap in its own words, carrying the same items as links. A
   // separate `finds` note then asks the one offer (two chips, no card). Logged once in a home's life.
@@ -1349,7 +1349,7 @@ export interface Bodies {
     harness: string;
     model?: string;
     turn?: TurnTokens;
-    held?: { why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; since: string; source?: string; said?: string; told?: string; /** D449 */ free?: import("./free-budget.ts").FreeProvider; /** D-PENDING */ trouble?: import("./ai-trouble.ts").AiTrouble };
+    held?: { why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; since: string; source?: string; said?: string; told?: string; /** D1224: the causes said since an answer last got through */ causes?: string[]; /** D449 */ free?: import("./free-budget.ts").FreeProvider; /** D1224 */ trouble?: import("./ai-trouble.ts").AiTrouble };
     sessionId?: string;
     contextTokens?: number; // what the context held, by the harness's count when it gave one
     rebuildTokens?: number; // D733: on a fresh session's first turn, what the rebuild held (L0 + L1 + seed), as the harness counted it
@@ -4413,14 +4413,14 @@ export interface BrainHeld {
   /** D449: the cap is a free tier's (OpenRouter's free models, Gemini's free tier): said with the provider's name and its own reset. */
   free?: import("./free-budget.ts").FreeProvider;
   /**
-   * D-PENDING (#980): what went wrong, when the provider said it in a way that can be read (`why`
+   * D1224 (#980): what went wrong, when the provider said it in a way that can be read (`why`
    * stays "error", so an older client says what it always did): the key, the balance, the model, the
    * connection, with the provider's own short reason in `detail`.
    */
   trouble?: import("./ai-trouble.ts").AiTrouble;
-  /** D-PENDING: the line for Settings › Partner about `trouble`, in both languages (troubleHere). */
+  /** D1224: the line for Settings › Partner about `trouble`, in both languages (troubleHere). */
   say?: { zh: string; en: string };
-  /** D-PENDING: only the person can mend it, so nothing says it answers again soon. */
+  /** D1224: only the person can mend it, so nothing says it answers again soon. */
   yours?: true;
 }
 

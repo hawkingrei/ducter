@@ -1,4 +1,4 @@
-// D-PENDING (#980): the partner on a pasted key that stops working says what is wrong and the one thing to
+// D1224 (#980): the partner on a pasted key that stops working says what is wrong and the one thing to
 // do, and a model Ducter picked that the provider retired is replaced, with the same message answered.
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createBrainHold } from "../../core/src/brain-hold.ts";
 import { FakeClock } from "../../core/src/clock.ts";
 import type { Bodies, HarnessId } from "../../protocol/src/index.ts";
-import { modelAfter } from "../../protocol/src/api-keys.ts";
+import { brainAfter } from "../../protocol/src/api-keys.ts";
 import { createPartner } from "../src/index.ts";
 import { FakeClock as PartnerClock, fakeCore, fakeMemory, fakeRunner, type FakeSession } from "./fakes.ts";
 
@@ -44,7 +44,7 @@ function world(o: { fails: (model: string | undefined) => string | "hang" | unde
 
     get: () => ({ brain, memory: true }),
     modelGone(h: string, m: string | undefined) {
-      const next = h === "pi" && brain.model === m ? modelAfter(m) : undefined;
+      const next = brainAfter(brain, undefined, h, m)?.model;
       if (next) brain.model = next;
       return next;
     },
@@ -82,6 +82,7 @@ test("a retired model Ducter picked: the next one, said once, and the same messa
   await w.ask("2+2等于几？");
   expect(w.ran).toEqual(["pi:moonshotai-cn/kimi-k2.6", "pi:moonshotai-cn/kimi-k3.1-pro"]);
   expect(w.said().map((b) => b.text)).toEqual(["Kimi（月之暗面）没有 kimi-k2.6 这个模型了，我换成了 kimi-k3.1-pro，接着回你。", "等于 4。"]);
+  expect(w.said()[0]!.trouble).toMatchObject({ kind: "model", next: "kimi-k3.1-pro" }); // nothing left to do: no way offered under it
   expect(w.hold.now()).toBeUndefined();
 });
 

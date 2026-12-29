@@ -2674,7 +2674,7 @@ export function startCore(opts: CoreOptions = {}): Core {
         .filter((w) => w.state === "armed" && w.limit && w.taskId && ((tasks.get(w.taskId)?.place as { device?: string } | undefined)?.device ?? "local") === "local")
         .map((w) => ({ harness: w.limit!.harness, ...(w.at ? { at: w.at } : {}), resetKnown: w.limit!.resetKnown })),
   });
-  // D-PENDING (#980): another model or agent chosen (Settings, a card, by talk) while turns fail: what waited
+  // D1224 (#980): another model or agent chosen (Settings, a card, by talk) while turns fail: what waited
   // is tried with it now, not at the hold's next try.
   let thinksWith = JSON.stringify(settings.get().brain);
   settings.onChange(() => {
@@ -2865,6 +2865,7 @@ export function startCore(opts: CoreOptions = {}): Core {
         setTaskMemory: (p) => (p ? taskMemOf.set(id, p) : taskMemOf.delete(id)),
         // D536: what it thinks with, when the person gave it its own.
         brain: () => partners.get(id)?.brain,
+        modelGone: (h, m) => partners.modelGone(id, h, m),
       });
       views.set(id, v);
     }
@@ -4338,11 +4339,13 @@ export function startCore(opts: CoreOptions = {}): Core {
     name: () => thisComputer(u.homeName),
     detect: a.detect ?? ((h) => detectAgent(h, agentProbe)),
     loggedIn: a.loggedIn ?? (async (h) => (await probeHarnesses({ ...agentProbe, only: [h] }))[0]?.loggedIn ?? false),
-    // D-PENDING (#980): an update to a version Ducter hasn't verified never strands the partner.
+    // D1224 (#980): an update to a version Ducter hasn't verified never strands the partner.
     answers: (h, to) => {
       const brain = brainInUse();
       if (agentTesting || h !== brain.harness || inVerified(h, to)) return undefined;
-      const ask = createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: () => brain, dataDir, cheap: false, dir: "judge", timeoutMs: 60_000, system: "You answer with one word and nothing else. You never use tools." });
+      // The lowest level its own list gives this model (none listed: the model's default).
+      const effort = modelCatalog.peek?.("local", h)?.find((m) => m.id === brain.model || (!brain.model && m.default))?.efforts?.[0];
+      const ask = createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: () => brain, dataDir, cheap: false, dir: "judge", timeoutMs: 60_000, ...(effort ? { effort } : {}), system: "You answer with one word and nothing else. You never use tools." });
       return async () => !!(await ask("Answer with the word OK.")).text.trim();
     },
     busy: (device, h) => agentBusy(device, h),

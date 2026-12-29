@@ -160,3 +160,12 @@ test("the account says there is room (another window): the turn goes on its own 
   const c = setup({ waits: () => [{ harness: "claude-code", at: later, resetKnown: false }] });
   expect((await c.mk().ahead()).held).toBe(false);
 });
+
+test("D1224 (#980): the home's journal gets what went wrong and the status, never the provider's sentence", async () => {
+  const s = setup();
+  const lines: string[] = [];
+  const hold = createBrainHold({ log: s.log, clock: s.clock, base: () => "claude-code", home: () => [], say: (l) => lines.push(l) });
+  stops.push(() => hold.stop());
+  await hold.hit({ harness: "pi", failure: "error", said: "a private sentence", trouble: { kind: "auth", status: 401, detail: "a private sentence" } });
+  expect(lines).toEqual(["[partner] pi couldn't answer: auth (HTTP 401)"]);
+});

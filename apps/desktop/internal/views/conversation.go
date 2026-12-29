@@ -895,7 +895,7 @@ func (a *App) entry(c *ui.Context, e *store.Entry) {
 				a.shelfCard(c, itoa(e.FirstSeq))
 			}
 			if e.AI.Trouble != nil { // #980: the provider's own reason
-				ui.Column(c.Key("why:"+itoa(e.FirstSeq))).Padding(0, 0, 0, 4).MaxWidth(a.T.BubbleMeasure).Children(func() { a.troubleWhy(c, itoa(e.FirstSeq), e.AI.Trouble) })
+				ui.Column(c.Key("why:"+itoa(e.FirstSeq))).Padding(0, 0, 0, 4).MaxWidth(a.T.BubbleMeasure).Children(func() { a.troubleWhy(c, itoa(e.FirstSeq), e.AI.Trouble, false) })
 			}
 			// D830: the places a task picked for the person's own visit.
 			a.picksRows(c, e.FirstSeq, e.AI.Picks)

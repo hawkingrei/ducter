@@ -5,7 +5,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bodies, DecideBackendKind, MemCheckAnswer, MemDoneOp, MemDoneWhy, MemItem, MemItemPast, MemView, NewTasks, PeersSettings, QuietHours, Settings, SettingsPatch, TalkLanguage, TaskAccount } from "@ducter/protocol";
-import { accountOfKey, cleanOn, moreAccounts, patchTaskAccount, DEFAULT_PROACTIVE_BUDGET, FIRST_MEETS, isFirstMeet, DEFAULT_AFTER_CHOICES, DEFAULT_PROACTIVE, HARNESSES, PROACTIVE_MODES, baseTag, inferLanguages, isHarnessId, normalizeTag, modelAfter, type Brain, type HarnessId, type LangTag, type ProactiveMode, type YourLanguages } from "@ducter/protocol";
+import { accountOfKey, cleanOn, moreAccounts, patchTaskAccount, DEFAULT_PROACTIVE_BUDGET, FIRST_MEETS, isFirstMeet, DEFAULT_AFTER_CHOICES, DEFAULT_PROACTIVE, HARNESSES, PROACTIVE_MODES, baseTag, inferLanguages, isHarnessId, normalizeTag, brainAfter, type Brain, type PickedBy, type HarnessId, type LangTag, type ProactiveMode, type YourLanguages } from "@ducter/protocol";
 import { agentIdOk } from "@ducter/protocol/src/harnesses.ts";
 import type { LogStore, MemIdentity, SettingsApi } from "@ducter/protocol/src/internal.ts";
 import { resolveWindows, type WindowsInput } from "@ducter/protocol/src/harness-facts.ts";
@@ -43,6 +43,8 @@ interface SettingsFile {
   defaultAfterMin?: number;
   /** D85: what the partner thinks with, and which accounts tasks may use. */
   brain?: Brain;
+  /** D1224: who picked that agent and model (absent: kept by a Ducter from before this was). */
+  brainBy?: PickedBy;
   taskAccounts?: Partial<Record<HarnessId, TaskAccount>>;
   /** D135: context windows, in tokens (env DUCTER_PARTNER_* / DUCTER_TASK_* override them). */
   windows?: WindowsInput;
@@ -175,11 +177,11 @@ export interface SettingsStore extends SettingsApi {
   /** D298: a pasted key's brain, only when nothing was chosen (the person's own choice stays). */
   brainFromKey(harness: HarnessId, model?: string): boolean;
   /**
-   * D-PENDING (#980): the model the partner thinks with is gone at the provider: when it was
+   * D1224 (#980): the model the partner thinks with is gone at the provider: when it was
    * Ducter's own pick, the next one it would pick, set now. Undefined: it was the person's, or none is left.
    */
   modelGone(harness: string, model: string | undefined): string | undefined;
-  /** D-PENDING (#980): a key that works, pasted while the partner's own can't: it thinks with this one from now on. */
+  /** D1224 (#980): a key that works, pasted because the partner's own key stopped: it thinks with this one from now on (the same agent keeps how hard it thinks). */
   brainToKey(harness: HarnessId, model?: string): void;
   /** D250: the mode set by Ducter for a reason the person gave (不再需要 to the morning note). */
   setProactive(mode: ProactiveMode, by: "chosen" | "keep_note"): void;
@@ -683,22 +685,25 @@ export function openSettings(opts: {
     brainFromKey(harness, model) {
       if (data.brain !== undefined || !HARNESSES[harness]?.partner) return false;
       data.brain = { harness, ...(model ? { model } : {}) };
+      data.brainBy = "ducter";
       save();
       changed();
       return true;
     },
     modelGone(harness, model) {
-      const next = harness === "pi" ? modelAfter(model) : undefined;
-      const cur = data.brain as Brain | undefined;
-      if (!next || !model || cur?.harness !== harness || cur.model !== model) return undefined;
-      data.brain = { harness: "pi", model: next };
+      const next = brainAfter(data.brain, data.brainBy, harness, model);
+      if (!next) return undefined;
+      data.brain = next;
+      data.brainBy = "ducter";
       save();
       changed();
-      return next;
+      return next.model;
     },
     brainToKey(harness, model) {
       if (!HARNESSES[harness]?.partner) return;
-      data.brain = { harness, ...(model ? { model } : {}) };
+      const effort = data.brain?.harness === harness ? data.brain.effort : undefined;
+      data.brain = { harness, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      data.brainBy = "ducter";
       save();
       changed();
     },
@@ -859,6 +864,8 @@ export function openSettings(opts: {
         const effort = typeof b.effort === "string" && /^[a-z0-9_-]{1,20}$/i.test(b.effort.trim()) ? b.effort.trim() : undefined;
         const next: Brain = { harness: b.harness, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
         const cur = get().brain;
+        // D1224: another agent or model is the person's pick; only how hard it thinks leaves whose pick it was.
+        if (cur.harness !== next.harness || cur.model !== next.model) data.brainBy = "you";
         if (cur.harness !== next.harness || cur.model !== next.model || cur.effort !== next.effort) (data.brain = next), did.push("brain");
       }
       const ta = patch.taskAccounts;

@@ -705,7 +705,7 @@ func (a *App) thinksGroup(c *ui.Context) {
 			lo.open = !lo.open
 		}
 		if held != nil && held.Trouble != nil {
-			ui.Column(c.Key("brain-why")).Padding(0, t.S4, t.S3, 66).Children(func() { a.troubleWhy(c, "brain", held.Trouble) })
+			ui.Column(c.Key("brain-why")).Padding(0, t.S4, t.S3, 66).Children(func() { a.troubleWhy(c, "brain", held.Trouble, true) })
 		}
 		if !lo.open {
 			return

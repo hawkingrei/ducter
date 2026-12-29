@@ -2309,7 +2309,7 @@ function EntryBody({ e, chipOwner, livingItems, join, prevUser }: { e: Entry; ch
             <HoverReply k={rk} />
           </div>
         ))}
-        {/* D-PENDING (#980): why the AI couldn't answer, in the provider's own words. */}
+        {/* D1224 (#980): why the AI couldn't answer, in the provider's own words. */}
         {e.ai.trouble && <TroubleWhy t={e.ai.trouble} />}
         {/* D830: the places a task picked for the person's own visit, under the words about them. */}
         {e.ai.picks && <PicksBlock v={e.ai.picks} />}

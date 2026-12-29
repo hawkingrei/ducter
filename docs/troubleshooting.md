@@ -32,9 +32,13 @@ The Mac app runs the same check-up by itself when it starts, and shows only what
 ### Your partner says its AI can't answer
 
 The line says what went wrong and the one thing to do; **See why** under it shows what the AI
-service itself said. What you sent is kept, and answered in order once it works.
+service itself said, without anything that could be a key or an address. What you sent is kept, and
+answered in order once it works. When it stops after it already did something, it says so and doesn't start
+over by itself: tell it when to carry on.
 
-- **Didn't accept the API key.** Paste a new one in **Settings › Partner**. It takes over at once.
+- **Didn't accept the API key.** Paste a new one in **Settings › Partner**. A key from the same service is used at
+  once. A key from another service takes over when no other AI can answer; otherwise it's kept for tasks, and
+  you switch in **Settings › Partner**.
   Kimi's sites for China (platform.kimi.com) and for elsewhere (platform.kimi.ai) have separate accounts
   and keys; paste either, and Ducter finds which one it is from.
 - **Out of credit.** Top up your account with that service. Ducter tries again every ten minutes.
@@ -42,6 +46,8 @@ service itself said. What you sent is kept, and answered in order once it works.
   tells you. When you picked it, choose another in **Settings › Partner**.
 - **Can't reach it.** The computer running Ducter has no way to that service. In Docker or on a NAS,
   check that the container can reach the internet and that its DNS works.
+- **Thinking for too long.** It starts over once. If that takes too long as well, it stops and tells you:
+  ask again, or pick another model in **Settings › Partner**.
 - **Signed out.** Sign in again in **Settings › Your devices**.
 
 ### The server ran out of memory

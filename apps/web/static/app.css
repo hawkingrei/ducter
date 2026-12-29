@@ -16665,12 +16665,12 @@ svg .wave.w2.on {
 .chat-step .mem-more summary { cursor: pointer; width: fit-content; min-height: 44px; display: flex; align-items: center; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; }
 .chat-step .mem-more small { display: block; margin-bottom: var(--s2); overflow-wrap: anywhere; }
 
-/* D-PENDING (#980): 看看为什么 / See why, under the line that says why the AI couldn't answer and under its row in Settings. */
-.ai-why { max-width: var(--measure, 62ch); font-size: var(--sm); color: var(--ink-muted); }
-.ai-why .mem-more summary { cursor: pointer; width: fit-content; min-height: 28px; display: flex; align-items: center; text-decoration: underline dotted; text-underline-offset: 3px; }
-@media (pointer: coarse) { .ai-why .mem-more summary { min-height: 44px; } }
+/* D1224 (#980): the way to mend it and 看看为什么 / See why, under the line that says why the AI couldn't answer and under its row in Settings. */
+.ai-why { max-width: var(--measure, 62ch); }
+.ai-why .btns { display: flex; flex-wrap: wrap; column-gap: var(--s4); }
+.ai-why p { margin: 0; font-size: var(--sm); line-height: 1.5; color: var(--ink-muted); overflow-wrap: anywhere; }
 .set .g-block:has(> .ai-why) { padding-top: 0; border-top: 0; }
-.ai-why .mem-more small { display: block; margin-top: 2px; font-size: var(--sm); line-height: 1.5; overflow-wrap: anywhere; }
+.set-page .ai-why .btns > .btn.text.flush { margin-inline-start: 0; }
 
 /* Small phones: 试试看 has no icon in the gutter, so its two examples take the whole row
    instead of wrapping into three lines beside an empty column (research/123 §7). */

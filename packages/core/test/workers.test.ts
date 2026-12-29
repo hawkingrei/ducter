@@ -58,7 +58,7 @@ test("a worker token opens /worker, says hello, shows online; client and worker 
   // Not even locally without a token: a worker is always a paired device.
   expect((await fetch(`http://127.0.0.1:${core.port}/worker`, { headers: { upgrade: "websocket" } })).status).toBe(403);
 
-  // D-PENDING (#980): its plain GET says whether a connection with its identity is open (a replaced one stands by on it).
+  // D1224 (#980): its plain GET says whether a connection with its identity is open (a replaced one stands by on it).
   const live = async () => (await fetch(`http://127.0.0.1:${core.port}/worker`, { headers: { ...REMOTE, authorization: `Bearer ${worker.token}` } })).headers.get("x-ducter-worker-live");
   expect(await live()).toBe("1");
   w.ws!.close();

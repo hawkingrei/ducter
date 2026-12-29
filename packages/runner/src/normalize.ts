@@ -3,6 +3,7 @@
 import type { HarnessEvent } from "@ducter/protocol/src/internal.ts";
 import type { NativeCompact, NativeUsage } from "./native-usage.ts";
 import { readFreeLimit } from "@ducter/protocol/src/free-budget.ts";
+import { keepReason } from "@ducter/protocol/src/ai-trouble.ts";
 
 export const PREVIEW_MAX = 2048;
 
@@ -333,10 +334,10 @@ export class Normalizer {
         const text = o.kind === "completed" ? "turn completed" : o.kind === "aborted" ? "turn aborted" : `turn failed (${o.failure ?? "unknown"}): ${o.reason ?? ""}`;
         // D297: a usage limit's reset, when the agent named it (OAR's quota resetsAt), and its own words.
         // D449: or the provider's own words on a free tier's cap (pi on a free key), whatever OAR called it; kept long enough to hold its X-RateLimit-* headers.
-        // D-PENDING (#980): every failure keeps its reason and status: without them a refused key, an empty account
+        // D1224 (#980): every failure keeps its reason and status: without them a refused key, an empty account
         // and a model that is gone were all just "unknown" (ai-trouble.ts reads them).
         const limit = o.kind === "failed" && (o.failure === "quota" || o.failure === "rate_limited" || !!readFreeLimit(String(o.reason ?? ""), Date.now()));
-        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, failure: o.failure, ...(limit && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: String(o.reason).slice(0, 800) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}) } });
+        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, failure: o.failure, ...(limit && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: keepReason(String(o.reason)) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}) } });
         break;
       }
       case "exited":
@@ -349,7 +350,7 @@ export class Normalizer {
         out.push({ role: "system", text: `input dropped (${ev.reason})`, raw: { kind: "input_dropped", reason: ev.reason, ...(typeof ev.message === "string" ? { message: ev.message } : {}), ...(typeof ev.inputId === "string" && ev.inputId ? { inputId: ev.inputId } : {}) } });
         break;
       case "retry":
-        out.push({ role: "system", text: `retry ${ev.attempt}${ev.reason ? `: ${ev.reason}` : ""}`, raw: { kind: "retry", ...(ev.reason ? { reason: String(ev.reason).slice(0, 800) } : {}) } });
+        out.push({ role: "system", text: `retry ${ev.attempt}${ev.reason ? `: ${ev.reason}` : ""}`, raw: { kind: "retry", ...(ev.reason ? { reason: keepReason(String(ev.reason)) } : {}) } });
         break;
       case "compaction_started":
         out.push({ role: "system", text: "compaction started", raw: { kind: "compaction_started", trigger: ev.trigger } });

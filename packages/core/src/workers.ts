@@ -229,7 +229,7 @@ export function deviceRoutes(req: Request, g: Gated, srv: { upgrade(req: Request
   if (path === "/worker") {
     if (g.via !== "device" || g.device.kind !== "worker") return new Response("this device joined as an app; to run tasks here, join with: ducter worker <address> --code <code>", { status: 403 });
     const v = via?.();
-    return srv.upgrade(req, { data: { worker: true, device: g.device, since: new Date().toISOString(), ...(v ? { via: v } : {}) } }) ? "upgraded" : new Response("upgrade failed", { status: 400, headers: { "x-ducter-worker-live": workers.online().some((w) => w.deviceId === g.device.id) ? "1" : "0" } }); // D-PENDING: a replaced worker asks before it takes the place back (cli/src/stand-by.ts)
+    return srv.upgrade(req, { data: { worker: true, device: g.device, since: new Date().toISOString(), ...(v ? { via: v } : {}) } }) ? "upgraded" : new Response("upgrade failed", { status: 400, headers: { "x-ducter-worker-live": workers.online().some((w) => w.deviceId === g.device.id) ? "1" : "0" } }); // D1224: a replaced worker asks before it takes the place back (cli/src/stand-by.ts)
   }
   if (g.via === "device" && g.device.kind === "worker" && path !== "/mcp") return new Response("workers only use /worker and /mcp", { status: 403 });
   if (path === "/devices/online") {

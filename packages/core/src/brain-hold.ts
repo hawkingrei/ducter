@@ -30,7 +30,7 @@ export interface BrainHit {
   said?: string;
   /** D449: the cap is this free tier's (the line names the provider and its own reset). */
   free?: FreeProvider;
-  /** D-PENDING (#980): what went wrong, read from the provider's own answer (ai-trouble.ts). */
+  /** D1224 (#980): what went wrong, read from the provider's own answer (ai-trouble.ts). */
   trouble?: AiTrouble;
 }
 
@@ -52,7 +52,7 @@ export interface BrainHold {
   /** A turn on this agent went through: its hold, if any, is over. */
   ok(harness: string): void;
   /**
-   * D-PENDING (#980): the person did something about an agent whose turns fail (another key, another
+   * D1224 (#980): the person did something about an agent whose turns fail (another key, another
    * model): its hold ends now, so what waited is answered at once instead of at the next try.
    * Never a limit with a known reset: nothing they pasted moves that.
    */
@@ -97,6 +97,8 @@ interface Hold {
   said?: string;
   /** What the person was told last for it: who answers ("codex"), or "none". */
   told?: string;
+  /** D1224: the causes said since an answer last got through: each is said once. */
+  causes?: string[];
   /** D449: a free tier's cap. */
   free?: FreeProvider;
   trouble?: AiTrouble;
@@ -158,7 +160,7 @@ export function createBrainHold(o: BrainHoldDeps): BrainHold {
     else if (b.event === "brain_held" && b.held) {
       const until = Date.parse(b.held.until);
       if (!Number.isFinite(until)) continue;
-      holds.set(b.harness, { harness: b.harness, why: b.held.why, until, resetKnown: b.held.resetKnown, since: Date.parse(b.held.since) || until, ...(b.held.source ? { source: b.held.source } : {}), ...(b.held.said ? { said: b.held.said } : {}), ...(b.held.told ? { told: b.held.told } : {}), ...(b.held.free ? { free: b.held.free } : {}), ...(b.held.trouble ? { trouble: b.held.trouble } : {}) });
+      holds.set(b.harness, { harness: b.harness, why: b.held.why, until, resetKnown: b.held.resetKnown, since: Date.parse(b.held.since) || until, ...(b.held.source ? { source: b.held.source } : {}), ...(b.held.said ? { said: b.held.said } : {}), ...(b.held.told ? { told: b.held.told } : {}), ...(b.held.causes ? { causes: b.held.causes } : {}), ...(b.held.free ? { free: b.held.free } : {}), ...(b.held.trouble ? { trouble: b.held.trouble } : {}) });
     }
   }
   for (const h of holds.values()) arm(h);
@@ -171,7 +173,7 @@ export function createBrainHold(o: BrainHoldDeps): BrainHold {
       body: {
         event: "brain_held",
         harness: h.harness,
-        held: { why: h.why, until: new Date(h.until).toISOString(), resetKnown: h.resetKnown, since: new Date(h.since).toISOString(), ...(h.source ? { source: h.source } : {}), ...(h.said ? { said: h.said } : {}), ...(h.told ? { told: h.told } : {}), ...(h.free ? { free: h.free } : {}), ...(h.trouble ? { trouble: h.trouble } : {}) },
+        held: { why: h.why, until: new Date(h.until).toISOString(), resetKnown: h.resetKnown, since: new Date(h.since).toISOString(), ...(h.source ? { source: h.source } : {}), ...(h.said ? { said: h.said } : {}), ...(h.told ? { told: h.told } : {}), ...(h.causes ? { causes: h.causes } : {}), ...(h.free ? { free: h.free } : {}), ...(h.trouble ? { trouble: h.trouble } : {}) },
       },
     });
   };
@@ -311,12 +313,13 @@ export function createBrainHold(o: BrainHoldDeps): BrainHold {
       ...(hit.source ? { source: hit.source } : {}),
       ...(hit.said ? { said: hit.said.slice(0, 300) } : {}),
       ...(same && prev!.told ? { told: prev!.told } : {}),
+      ...(same && prev!.causes ? { causes: prev!.causes } : {}),
       ...(hit.free ? { free: hit.free } : {}),
       ...(hit.trouble ? { trouble: hit.trouble } : {}),
     };
     holds.set(harness, h);
-    // The home's journal said nothing of it (#980): the kind, the status and the provider's own words, never a key.
-    o.say?.(`[partner] ${harnessName(harness)} couldn't answer: ${h.trouble?.kind ?? h.why}${h.trouble?.status ? ` (HTTP ${h.trouble.status})` : ""}${h.trouble?.detail ? `: ${h.trouble.detail}` : ""}`);
+    // The home's journal said nothing of it (#980): the kind and the status only, never the provider's sentence.
+    o.say?.(`[partner] ${harnessName(harness)} couldn't answer: ${h.trouble?.kind ?? h.why}${h.trouble?.status ? ` (HTTP ${h.trouble.status})` : ""}`);
     await readSpent();
     // What the person hears is about the agent they think with: who answers now, or nobody.
     const v = view(baseNow);
@@ -326,11 +329,13 @@ export function createBrainHold(o: BrainHoldDeps): BrainHold {
       // Said once per time out: when it starts, and when nobody can answer any more (or someone can
       // again). Another agent taking over from the one answering is only shown, not said.
       const key = v.to ?? "none";
-      // D-PENDING: another cause than the one said is news too (a new key that has no
-      // balance), when it is one the person can act on; a network that comes and goes is not.
-      const news = base === h && !!h.trouble && prev?.trouble?.kind !== h.trouble.kind && troubleIsYours(h.trouble);
+      // D1224: a cause not said yet is news too (a new key that has no balance), when it is one the person
+      // can act on; a network that comes and goes is not, and neither is a cause that comes back.
+      const cause = base === h ? (h.trouble?.kind ?? h.why) : undefined;
+      const news = !!cause && !!h.trouble && troubleIsYours(h.trouble) && !h.causes?.includes(cause);
       tell = !base.told || news || (base.told === "none") !== (key === "none");
       base.told = key;
+      if (tell && cause) h.causes = [...new Set([...(h.causes ?? []), cause])];
       if (base !== h) record(base);
     }
     record(h);

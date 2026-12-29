@@ -3534,6 +3534,23 @@ type AiTrouble struct {
 	Model    string `json:"model,omitempty"`
 	Status   int    `json:"status,omitempty"`
 	Detail   string `json:"detail,omitempty"`
+	// Next is the model Ducter moved to by itself: nothing left to do.
+	Next string `json:"next,omitempty"`
+}
+
+// Way is where the person mends it: "thinks" (Settings › Partner, what the
+// partner thinks with), "devices" (an agent's own sign-in), or nowhere in
+// Ducter (ai-trouble.ts troubleWay).
+func (t AiTrouble) Way() string {
+	switch {
+	case t.Next != "":
+		return ""
+	case t.Kind == "auth" && t.Provider == "":
+		return "devices"
+	case t.Kind == "auth", t.Kind == "model", t.Kind == "refused", t.Kind == "silent":
+		return "thinks"
+	}
+	return ""
 }
 
 // BrainModel is one model the partner may think with: Kind smart or fast

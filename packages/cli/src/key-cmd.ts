@@ -42,6 +42,7 @@ export function brainFromKeyFile(dataDir: string, harness: HarnessId, model?: st
   }
   if (data.brain !== undefined) return false;
   data.brain = { harness, ...(model ? { model } : {}) };
+  data.brainBy = "ducter"; // D1224: its own pick, so it may move when the provider retires it
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
   renameSync(tmp, path);
