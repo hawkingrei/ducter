@@ -151,9 +151,11 @@
   finishes. **Nothing guessed ends unfinished work (D1225).** The reading tells three things
   apart. A day it is to stop on, whatever is left ("until Friday", "stop on Jan 3"), ends it, work or watch (`end.stops`). A day it
   should be ready by is kept as `end.due`: the partner hears it once, with the person's words and how far the work is, and the work goes
-  on. A length of time is no date. An end set on a card, on its page or by the partner (`end.given`) stays there; a reading only adds
+  on. A length of time is no date, and a day that only the brief or the set end holds beside it is somebody's arithmetic. A day
+  ends at its end in the person's time zone, or at the time they said; one to be ready by is looked at as it begins. A routine's words are read with their
+  days too, and with what was said to its rounds. An end set on a card, on its page or by the partner (`end.given`) stays there; a reading only adds
   how Ducter can test it, and one that names no stop ends nothing. A date read before Ducter asked this is read again before it counts.
-  Three readings at once; one that fails changes nothing and is tried again after 10 minutes, then 20, 40, a day at most. An end
+  Three readings at once; one that fails changes nothing and is tried again after 10 minutes, then 20, 40, a day at most, and not while it is paused. An end
   counts only while the person has said nothing to the work since it was read (`end.seq`); else it is read again from all their
   words first, and a reading that fails ends nothing. It fires once (`end.spent`). The task is told whose reading the end is,
   and that newer words of the person win. Only somebody's own words bring a loop back after its end, never Ducter's line about it.

@@ -429,8 +429,9 @@ describe("D1225: hand-overs that are held", () => {
     (await socket())({ t: "decide", decisionId: cards()[0]!.decisionId, option: "go", always: true });
     await until(() => got().length > 0);
     clock.advance(min * MIN);
-    for (let i = 2; i <= 12; i++) await pass("build1", { to: "test1", note: `n${i}` });
-    await until(() => got().length === 12);
+    // The skill folder went with one of them, by the standing word: handed over again it is nothing new, and a dozen count from there.
+    for (let i = 2; i <= 13; i++) await pass("build1", { to: "test1", note: `n${i}`, ...(i === 2 ? { paths: ["~/skills/cycle-maintenance"] } : {}) });
+    await until(() => got().length === 13);
   };
   const wait = async (min: number) => (clock!.advance(min * MIN), await Bun.sleep(120));
 
@@ -439,13 +440,13 @@ describe("D1225: hand-overs that are held", () => {
     expect(await pass("build1", { to: "test1", note: "FIRST: read this" })).toContain("arrives by itself");
     await wait(6);
     expect(await pass("build1", { to: "test1", note: "SECOND: the build", paths: ["~/skills/cycle-maintenance"] })).toContain("arrives by itself");
-    expect(got()).toHaveLength(12);
+    expect(got()).toHaveLength(13);
     await core.stop();
     await start();
     await wait(5);
-    expect(got()).toHaveLength(13);
-    expect(got()[12]!.text).toMatch(/FIRST[\s\S]*SECOND/);
-    expect(got()[12]!.media).toHaveLength(1);
+    expect(got()).toHaveLength(14);
+    expect(got()[13]!.text).toMatch(/FIRST[\s\S]*SECOND/);
+    expect(got()[13]!.media).toHaveLength(1);
   });
 
   test("files go only by a permission that still stands when they are copied; the words arrive all the same", async () => {
@@ -455,9 +456,9 @@ describe("D1225: hand-overs that are held", () => {
     (await socket())({ t: "standing_revoke", id });
     await Bun.sleep(60);
     await wait(11);
-    expect(got()).toHaveLength(13);
-    expect(got()[12]!.text).toContain("HELD");
-    expect(got()[12]!.text).toContain("wants to be asked");
-    expect(got()[12]!.media ?? []).toEqual([]);
+    expect(got()).toHaveLength(14);
+    expect(got()[13]!.text).toContain("HELD");
+    expect(got()[13]!.text).toContain("wants to be asked");
+    expect(got()[13]!.media ?? []).toEqual([]);
   });
 });

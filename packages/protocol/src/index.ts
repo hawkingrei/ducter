@@ -1113,7 +1113,7 @@ export interface Bodies {
   // D1221: a change to what an Auto is told that the person said Go to and that couldn't be made: the partner says so.
   keep_words_failed: { keepId: string; title: string; why: "moved" | "failed"; error?: string; taskId?: string };
   /** D1225: two tasks were held back from only answering each other (core/src/talk.ts): the count as it stands, absent: free again. stuck: the partner looks, once. */
-  task_talk: { taskId: string; with: string; pair?: { answers: number; n: number; late: number; last?: { from: string; at: number }; heard?: true }; stuck?: { from: string; text: string } };
+  task_talk: { taskId: string; with: string; pair?: { answers: number; n: number; late: number; last?: { from: string; at: number }; heard?: true; /** the partner's own word let them go on once */ freed?: true }; stuck?: { from: string; text: string } };
   /**
    * D1214: what comes next for a task's work and whose step it is, as read once when it stopped
    * (core/src/next-step.ts). key: the facts it was read under; the same facts are never read twice.

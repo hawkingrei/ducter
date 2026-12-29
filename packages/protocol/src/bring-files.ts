@@ -19,6 +19,8 @@ export interface BringItem {
   bytes: number;
   /** A folder: how many files go. */
   files?: number;
+  /** D1225: when it last changed there (ms; a folder: its newest file). Absent: an older Ducter looked. */
+  at?: number;
 }
 
 /**
@@ -64,6 +66,8 @@ export interface BringDelivery {
   news?: true;
   /** D1225: the one who handed it over has heard that the person stopped the receiver. */
   told?: true;
+  /** D1225: what the sender had to show then: its files (computer, path, size, time) and its newest commit. */
+  made?: { files?: string[]; commit?: string };
 }
 
 /** D1175: how long Ducter keeps at a delivery whose computer stays away. */

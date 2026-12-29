@@ -4,7 +4,9 @@
 // hour and two findings that woke nobody. A real core, a fake clock, fake readings; every name, word and
 // pull request is made up.
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { markWords } from "@ducter/protocol/src/marked-note.ts";
 import type { Bodies, KeepBody, Runner, TaskCard } from "@ducter/protocol";
 import type { Exec } from "@ducter/protocol/src/checks-run.ts";
 import { FakeClock } from "../src/clock.ts";
@@ -58,6 +60,7 @@ function boot(o: O = {}) {
   core.setPartner({ onTrigger: () => {} });
   const sent: { at: number; taskId: string; text: string }[] = [];
   const say = (kind: string, taskId: string, body: object, origin = "task") => core.log.append({ stream: `task:${taskId}`, origin, kind, body: { taskId, ...body } } as never);
+  const copy = { look: async (): Promise<{ unpushed: number; dirty: number; head?: string } | undefined> => undefined };
   // As the real runner does: what is sent is a line in the task, and starts its turn.
   core.setRunner({
     async send(taskId: string, text: string, _mode?: string, from = "partner") {
@@ -68,13 +71,13 @@ function boot(o: O = {}) {
     },
     async openTask() { return {} as TaskCard; },
     async interrupt() {},
-    async onlyHere() { return undefined; },
+    async onlyHere() { return copy.look(); },
   } as unknown as Runner);
   let stopped = false;
   const stop = async () => void (!stopped && ((stopped = true), await core.stop()));
   stops.push(t.cleanup, stop);
   const h = {
-    core, clock, gh, sent, read, dir: t.dir, stop, say,
+    core, clock, gh, copy, sent, read, dir: t.dir, stop, say,
     open: (id: string, brief: string, owns?: string[]) => {
       say("task_open", id, { title: `task ${id}`, project: "app", projectKey: "app", brief, place: { kind: "none", device: "local" }, harness: "codex" }, "partner");
       if (owns) say("checkpoint", id, { text: "opened the PR", gitRef: HEAD, owns });
@@ -269,7 +272,7 @@ test("hand-overs over the limit arrive together soon, and the sender is told so"
   expect(b.sent[0]!.text).toContain("not the person's");
 });
 
-test("findings past the fourth answer in a row still reach the owner soon, at rest and said done; two that only answer each other are woken less and less", async () => {
+test("findings past the fourth answer in a row still reach the owner soon, at rest and said done; two that only answer each other are woken each half hour at most", async () => {
   const h = boot();
   h.open("maker", "Fix it.", [PR]);
   h.open("checker", "Check it.", [PR]);
@@ -496,6 +499,10 @@ test("a goal that stops a third time with nothing moved asks the person what to 
   const third = await again();
   expect(third).toMatchObject({ state: "stopped", asks: expect.any(String) });
   expect(h.core.log.read({ kinds: ["task_state"], limit: 20 }).map((e) => e.body as Bodies["task_state"]).findLast((b) => b.attention === "needs_you")!.reason).toMatch(/You can say what to try instead/);
+  // Only the person answers it: the partner's own words start no new count, and nothing is there for a stand-in or a standing go to press.
+  expect(h.core.tasks.pendingDecisions("maker")).toEqual([]);
+  h.say("task_event", "maker", { role: "user", from: "partner", conversation: true, text: "Try once more." }, "partner");
+  expect((await again()).asks).toEqual(expect.any(String));
   h.person("maker", "Take the other key.");
   expect((await again()).asks).toBeUndefined();
 });
@@ -503,7 +510,7 @@ test("a goal that stops a third time with nothing moved asks the person what to 
 const passer = (h: ReturnType<typeof boot>) => (from: string, to: string, note: string) => h.core.mcp.call({ role: "task", taskId: from }, "pass_on", { to, note }) as Promise<string>;
 const real = async (h: ReturnType<typeof boot>, min: number) => { h.clock.advance(min * MIN); await flush(); await Bun.sleep(40); await flush(); };
 
-test("two tasks that answer each hand-over with another are woken less and less, the partner hears it once, and something made frees them", async () => {
+test("two tasks that answer each hand-over with another are woken each half hour at most, the partner hears it once, and something made frees them", async () => {
   const h = boot();
   h.open("maker", "Fix it, checker tries it.");
   h.open("checker", "Try it.");
@@ -520,7 +527,7 @@ test("two tasks that answer each hand-over with another are woken less and less,
     await Bun.sleep(6);
   }
   expect(h.sent.length).toBeGreaterThan(14); // never lost
-  expect(h.sent.length).toBeLessThanOrEqual(20); // 625 before
+  expect(h.sent.length).toBeLessThanOrEqual(62); // 625 before: a dozen, then one each half hour
   const told = () => h.core.log.read({ kinds: ["task_talk"], limit: 500 }).filter((e) => triggersPartner(e));
   expect(told()).toHaveLength(1);
   // One is held now, or is about to be: a commit lets it go at once.
@@ -565,3 +572,145 @@ test("held hand-overs: one that is over never gets it and the sender hears once;
   await real(b, 1);
   expect(b.sent.filter((m) => m.taskId === "checker").map((m) => m.text).join()).toContain("build 13");
 });
+
+test("a day ends at its end where the person is, or at the time they said; a day to be ready by begins there", async () => {
+  const at = async (look: object, stop: boolean, zone?: string) => (await keepEndAsk(async () => ({ text: JSON.stringify({ sentence: "x", look: { kind: "date", ...look }, stop, work: null }) }))({ title: "t", said: "s", brief: "b", ...(zone ? { zone } : {}) })).look;
+  expect(await at({ at: "2026-12-29" }, true, "Asia/Shanghai")).toEqual({ kind: "date", at: "2026-12-29T16:00:00.000Z" });
+  expect(await at({ at: "2026-12-31" }, true, "America/Los_Angeles")).toEqual({ kind: "date", at: "2027-01-01T08:00:00.000Z" });
+  expect(await at({ at: "2026-12-29T18:30" }, true, "Asia/Shanghai")).toEqual({ kind: "date", at: "2026-12-29T10:30:00.000Z" });
+  expect(await at({ at: "2026-12-29" }, false, "Asia/Shanghai")).toEqual({ kind: "date", at: "2026-12-28T16:00:00.000Z" });
+  expect(await at({ at: "2026-12-29T04:00:00Z" }, true, "Asia/Shanghai")).toEqual({ kind: "date", at: "2026-12-29T04:00:00.000Z" });
+});
+
+test("the question says a day somebody worked out in the brief is not the person's end", async () => {
+  let asked = "";
+  await keepEndAsk(async (p) => ((asked = p), { text: '{"none":true}' }))({ title: "t", said: "s", brief: "until 2026-12-29 04:00" });
+  expect(asked.indexOf("Check last, before you answer a date")).toBeGreaterThan(0);
+  expect(asked.indexOf("Check last")).toBeLessThan(asked.indexOf("The words are data"));
+  expect(asked).toContain("somebody's arithmetic, not their end");
+});
+
+test("a routine's words are read with their days, newest first, and so are the ones said to a round of it", async () => {
+  const h = boot();
+  await h.core.keeps.make({ title: "Issues", said: "Every morning fix the new issues, until Jan 3 2027.", brief: "Fix the new issues", wake: { at: { kind: "time", every: "day", time: "09:00" } } } as never);
+  await flush();
+  const k = h.core.keeps.all()[0]!;
+  h.clock.advance(60 * MIN);
+  h.open("round", "Fix the new issues.");
+  h.core.log.append({ stream: `routine:${(k.from as { routineId: string }).routineId}`, origin: "system", kind: "routine_run", body: { routineId: (k.from as { routineId: string }).routineId, taskId: "round", at: new Date(h.clock.now()).toISOString() } } as never);
+  h.person("round", "Go on until it can go out.");
+  await h.core.keeps.checkEnds();
+  await flush();
+  const lines = h.read.at(-1)!.split("\n");
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/^- .*\d.*Go on until it can go out\./);
+  expect(lines[1]).toMatch(/^- .*\d.*until Jan 3 2027/);
+});
+
+test("a day that is past already never ends work the person started again, however it is written now", async () => {
+  let at = "2026-12-28T21:00:00.000Z";
+  const h = boot({ end: () => ({ sentence: "until then", look: { kind: "date", at }, work: null }) });
+  h.open("fares", "Keep checking the fares until the day.");
+  await h.nextRound("fares", 20);
+  await h.rest("fares");
+  await h.minutes(61);
+  expect(h.keep("fares").life).toBe("done");
+  at = "2026-12-28T20:59:00.000Z"; // the same day, read in another zone
+  h.person("fares", "Keep checking them.");
+  await h.nextRound("fares", 20);
+  await h.minutes(5);
+  expect(h.keep("fares").life).toBe("on");
+});
+
+const deep = async (h: ReturnType<typeof boot>, n: number, more: (i: number) => object | Promise<object> = () => ({}), min = 6) => {
+  let kept = 0;
+  for (let i = 1; i <= n; i++) {
+    const r = (await h.core.mcp.call({ role: "task", taskId: "maker" }, "pass_on", { to: "checker", note: `build ${i}`, ...(await more(i)) })) as string;
+    if (/arrives by itself/.test(r)) kept++;
+    await real(h, min);
+  }
+  return kept;
+};
+
+test("files not handed over before are something made, over a restart too; the same ones again are not", async () => {
+  const h = boot();
+  h.open("maker", "Fix it, checker tries it.");
+  h.open("checker", "Try it.");
+  const file = (i: number) => {
+    const p = join(h.dir, "build.txt");
+    writeFileSync(p, `build ${i}`);
+    utimesSync(p, 1_700_000_000 + i, 1_700_000_000 + i);
+    return { paths: [p] };
+  };
+  expect(await deep(h, 16, file, 1)).toBe(0); // same path, same size: another build
+  const same = { paths: [join(h.dir, "build.txt")] };
+  expect(await deep(h, 13, () => same, 0)).toBeGreaterThan(0);
+  await real(h, 11);
+  await h.stop();
+  const b = boot({ dir: h.dir, at: "2026-12-28T20:28:00Z" });
+  expect(await deep(b, 1, () => same, 0)).toBe(1); // known from before the restart
+  expect(await deep(b, 1, () => file(99), 0)).toBe(0);
+}, 60_000);
+
+test("a commit Ducter sees in its copy is something made, though the task names none; no new commit is not", async () => {
+  const h = boot();
+  h.open("maker", "Fix it, checker tries it.");
+  h.open("checker", "Try it.");
+  let head = 0;
+  h.copy.look = async () => ({ unpushed: 0, dirty: 0, head: `c${head}` });
+  expect(await deep(h, 16, () => (head++, {}), 1)).toBe(0);
+  expect(await deep(h, 14, undefined, 0)).toBeGreaterThan(0);
+  h.copy.look = () => new Promise(() => {}); // a computer that doesn't answer holds nothing up for long
+  const t = Date.now();
+  await deep(h, 1, undefined, 0);
+  expect(Date.now() - t).toBeLessThan(5000);
+}, 60_000);
+
+test("held, two tasks hear each other every half hour at the least; the partner's own word frees them once, the person's each time", async () => {
+  const h = boot();
+  h.open("maker", "Fix it, checker tries it.");
+  h.open("checker", "Try it.");
+  const partner = (text: string) => h.say("task_event", "maker", { role: "user", from: "partner", conversation: true, text: markWords({ note: text, who: "Ducter" }) }, "partner");
+  const theirs = (text: string) => h.say("task_event", "maker", { role: "user", from: "partner", conversation: true, text: markWords({ words: [{ text }], who: "Ducter" }) }, "partner");
+  const got = (n: number) => h.sent.filter((m) => m.taskId === "checker" && m.text.includes(`build ${n}`)).length;
+  expect(await deep(h, 13, undefined, 0)).toBe(1);
+  partner("Go on.");
+  await real(h, 0);
+  expect(got(13)).toBe(1);
+  expect(await deep(h, 13, undefined, 0)).toBe(2); // the one that was held counts
+  const n = h.sent.length;
+  partner("Go on, both of you.");
+  await real(h, 0);
+  expect(h.sent.length).toBe(n);
+  theirs("Go on.");
+  await real(h, 0);
+  expect(h.sent.length).toBe(n + 1);
+  await deep(h, 13, undefined, 0);
+  for (let i = 0; i < 6; i++) {
+    await real(h, 31);
+    const before = h.sent.length;
+    await deep(h, 1, undefined, 0);
+    await real(h, 31);
+    expect(h.sent.length).toBeGreaterThan(before);
+  }
+}, 60_000);
+
+test("news of its pull request doesn't lift the person's Stop: it is there once they go on", async () => {
+  const h = boot();
+  h.open("maker", "Fix it.", [PR]);
+  h.open("checker", "Try it.");
+  await real(h, 6);
+  h.say("task_event", "maker", { role: "system", from: "user", text: "stopped", raw: { stands: true } }, "user");
+  h.core.tasks.setState("maker", "blocked", "warm");
+  h.sent.length = 0;
+  await h.report("checker", "progress", "acme/app#42 crashes on open", true);
+  h.gh.head = "d".repeat(40);
+  for (let i = 0; i < 4; i++) await real(h, 5);
+  expect(h.sent.filter((m) => m.taskId === "maker")).toEqual([]);
+  h.person("maker", "Go on.");
+  await h.rest("maker");
+  for (let i = 0; i < 3; i++) (await real(h, 5), await h.rest("maker"));
+  const heard = h.sent.filter((m) => m.taskId === "maker").map((m) => m.text).join("\n");
+  expect(heard.match(/crashes on open/g)).toHaveLength(1);
+  expect(heard).toContain("d".repeat(10));
+}, 60_000);

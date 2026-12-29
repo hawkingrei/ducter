@@ -477,7 +477,7 @@ export function createWork(o: WorkOptions): Work {
   };
   const routines = createRoutines({ log, tasks, waiters, runner: o.runner, clock: o.clock, persona: o.persona, defaultZone: o.defaultZone, ...(o.zone ? { zone: o.zone } : {}), rules: (routineId, part, lang) => keepRules?.({ routineId }, part, lang), goal: (routineId) => keepGoal?.(routineId), goOn: async (routineId, reports) => (await keepGoOn?.(routineId, reports)) ?? false, ...(o.conversationOf ? { conversationOf: o.conversationOf } : {}), ...(o.routineGate ? { gate: o.routineGate } : {}), ...(o.routineCap ? { dailyCap: o.routineCap } : {}), ...(o.routineGoes ? { goes: o.routineGoes } : {}), ...(o.connections ? { carryReads: (from, to) => carryReads(from, to) } : {}) });
   const talk = createTalk({ log, clock: o.clock ?? realClock, persona: (id) => tasks.get(id)?.persona });
-  const owned = createOwned({ log, tasks, runner: o.runner, talk, ...(o.hand ? { hand: o.hand } : {}), check, clock: o.clock, ...(o.ownedEveryMs ? { everyMs: o.ownedEveryMs } : {}) });
+  const owned = createOwned({ log, tasks, runner: o.runner, talk, ...(o.hand ? { hand: o.hand } : {}), ...(o.stoppedByThem ? { stoppedByThem: o.stoppedByThem } : {}), check, clock: o.clock, ...(o.ownedEveryMs ? { everyMs: o.ownedEveryMs } : {}) });
   // D528: a time as the person reads it, in their zone ("15:13"; another day: "2026-11-25 15:13", with the zone named).
   const localTime = (ms: number, from?: number): string => {
     const z = o.zone?.() ?? o.defaultZone;

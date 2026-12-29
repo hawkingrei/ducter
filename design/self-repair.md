@@ -283,9 +283,10 @@ it may be wrong, and that a piece held on purpose stays held.
 
 **Between two tasks on one pull request** (`owned.ts`). The 5 seconds are for an owner in the middle of its turn. A finding, the answer to it and
 the answer to that go straight through. From the fourth in a row on, with nothing made, they go late (D1225, `talk.ts`): gathered, ten minutes after the last one, then
-thirty, ninety, 270 and 480, since one may be the finding its owner rests on. The partner looks at both once. The same guard counts the hand-overs
-of `pass_on` between the two, held from the thirteenth. A new commit on record, pushed or not, a review or a check, a part of a goal done, or somebody's
-words to one of them free both and send what was kept; so does a day without a word between them. What is kept is a `bring` record (`system.md`), so a restart loses none.
+thirty each time, since one may be the finding its owner rests on. The partner looks at both once. The same guard counts the hand-overs
+of `pass_on` between the two, held from the thirteenth. Something made frees both and sends what was kept: a new commit (named
+by the task, seen in its copy when it hands something over or stops, or on its pull request), a file it has not handed over before (another path, size or
+time), a review or a check, a part of a goal done. So do the person's words to one of them; the partner's own word does it once, until something is made; and so does a day without a word between them. What is kept is a `bring` record (`system.md`), so a restart loses none.
 
 **A goal that keeps getting stuck (D1225).** No progress and circles go to the partner, which looks for another way. The third such stop
 since the person last spoke to the task, or since a part of the goal was last done, counted from the Log, is the person's (`until.asks`): what

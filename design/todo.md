@@ -5679,6 +5679,8 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
 
 ## Hand-overs between tasks, after D1225
 
+- **Two tasks that write a new file for every answer** are never held: each new file counts as something made. *Trigger:* a pair that
+  wakes each other more than twenty times in a day with only notes among the files.
 - **Files packed when they were handed over.** A held hand-over copies its files when it goes, so a build that was built again
   in the meantime arrives as the newer one under the older note. *Trigger:* a tester that tried another build than its note named.
 - **A report's line for a pull request's owner that isn't held** waits up to five minutes in memory for the next look, and a restart in

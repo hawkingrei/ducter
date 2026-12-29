@@ -459,23 +459,26 @@ test("answers go straight back and forth; from the fourth in a row with nothing 
   expect(handed()).toHaveLength(1);
 });
 
-test("with nothing pushed for days, two tasks may start again only after longer and longer", async () => {
+test("with nothing pushed all day, two tasks that answer each other start each other each half hour at most", async () => {
   const { exec, gh } = fakeGitHub();
   const { clock, log, tasks, work, sent } = setup(exec);
   for (const id of ["maker", "checker"]) openTask(log, id, `${id} of the PR`), checkpoint(log, id, { gitRef: gh.head, owns: ["acme/app#42"] });
   await work.owned.sweep();
   const says = (taskId: string) => log.append({ stream: `task:${taskId}`, origin: "task", kind: "report", body: { taskId, state: "progress", summary: "Looked again.", questions: [], evidence: [{ kind: "link", label: "PR", ref: "https://github.com/acme/app/pull/42" }] } });
   for (const id of ["maker", "checker"]) tasks.setState(id, "blocked", "warm");
-  // Both look every half hour by themselves, for three days.
+  // Both look every ten minutes by themselves, for a day.
   for (let i = 0; i < 144; i++) {
     says(i % 2 ? "maker" : "checker");
-    clock.advance(30 * 60_000);
+    clock.advance(10 * 60_000);
     await flush();
     await Bun.sleep(8);
     await work.owned.sweep();
   }
-  expect(sent.length).toBeGreaterThan(6);
-  expect(sent.length).toBeLessThanOrEqual(25);
+  for (const id of ["maker", "checker"]) {
+    const woken = sent.filter((m) => m.taskId === id).length;
+    expect(woken).toBeGreaterThan(20);
+    expect(woken).toBeLessThanOrEqual(52); // 72 without the guard
+  }
   expect(log.read({ kinds: ["task_talk"], limit: 900 }).filter((e) => (e.body as Bodies["task_talk"]).stuck).length).toBeLessThanOrEqual(5);
 }, 20_000);
 

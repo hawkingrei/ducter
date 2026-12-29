@@ -1,11 +1,13 @@
 // D1225: the one guard on what two tasks say to each other: a hand-over (pass_on), a report about their pull
 // request, a step that is the other's. Two that only answer each other would go on for ever (625 wakes in a day,
 // replayed), and a finding must arrive all the same. So nothing is refused: past the third report in a row that only
-// answers, or a dozen hand-overs, with nothing made in between, there is a gap before the next one, longer each time. What comes
-// meanwhile is gathered (bring-files.ts keeps it, over a restart too). Something made, or someone's words, and they
-// talk freely again.
+// answers, or a dozen hand-overs, with nothing made in between, there is a gap before the next one: ten minutes, then half an
+// hour each time. What comes meanwhile is gathered (bring-files.ts keeps it, over a restart too). Something made (a commit
+// Ducter sees, named or not, a file not handed over before, a part of a goal), or someone's words, and they talk freely
+// again; the partner's own word lets them, once.
 import type { Bodies, LogEvent } from "@ducter/protocol";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
+import { readMarks } from "@ducter/protocol/src/marked-note.ts";
 import type { Clock } from "./clock.ts";
 import { saidBySomeone } from "./said-so-far.ts";
 
@@ -15,9 +17,9 @@ export const ANSWERS_MAX = 3;
 export const MESSAGES_MAX = 12;
 /** After a day with not a word between them, what they said before counts no more. */
 const FORGET_MS = 24 * 60 * 60_000;
-export const GAPS_MS = [10, 30, 90, 270, 480].map((m) => m * 60_000);
+export const GAPS_MS = [10, 30].map((m) => m * 60_000);
 
-interface Pair { answers: number; n: number; late: number; last?: { from: string; at: number }; /** The partner has heard of it. */ heard?: true }
+interface Pair { answers: number; n: number; late: number; last?: { from: string; at: number }; /** The partner has heard of it. */ heard?: true; /** The partner's own word let them go on, once. */ freed?: true }
 
 export interface Talk {
   /** When the next message from one to the other may go: 0 is now. report: what one reported, no hand-over. */
@@ -28,6 +30,8 @@ export interface Talk {
   kept(from: string, to: string, text: string): void;
   /** It made something others can see: a commit, a part of its goal, a review of it. */
   made(taskId: string): void;
+  /** Its newest commit as Ducter just saw it; another than the last time is something made. first: only what was known before a restart. */
+  saw(taskId: string, commit: string | undefined, first?: boolean): void;
   /** Two may talk freely again: what was kept for them goes. */
   onFree(f: (a: string, b: string) => void): void;
   stop(): void;
@@ -54,14 +58,38 @@ export function createTalk(o: { log: LogStore; clock: Clock; persona?: (taskId: 
       const [a, b] = key.split("|") as [string, string];
       if (a !== taskId && b !== taskId) continue;
       pairs.delete(key);
-      if (p.late || p.heard) note(a, b, undefined);
+      if (p.late || p.heard || p.freed) note(a, b, undefined);
       for (const f of free) f(a, b);
     }
+  };
+  /** The partner looked at the two and said something to one: they go on, once, until something is made. */
+  const partnerSaid = (taskId: string) => {
+    for (const [key, p] of [...pairs]) {
+      const [a, b] = key.split("|") as [string, string];
+      if ((a !== taskId && b !== taskId) || p.freed || !(p.late || p.heard || p.n >= MESSAGES_MAX)) continue;
+      const fresh: Pair = { answers: 1, n: 0, late: 0, freed: true, ...(p.last ? { last: p.last } : {}), ...(p.heard ? { heard: true } : {}) };
+      pairs.set(key, fresh);
+      note(a, b, fresh);
+      for (const f of free) f(a, b);
+    }
+  };
+  const commits = new Map<string, string>();
+  const saw = (taskId: string, commit: string | undefined, first?: boolean) => {
+    if (!commit) return;
+    const had = commits.get(taskId);
+    commits.set(taskId, commit);
+    if (!first && had !== undefined && had !== commit) made(taskId);
   };
   /** How many parts of its goal were done at its last try. */
   const parts = new Map<string, number>();
   const stop = log.subscribe((e: LogEvent) => {
-    if (e.kind === "task_event" && saidBySomeone(e.body as Bodies["task_event"])) return made((e.body as Bodies["task_event"]).taskId);
+    if (e.kind === "task_event") {
+      const b = e.body as Bodies["task_event"];
+      if (!saidBySomeone(b)) return;
+      const raw = b.raw as { answer?: unknown; whole?: string } | undefined;
+      const own = b.from === "user" || raw?.answer === true || !!readMarks(raw?.whole ?? b.text ?? "")?.words.length;
+      return own ? made(b.taskId) : partnerSaid(b.taskId);
+    }
     if (e.kind !== "until_try") return;
     const t = e.body as Bodies["until_try"];
     const done = partsDone(t);
@@ -90,6 +118,7 @@ export function createTalk(o: { log: LogStore; clock: Clock; persona?: (taskId: 
       note(from, to, p, { from, text: text.replace(/\s+/g, " ").slice(0, 400) });
     },
     made,
+    saw,
     onFree: (f) => void free.push(f),
     stop,
   };

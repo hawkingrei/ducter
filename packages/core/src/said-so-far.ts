@@ -353,6 +353,9 @@ const whereIs = (xs: SaidWord[], words: string) =>
     return fill(words, { n: of.length, task, seqs: (of.length > SEQS ? [`${of[0]}…${of.at(-SEQS)}`, ...of.slice(1 - SEQS)] : of).join(", ") });
   });
 
+/** One thing said, with its day, as the list below writes it. */
+export const saidLine = (x: { at: string; text: string; own: boolean }, lang: LangTag, when: (at: string) => string): string => `- ${fill(x.own ? words(W, lang).own : words(W, lang).relayed, { at: when(x.at), said: x.text })}`;
+
 /** The record as an agent hears it ("" when nothing was said since it opened). What holds is never left out without saying so. */
 export function saidText(said: SaidWord[], lang: LangTag, when: (at: string) => string): string {
   const w = words(W, lang);

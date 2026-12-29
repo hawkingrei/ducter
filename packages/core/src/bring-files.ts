@@ -48,6 +48,9 @@ const ENDED = new Set(["done", "failed", "dropped", "superseded"]);
 
 type Looked = { ok: true; item: BringItem } | { ok: false; path: string; why: string };
 
+/** D1225: a computer slow to say what a task committed holds up no hand-over. */
+const COMMIT_LOOK_MS = 3000;
+
 const clip = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const offline = (err: unknown) => !!(err as { offline?: boolean })?.offline || /not connected|offline/i.test(String((err as Error)?.message ?? err));
 
@@ -81,6 +84,8 @@ export function createBringFiles(o: {
   send: (taskId: string, text: string, media: MediaRef[], go: boolean) => Promise<unknown>;
   /** D1225: the guard on what two tasks say to each other. */
   talk: Talk;
+  /** D1225: the newest commit in a task's own copy, when it has one and its computer can say. */
+  commit?: (taskId: string) => Promise<string | undefined>;
   /** D1225: the person stopped that task and has said nothing to it since. */
   stopped: (taskId: string) => boolean;
   /** D1175: what the person let go without asking (standing.ts). */
@@ -139,12 +144,16 @@ export function createBringFiles(o: {
     if (!from || GONE.has(from.attention) || o.stopped(from.taskId)) return;
     await o.send(from.taskId, `"${tasks.get(d.taskId)?.title ?? d.taskId}" ${what}: "${clip(d.ask.pass?.note, 600)}"`, [], false).catch((err: Error) => console.warn(`[bring] ${d.bringId}: ${err.message}`));
   };
+  /** D1225: files a task has handed over before, as they were then. */
+  const shown = new Set<string>();
   const running = new Set<string>();
   const broke = new Map<string, { n: number; at: number }>();
   let over = false;
   for (const e of log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: ["bring"] })) {
     const d = e.body as BringDelivery;
     if (!d.standing) for (const k of sameFiles(d.taskId, d.ask)) okayed.add(k);
+    for (const k of d.made?.files ?? []) shown.add(k);
+    if (d.by) o.talk.saw(d.by.taskId, d.made?.commit, true);
     if (d.state === "coming") coming.set(d.bringId, d);
     else coming.delete(d.bringId);
   }
@@ -226,8 +235,27 @@ export function createBringFiles(o: {
       if (next && next.bringId !== id) void deliver(next.bringId);
     }
   }
-  type More = Pick<BringDelivery, "standing" | "news" | "told">;
+  type More = Pick<BringDelivery, "standing" | "news" | "told" | "made">;
   const newId = () => `br_${crypto.randomUUID().slice(0, 8)}`;
+  const showFiles = (from: string, items: BringItem[]): string[] => {
+    const files = items.map((it) => `${deviceOf(from)} ${it.path} ${it.bytes} ${it.at ?? ""}`);
+    const fresh = files.some((k) => !shown.has(k));
+    for (const k of files) shown.add(k);
+    if (fresh) o.talk.made(from);
+    return files;
+  };
+  /** D1225: what the sender has to show, taken down with the hand-over; something new in it and the two talk freely. */
+  const showing = async (from: string, items: BringItem[]): Promise<Pick<More, "made">> => {
+    let stop = () => {};
+    const late = new Promise<undefined>((r) => {
+      const t = setTimeout(() => r(undefined), COMMIT_LOOK_MS);
+      stop = () => clearTimeout(t);
+    });
+    const commit = await Promise.race([o.commit?.(from).catch(() => undefined), late]).finally(stop);
+    const files = showFiles(from, items);
+    o.talk.saw(from, commit);
+    return files.length || commit ? { made: { ...(files.length ? { files } : {}), ...(commit ? { commit } : {}) } } : {};
+  };
   /** D1225: kept until `due`, with what is held for this pair already. */
   const hold = (taskId: string, ask: BringFilesAsk, by: { taskId: string; title: string }, due: number, more: More): string => {
     const last = queueOf(by.taskId, taskId).findLast((d) => d.after && !running.has(d.bringId) && Date.parse(d.after) > now());
@@ -235,7 +263,9 @@ export function createBringFiles(o: {
     const items = last && [...last.ask.items.filter((x) => !ask.items.some((y) => y.path === x.path)), ...ask.items];
     if (last && both!.length <= PASS_HELD_CHARS && items!.length <= BRING_LIMITS.paths && items!.reduce((n, x) => n + x.bytes, 0) <= BRING_LIMITS.total) {
       const { news, ...was } = last;
-      note({ ...was, ask: { ...ask, items: items!, pass: { ...ask.pass!, note: both! } }, ...(more.standing ? { standing: true } : {}), ...(news && more.news ? { news } : {}) });
+      const files = [...(was.made?.files ?? []), ...(more.made?.files ?? [])];
+      const commit = more.made?.commit ?? was.made?.commit;
+      note({ ...was, ask: { ...ask, items: items!, pass: { ...ask.pass!, note: both! } }, ...(files.length || commit ? { made: { ...(files.length ? { files } : {}), ...(commit ? { commit } : {}) } } : {}), ...(more.standing ? { standing: true } : {}), ...(news && more.news ? { news } : {}) });
       return last.after!;
     }
     const after = new Date(Math.max(due, last ? Date.parse(last.after!) : 0)).toISOString();
@@ -431,7 +461,9 @@ export function createBringFiles(o: {
       const there = deviceOf(to.taskId);
       const pass = { to: to.taskId, title: to.title, note: words };
       if (!paths.length || device === there) {
-        const kept = await give(to.taskId, wordsOnly(taskId, to.taskId, to.title, words + (paths.length ? `\n\nThe files, on this computer: ${paths.join(", ")}. Copy what you will change.` : "")), by);
+        // Read where they are: only to know whether they are new.
+        const files = paths.length ? await call(device, "files_look", { paths }, 10_000).then((r) => ((r as { looks?: Looked[] })?.looks ?? []).flatMap((l) => (l.ok ? [l.item] : [])), () => []) : [];
+        const kept = await give(to.taskId, wordsOnly(taskId, to.taskId, to.title, words + (paths.length ? `\n\nThe files, on this computer: ${paths.join(", ")}. Copy what you will change.` : "")), by, await showing(taskId, files));
         return kept ? keptWords(kept) : `"${to.title}" has it. It answers you the same way if it needs to; carry on, don't wait for it in your turn.`;
       }
       const from: KeyComputer = { device, name: nameOf(device) };
@@ -442,7 +474,7 @@ export function createBringFiles(o: {
       const names = seen.ok.map((i) => i.name).join(", ");
       const left = seen.refused ? ` Left out: ${seen.refused}.` : "";
       if (allowed(taskId, from) || sameFiles(to.taskId, ask).every((k) => okayed.has(k))) {
-        const kept = await give(to.taskId, ask, by, asGiven(to.taskId, ask));
+        const kept = await give(to.taskId, ask, by, { ...asGiven(to.taskId, ask), ...(await showing(taskId, seen.ok)) });
         if (kept) return keptWords(kept);
         return `On its way to "${to.title}" with ${names}.${left} It arrives even if ${ask.to.name} or this computer drops off for a while; don't send it again.`;
       }
@@ -467,7 +499,7 @@ export function createBringFiles(o: {
   /** The Go is taken at once, so the card is gone when they tap; the files follow. */
   const start = (decisionId: string, a: BringFilesAsk, askerId: string, extra?: { always: true; standing: string }, more?: More) => {
     decisions.decide(decisionId, "go", undefined, { brought: true, ...extra });
-    return letGo(`br_${decisionId.replace(/^d_/, "")}`, a.pass?.to ?? askerId, a, a.pass ? { taskId: askerId, title: tasks.get(askerId)?.title ?? askerId } : undefined, more);
+    return letGo(`br_${decisionId.replace(/^d_/, "")}`, a.pass?.to ?? askerId, a, a.pass ? { taskId: askerId, title: tasks.get(askerId)?.title ?? askerId } : undefined, a.pass ? { ...more, made: { files: showFiles(askerId, a.items) } } : more);
   };
   // Said in words ("以后文件直接拿，别问了"): the cards that ask for just that are answered by it.
   const offGrant = o.standing?.onGrant((s) => {

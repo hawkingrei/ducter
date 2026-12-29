@@ -1997,6 +1997,8 @@ export function startCore(opts: CoreOptions = {}): Core {
     ...(opts.keyCopy?.call ? { call: opts.keyCopy.call } : {}),
   });
   // D1021: 拿文件 / Bring files a task needs from another of the person's computers, on their one Go.
+  /** D1225: an older Ducter on its computer says only the newest commit that is nowhere else. */
+  const commitOf = (x: { commits?: string[]; head?: string } | undefined) => x?.head ?? x?.commits?.[0];
   const bringFiles = (bringRef = createBringFiles({
     log,
     decisions,
@@ -2010,6 +2012,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     ...(opts.bringAgainMs ? { againMs: opts.bringAgainMs } : {}),
     media: () => mediaRef.store,
     talk: work.talk,
+    commit: async (taskId) => commitOf(await runner?.onlyHere?.(taskId)),
     stopped: (taskId) => !!nextSteps?.stoppedByThem(taskId),
     send: (taskId, text, media, go) => (runner ? runner.send(taskId, text, undefined, "ducter", undefined, media.length ? media : undefined, go ? { answer: true } : undefined) : Promise.reject(new Error("runner is not available"))),
     ...(opts.bringCall ? { call: opts.bringCall } : {}),
@@ -3445,7 +3448,11 @@ export function startCore(opts: CoreOptions = {}): Core {
     onPr: (ref) => work.owned.on(ref),
     waits: (id) => work.waiters.views().filter((w) => w.taskId === id && w.state === "armed").map((w) => ({ id: w.waiterId, kind: kindOf(w), reason: w.reason, ...(w.limit ? { limit: true } : {}), ...(w.at ? { at: w.at } : {}) })),
     said: (id) => whatHolds(keeps.wordsOf(id, { atReport: true })).map(({ at, text, seq }) => ({ at, text, seq })).reverse(),
-    local: async (id) => runner?.onlyHere?.(id),
+    local: async (id) => {
+      const at = await runner?.onlyHere?.(id);
+      work.talk.saw(id, commitOf(at));
+      return at;
+    },
     // A question in its chat thread (D982) has no card, and is a question all the same.
     held: (id) => !!channelDoorRef?.asksPerson(id) || work.untils.active(id) || !!stallsRef?.paused(id) || inTerminal.lent(id),
     busy: (id) => freshLook.busy(id),
