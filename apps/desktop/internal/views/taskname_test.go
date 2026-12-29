@@ -116,6 +116,11 @@ func TestTaskNameShots(t *testing.T) {
 					tt.SetDark(dark)
 					sbSettle(tt)
 					goingShot(t, tt, filepath.Join(out, set, fmt.Sprintf("mac-%d-%s-%s.png", w, lang, mode)), nil)
+					if set == "after" && w == 1000 {
+						app.oh.sw, app.oh.swQuery = true, map[i18n.Lang]string{i18n.ZH: "草稿", i18n.EN: "draft"}[lang]
+						sbSettle(tt)
+						goingShot(t, tt, filepath.Join(out, set, fmt.Sprintf("mac-%d-%s-%s-find.png", w, lang, mode)), nil)
+					}
 				}
 			}
 		}
