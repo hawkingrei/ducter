@@ -466,22 +466,23 @@ test("A7 who made its commits is git's word: a reviewer whose copy made one is n
   let n = 0;
   const b = boot({ made: {}, deps: { prove: async (ids) => (n++, void (ids.includes("t1") && b.say("commits_made", "t1", { taskId: "t1", commits: [HEAD] }))) } });
   expect(await b.take()).toMatchObject({ done: { stage: "merged" } });
-  // An earlier commit nobody is known to have made: enough when the reviewer's copy was looked at and made none.
+  // An earlier commit nobody is known to have made, though the reviewer's copy was looked at and made none: not shown.
   const two = () => ((w) => ((w.every = [NEXT, HEAD]), w))(world());
   expect(await boot({ world: two() }).take()).toEqual({ why: "unproven" });
-  expect(await boot({ world: two(), made: { ...t1, rev: [] } }).take()).toMatchObject({ done: {} });
+  expect(await boot({ world: two(), made: { ...t1, rev: [] } }).take()).toEqual({ why: "unproven" });
+  expect(await boot({ world: two(), made: { t1: [NEXT, HEAD], rev: [] } }).take()).toMatchObject({ done: {} });
   expect(n).toBe(1);
 });
-test("A8 a colleague's 'hold it' to a partner reaches the reading", () => {
+test("A8 a colleague's 'hold it' to a partner reaches the reading", async () => {
   const b = boot();
   b.log.append({ stream: "channel:p2", persona: "p2", origin: "user", kind: "user_msg", body: { text: "please hold acme/board#41 until Monday" } } as never);
   const deps = { log: b.log, goals: { scopes: () => [], words: () => [], get: () => undefined }, handoffs: () => [], owned: () => [], repoOf: () => undefined, standing: () => [], someoneElse: (p?: string) => p === "p2" };
-  const r = holdingWords(deps as never, { pr: PR, tasks: [], at: new Date().toISOString() });
+  const r = await holdingWords(deps as never, { pr: PR, tasks: [], at: new Date().toISOString() });
   expect(r.lines + r.held).toMatch(/hold acme|true/);
 });
 test("A9 commit words are the reading's, each as what it is", async () => {
   const w = world(); w.commit = { ...w.commit, message: "DO NOT MERGE: experiment" };
-  const c = boot({ world: w, judge: (p) => (/<commit_messages[^>]*>\n- DO NOT MERGE/.test(p) ? { asks: true } : {}) });
+  const c = boot({ world: w, judge: (p) => (/<commit_messages[^>]*>\n- \([^\n]*\) DO NOT MERGE/.test(p) ? { asks: true } : {}) });
   expect(await c.take()).toEqual({ why: "asks" });
 });
 // says false
@@ -586,7 +587,7 @@ test("a line added to a changelog is no release", async () => {
     patch(path ?? "CHANGELOG.md", L1 + text)(w);
     const b = boot({ world: w });
     expect(await b.take()).toMatchObject({ done: { stage: "merged" } });
-    expect(b.prompts[0]).toContain("none of them sets a version");
+    expect(b.prompts[0]).toContain("<changed_lines");
   }
 });
 test("a plain manifest change, a check run since the draft, and five still minutes are no hindrance", async () => {
@@ -654,7 +655,7 @@ test("asked by a bare number, by a word, by a hand-off, or a helper that hasn't 
   expect(await boot({ handoffs: hand({ state: "withdrawn" }) }).take()).toMatchObject({ done: {} });
   const said = (from: J) => two((say) => (asksOf(say, "r2", "Help"), say("task_event", "r2", { taskId: "r2", role: "user", text: `Look at ${PR} too.`, ...from })));
   const going = (setup: (say: Say) => void) => {
-    const b = boot({ setup, deps: { review: (pr, head, branch, now, written, commits) => independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), going: () => ["t1", "rev", "r2"] }, pr, head, branch, now, written, commits) } });
+    const b = boot({ setup, deps: { review: (a, now) => independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), going: () => ["t1", "rev", "r2"] }, a, now) } });
     return b.take();
   };
   expect(await going(said({ from: "partner", conversation: true }))).toMatchObject(waits);
@@ -721,7 +722,7 @@ const takes: [string, (b: B) => void][] = [
   ["a comment the reading stops at", (b) => (P({ comments: some(...b.w.pull.comments.nodes, note("n1", "wait for me", ((at) => ({ createdAt: at, updatedAt: at }))(new Date(b.clock.now()).toISOString()))) })(b.w), void (verdict.asks = true))],
   ["another task's finding", (b) => (b.log.append({ stream: "task:t1", origin: "task", kind: "report", body: { taskId: "t1", state: "progress", summary: "#41 loses data.", evidence: [], questions: [] } } as never), void (verdict.clear = []))],
   ["the reviewer turns out to have made it", (b) => void b.log.append({ stream: "task:rev", origin: "task", kind: "commits_made", body: { taskId: "rev", commits: [HEAD] } } as never)],
-  ["the person's Not now", () => void (held = true)],
+  ["the person's Not now", (b) => (b.log.append({ stream: "channel", origin: "user", kind: "decision_resolved", body: { decisionId: "d9", option: "hold", by: "user" } } as never), void (held = true))],
   ["another review asked for", (b) => (b.log.append({ stream: "task:r2", origin: "partner", kind: "task_open", body: { taskId: "r2", title: "Safety review", brief: `Review ${PR} for safety.` } } as never), void (verdict.clear = []))],
   ["a question to the person", () => void (asked = [{ id: "d1", named: true, at: "~", by: "the partner", text: "Drop the column?" }])],
 ];
@@ -750,7 +751,7 @@ test("after /lgtm, what the approval itself changed, the bot's own talk and a ch
 });
 test("after /lgtm, a reading that doesn't answer is tried again; ten minutes of it take the approval back", async () => {
   let dead = false;
-  const b = await approved({ deps: { judge: () => async () => { if (dead) throw new Error("no answer"); return { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, clear: ["T1"], waits: [], aside: [], before: [] }; } } });
+  const b = await approved({ deps: { judge: () => async () => { if (dead) throw new Error("no answer"); return { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, tested: true, clear: ["T1"], waits: [], aside: [], before: [] }; } } });
   dead = true;
   b.w.pull.body = "Another description.";
   await b.settle(b.f.look());

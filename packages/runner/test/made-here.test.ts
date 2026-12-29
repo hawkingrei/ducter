@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { Bodies, Place } from "@ducter/protocol";
 import type { HarnessEvent, HarnessPort } from "@ducter/protocol/src/internal.ts";
 import { startCore } from "../../core/src/core.ts";
+import { independentReview } from "../../core/src/pr-reviewed.ts";
 import { madeHere } from "../src/copy-tidy.ts";
 import { createRunner, registerTaskTools } from "../src/index.ts";
 
@@ -26,7 +27,7 @@ function boot() {
   sh(root, `git init -q --bare -b main up.git && git clone -q up.git seed 2>/dev/null && cd seed && git checkout -q -b main && echo 1 > a && git add a && git commit -qm one && git push -q origin main`);
   sh(root, `git clone -q '${up}' '${w}'; cd '${w}'; git checkout -q -b fix; echo 2 > b; git add b; git commit -qm "Don't crash (pick)"; git push -q origin fix`);
   const head = () => sh(w, "git rev-parse HEAD");
-  const made = (taskId: string, cwd = join(data, "scratch", taskId), since?: number) => madeHere(data, { taskId, cwd, ...(since ? { since } : {}) });
+  const made = async (taskId: string, cwd = join(data, "scratch", taskId), since?: number) => (await madeHere(data, { taskId, cwd, ...(since ? { since } : {}) }))?.flatMap((x) => x.commits);
   return { root, data, up, w, r, head, made };
 }
 
@@ -68,7 +69,15 @@ test("a worktree inside its own copy counts, one beside it that is another's doe
   expect(await b.made("x", repo, Math.floor(Date.now() / 1000) + 60)).toEqual([]);
   mkdirSync(join(b.root, "plain"));
   writeFileSync(join(b.root, "plain", "x"), "");
-  expect(await b.made("x", join(b.root, "plain"))).toBeUndefined();
+  expect(await b.made("x", join(b.root, "plain"))).toEqual([]); // looked at: nothing was made there
+  expect(await b.made("x", join(b.root, "gone"))).toBeUndefined(); // it can't be looked at
+});
+test("each commit goes with the repository its copy is of", async () => {
+  const b = boot();
+  sh(b.w, "git remote set-url origin https://github.com/Acme/Board.git");
+  sh(b.root, `mkdir -p '${b.r}'; cd '${b.r}'; git init -q; echo n > n; git add n; git commit -qm n`);
+  expect(await madeHere(b.data, { taskId: "t1", cwd: join(b.data, "scratch", "t1") })).toEqual([{ repo: "acme/board", commits: [b.head()] }]);
+  expect(await madeHere(b.data, { taskId: "rev", cwd: join(b.data, "scratch", "rev") })).toEqual([{ commits: [sh(b.r, "git rev-parse HEAD")] }]);
 });
 
 /** An agent whose turn commits when it is told to, where it works. */
@@ -109,17 +118,34 @@ test("a turn's commits are noted as it ends, each once, a copy that made none is
     await until(() => made(a).length === 1);
     const one = sh(at, "git rev-parse HEAD");
     await runner.send(a, "commit now, again", undefined, "user");
-    await until(() => made(a).length === 2);
+    await until(() => made(a).flat().length === 2);
     await runner.noteMade!(a);
-    expect(made(a)).toEqual([[one], [sh(at, "git rev-parse HEAD")]]);
+    expect(made(a).filter((x) => x.length)).toEqual([[one], [sh(at, "git rev-parse HEAD")]]);
+    expect(made(a).at(-1)).toEqual([]); // each look leaves a note, with what is new, or nothing
     const r = await open("only look", own);
-    await until(() => made(r).length === 1);
-    expect(made(r)).toEqual([[]]);
+    await until(() => made(r).length > 0);
+    expect(made(r).flat()).toEqual([]);
     sh(repo, "echo mine > mine; git add mine; git commit -qm mine");
     await Bun.sleep(1_100);
     const f = await open("commit now", { kind: "folder", device: "local", path: repo } as Place);
-    await until(() => made(f).length === 1);
-    expect(made(f)).toEqual([[sh(repo, "git rev-parse HEAD")]]);
+    await until(() => made(f).flat().length > 0);
+    expect(made(f).flat()).toEqual([sh(repo, "git rev-parse HEAD")]);
+
+    // From the reviewer's real commit to the word on its review: one that only looked is shown to be independent, one that committed isn't.
+    const say = (kind: string, id: string, body: object) => core.log.append({ stream: `task:${id}`, origin: "task", kind, body: { taskId: id, ...body } } as never);
+    const review = async (id: string, also = "") => {
+      const pr = "acme/board#41", head = sh(at, "git rev-parse HEAD");
+      ids.push(id);
+      await open(`Review ${pr} independently.${also}`, own);
+      await until(() => made(id).length > 0);
+      say("task_event", id, { role: "assistant", type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41" }, ok: true } });
+      say("report", id, { state: "progress", summary: `${pr} at ${head.slice(0, 7)}: passes.`, evidence: [], questions: [] });
+      await runner.noteMade!(id);
+      return independentReview({ log: core.log, handoffs: () => [], branchOf: () => undefined }, { pr, head, branch: "fix", commits: made(a).flat() });
+    };
+    expect(await review("fixer", " commit now")).toMatchObject({ by: "fixer", unproven: expect.any(Array) });
+    const fine = await review("looker");
+    expect([fine?.by, fine?.unproven]).toEqual(["looker", undefined]);
   } finally {
     await runner.dispose();
     await core.stop();

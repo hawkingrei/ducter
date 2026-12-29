@@ -634,6 +634,8 @@ export interface Bodies {
     // D-PENDING-FIN: the card that keeps `pr_finish`, its scope written by code: whose pull requests, where. Go is the
     // person's own tap and keeps exactly this; `said`: their words that brought it up. No default, never on its own.
     finish?: { orgs: string[]; said: string; seq?: number };
+    /** D-PENDING-FIN: whether merging in this repository (owner/name) releases or deploys anything: Go says it doesn't. */
+    deploys?: { repo: string };
     /** D1073 (#782): a never-rule the person said to drop (it loosens a limit they set): Go removes these rule ids. */
     rulesRemove?: string[];
     // D809: the person's own session is still open where they run it: Go (等你在那边退出就接上 /
@@ -1392,9 +1394,10 @@ export interface Bodies {
   ask_reading: import("./ask-read.ts").AskReadingBody;
   // D-PENDING-FIN: a pull request Ducter finishes on the person's kept permission, one step of it at a time.
   pr_finish: import("./ask-read.ts").PrFinishBody;
-  // The commits git says were made in this task's own copies (committed, amended, rebased, merged; not fetched), each once.
-  // Written as a turn of it ends; an empty first one says its copies were looked at and hold none.
-  commits_made: { taskId: string; commits: string[] };
+  // The commits git says were made in this task's own copies of `repo` (owner/name; committed, amended, rebased, merged; not
+  // fetched), each once. Written as each turn of it ends, an empty one too: that says its copies were looked at then.
+  // from: the Log's head as that look began.
+  commits_made: { taskId: string; commits: string[]; repo?: string; from?: number };
   partner_talks: import("./partners.ts").PartnerTalksBody;
   look_used: {
     harness: string;

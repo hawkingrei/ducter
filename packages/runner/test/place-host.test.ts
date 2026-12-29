@@ -433,7 +433,7 @@ const CASES: Record<string, Case> = {
     const { worktree } = await work(s);
     sh(worktree, "commit", "-q", "--allow-empty", "-m", "a step");
     const r = await s.ops.made({ taskId: "t1", cwd: worktree });
-    expect(r).toContain(sh(worktree, "rev-parse", "HEAD"));
+    expect(r!.flatMap((x) => x.commits)).toContain(sh(worktree, "rev-parse", "HEAD"));
     return [r!.length, await s.ops.made({ taskId: "gone", cwd: join(s.dir, "gone") })];
   },
   async scratchSizes(s) {

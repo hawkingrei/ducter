@@ -1466,7 +1466,7 @@ export interface AdoptSession {
 
 export interface Runner {
   harness: HarnessPort;
-  /** D-PENDING-FIN: notes the commits made in this task's own copies until now (`commits_made`); also done as each of its turns ends. */
+  /** D-PENDING-FIN: notes the commits made in this task's own copies until now (`commits_made`), none too; also done as each of its turns ends. */
   noteMade?(taskId: string): Promise<void>;
   // language: the language the user reads the task's report in (from the conversation or their setting).
   // origin "you" (D128): the user opened it themselves; logged on task_open, and a harness given is their pick.

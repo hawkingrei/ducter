@@ -1293,7 +1293,7 @@ func (a *App) goLabel(d *store.DecisionState) string {
 	if d.Setting != nil && d.GoLabel != "" {
 		return d.GoLabel // D815: 打开 Agent 通信 / Turn on Agent messaging, whole
 	}
-	if d.Finish != nil && d.GoLabel != "" {
+	if (d.Finish != nil || d.Deploys != nil) && d.GoLabel != "" {
 		return d.GoLabel // D-PENDING-FIN: 以后不用问我 / Don't ask me again, whole
 	}
 	if d.Handover != nil && d.GoLabel != "" {

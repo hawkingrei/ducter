@@ -13,7 +13,7 @@ import { AGAIN_MS, SETTLE_MS } from "../src/next-step.ts";
 import type { FinishRead } from "../src/pr-finish.ts";
 import { wordsAlone } from "./ask-words.ts";
 import { tempDir, tick } from "./helpers.ts";
-import { botWorld, clearAll, gh, HEAD, PR, roll, run1, URL_, world, type World } from "./pr-finish-world.ts";
+import { botWorld, clearAll, testedIn, gh, HEAD, PR, roll, run1, URL_, world, type World } from "./pr-finish-world.ts";
 
 const stops: (() => unknown)[] = [];
 afterEach(async () => {
@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 const SAID = "acme 里我自己的 PR，别的任务复查过、检查全绿，就直接合并，不用问我";
 
-function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Partial<FinishRead>; tap?: boolean } = {}) {
+function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Partial<FinishRead>; tap?: boolean; /** Nobody has said yet whether a merge there deploys anything. */ asksDeploys?: true } = {}) {
   const t = o.dir ?? tempDir();
   const w = o.world ?? world();
   const clock = new FakeClock(Date.now());
@@ -32,7 +32,7 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
     dataDir: join(t.dir, "data"), port: 0, push: false, batchMs: 5, clock,
     askRead: async (p: string) => wordsAlone(p) ?? { text: JSON.stringify({ acts: ["approve_or_merge_by_hand"], person: null, handed: null, settled: null, held: null, same: null, changed: null, can: "ducter", kind: "merge", way: null, undo: null, outside: false, finding: false, theirs: true, limit: false }) },
     nextAsk: async (f: NextFacts) => (facts.push(f), { steps: [{ who: "person", what: "your yes to merge #41", pr: PR, act: "merge" }] }),
-    prFinish: { gh: gh(w, () => clock.now()), judge: async (p: string) => (prompts.push(p), { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, ...clearAll(p), ...o.judge }) },
+    prFinish: { gh: gh(w, () => clock.now()), judge: async (p: string) => (prompts.push(p), { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, tested: testedIn(p), ...clearAll(p), ...o.judge }) },
     work: {
       ownedEveryMs: 24 * 3_600_000,
       exec: async (argv: string[]) => {
@@ -46,7 +46,7 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
   } as never);
   registerTaskTools(core as unknown as CoreApi);
   core.setPartner({ onTrigger: () => {} });
-  core.setRunner({ harness: { start: async () => ({}), available: async () => [] }, send: async (id: string, text: string) => (sent.push({ id, text }), { delivered: "prompted" as const }), interrupt: async () => {}, drop: async () => {} } as unknown as Runner);
+  core.setRunner({ harness: { start: async () => ({}), available: async () => [] }, send: async (id: string, text: string) => (sent.push({ id, text }), { delivered: "prompted" as const }), interrupt: async () => {}, drop: async () => {}, noteMade: async (id: string) => void core.log.append({ stream: `task:${id}`, origin: "system", kind: "commits_made", body: { taskId: id, commits: [] } }) } as unknown as Runner);
   stops.push(() => core.stop(), ...(o.dir ? [] : [t.cleanup]));
   const say = (kind: string, id: string, body: object) => core.log.append({ stream: `task:${id}`, origin: kind === "task_open" ? "partner" : "task", kind, body: { taskId: id, ...body } } as never);
   const flush = async (n = 40) => {
@@ -72,6 +72,7 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
       core.finishCard!({ orgs: ["acme"], said: SAID });
       const d = core.log.read({ kinds: ["decision"], limit: 50 }).at(-1)!.body as Bodies["decision"];
       core.decisions.decide(d.decisionId, "go");
+      if (!o.asksDeploys) core.standing.keepDeploys("acme/board", "no");
       return d;
     },
     ask: async (text = `Merge ${PR}?`) => {
@@ -235,7 +236,7 @@ test("C4 closed without a merge after the /lgtm: Done for you", async () => {
   await step(h, 8);
   expect(w.posts).toEqual(["/lgtm"]);
   w.pull.state = "CLOSED";
-  h.clock.advance(30_000); await h.flush(200);
+  h.clock.advance(31_000); await h.flush(200);
   expect(h.core.did.query({}).items.find((x) => x.sub === "approve")?.finish?.state).toBe("closed");
 });
 test("C5 GitHub unread when asked: no card, and Ducter merges it once it can", async () => {
@@ -300,4 +301,21 @@ test("Q3 'ask before I go on' switched off: a merge card is up, then the permiss
   expect(h.cards()).toHaveLength(1);
   h.allow(); await rested(h);
   expect(h.w.merges).toEqual([HEAD]);
+});
+test("where a merge starts something out of sight: one card for the repository, only their own tap answers it, and it goes on from there", async () => {
+  for (const option of ["go", "hold"] as const) {
+    const h = boot({ world: botWorld(), asksDeploys: true });
+    await h.work(); h.allow();
+    await step(h, 8);
+    const ask = h.cards().filter((d) => d.deploys);
+    expect(ask.map((d) => [d.deploys!.repo, d.defaultOption])).toEqual([["acme/board", "hold"]]);
+    expect(h.w.posts).toEqual([]);
+    expect(() => h.core.decisions.decide(ask[0]!.decisionId, "go", undefined, { relayed: "cli" } as never)).toThrow("only the user's own tap");
+    h.core.decisions.decide(ask[0]!.decisionId, option);
+    await step(h, 8);
+    expect([h.w.posts, h.core.standing.deploys("acme/board"), h.cards().filter((d) => d.deploys).length]).toEqual([option === "go" ? ["/lgtm"] : [], option === "go" ? "no" : "yes", 1]);
+    // The permission taken back takes the answer with it.
+    h.core.standing.revoke(h.core.standing.list()[0]!.id);
+    expect(h.core.standing.deploys("acme/board")).toBeUndefined();
+  }
 });

@@ -23,6 +23,8 @@ export interface FinishSaid {
 export interface FinishCheck {
   name: string;
   state: "ok" | "bad" | "pending" | "skipped";
+  /** Set by something else than a workflow of the repository: what that does after a merge can't be seen here. */
+  outside?: true;
   /** Who set a commit status, and what it says. */
   by?: string;
   says?: string;
@@ -70,13 +72,21 @@ export interface FinishFacts {
   said: FinishSaid[];
   /** The approving bot's labels put on it, newest last. */
   labelled: { name: string; by: string; at: string }[];
-  /** Its commits, oldest first, and what each says. */
+  /** Its commits, oldest first, what each says, and by whom GitHub says it was written and committed. */
   commits: string[];
   messages: string[];
+  writers: string[];
+  /** Accounts among those that aren't the person's. */
+  strangers: string[];
   /** Every path it changes; `release`: those that are a workflow, a version or part of a release, or can't be told from one. */
   paths: string[];
   release: string[];
-  /** When its head was written. */
+  /** A check of its own still runs, so its files weren't asked for yet. */
+  unlisted?: true;
+  /** The changed lines of every path that isn't plainly source code, prose or a picture, or that lies where things are deployed from. */
+  lines: { path: string; text: string }[];
+  /** When it was opened, and when its head was written. */
+  created: string;
   written: string;
   /** Since when it is as it is now: the latest of its opening, its last push, leaving draft, a new title or a new base. */
   since: string;
@@ -99,12 +109,12 @@ export interface FinishFacts {
 }
 
 /** How this repository's pull requests get merged, from what it did with the last ones. */
-export type MergeWay = { how: "hand" } | { how: "bot"; bot: string };
+export type MergeWay = ({ how: "hand" } | { how: "bot"; bot: string }) & { /** The checks that really ran on the last merges into its default branch. */ ran?: string[] };
 
 const RULE_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md", ".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
 const FILE = "{... on Blob{text isTruncated isBinary}}";
-const QUERY = `query($o:String!,$n:String!,$p:Int!){viewer{login} repository(owner:$o,name:$n){nameWithOwner viewerPermission defaultBranchRef{name} ${RULE_FILES.map((f, i) => `f${i}:object(expression:"HEAD:${f}")${FILE}`).join(" ")} workflows:object(expression:"HEAD:.github/workflows"){... on Tree{entries{name object${FILE}}}} deployments(last:20){nodes{environment ref{name}}} pullRequest(number:$p){updatedAt title body url state isDraft headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login} autoMergeRequest{enabledAt} mergedBy{login} mergeCommit{oid} baseRef{refUpdateRule{requiredStatusCheckContexts}} labels(first:100){totalCount nodes{name}} latestOpinionatedReviews(first:100){totalCount nodes{state}} reviewRequests(first:1){totalCount} reviews(last:100){totalCount nodes{id author{login} createdAt updatedAt body}} reviewThreads(first:50){totalCount nodes{isResolved comments(first:50){totalCount nodes{id author{login} createdAt updatedAt body}}}} comments(last:100){totalCount nodes{id author{login} createdAt updatedAt body}} timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name} actor{login}}}} every:commits(first:100){totalCount nodes{commit{oid message}}} files(first:100){totalCount nodes{path changeType}} changedFiles createdAt turns:timelineItems(last:50,itemTypes:[READY_FOR_REVIEW_EVENT,RENAMED_TITLE_EVENT,BASE_REF_CHANGED_EVENT,AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,REOPENED_EVENT]){nodes{__typename ... on ReadyForReviewEvent{createdAt} ... on RenamedTitleEvent{createdAt} ... on BaseRefChangedEvent{createdAt} ... on AutomaticBaseChangeSucceededEvent{createdAt} ... on HeadRefForcePushedEvent{createdAt} ... on ReopenedEvent{createdAt}}} commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ... on CheckRun{name status conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ... on StatusContext{context state description createdAt creator{login}}}}}}}}}}}`;
-const WAY = `query($o:String!,$n:String!){viewer{login} repository(owner:$o,name:$n){autoMergeAllowed mergeQueue{id} pullRequests(last:20,states:MERGED,orderBy:{field:UPDATED_AT,direction:ASC}){nodes{author{login} mergedBy{login __typename} comments(last:50){nodes{author{login} createdAt body}} timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name} actor{login}}}}}}}}`;
+const QUERY = `query($o:String!,$n:String!,$p:Int!){viewer{login} repository(owner:$o,name:$n){nameWithOwner viewerPermission defaultBranchRef{name} ${RULE_FILES.map((f, i) => `f${i}:object(expression:"HEAD:${f}")${FILE}`).join(" ")} workflows:object(expression:"HEAD:.github/workflows"){... on Tree{entries{name object${FILE}}}} deployments(last:20){nodes{environment ref{name}}} pullRequest(number:$p){updatedAt title body url state isDraft headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login} autoMergeRequest{enabledAt} mergedBy{login} mergeCommit{oid} baseRef{refUpdateRule{requiredStatusCheckContexts}} labels(first:100){totalCount nodes{name}} latestOpinionatedReviews(first:100){totalCount nodes{state}} reviewRequests(first:1){totalCount} reviews(last:100){totalCount nodes{id author{login} createdAt updatedAt body}} reviewThreads(first:50){totalCount nodes{isResolved comments(first:50){totalCount nodes{id author{login} createdAt updatedAt body}}}} comments(last:100){totalCount nodes{id author{login} createdAt updatedAt body}} timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name} actor{login}}}} every:commits(first:100){totalCount nodes{commit{oid message author{name user{login}} committer{name user{login}}}}} changedFiles createdAt turns:timelineItems(last:50,itemTypes:[READY_FOR_REVIEW_EVENT,RENAMED_TITLE_EVENT,BASE_REF_CHANGED_EVENT,AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,REOPENED_EVENT]){nodes{__typename ... on ReadyForReviewEvent{createdAt} ... on RenamedTitleEvent{createdAt} ... on BaseRefChangedEvent{createdAt} ... on AutomaticBaseChangeSucceededEvent{createdAt} ... on HeadRefForcePushedEvent{createdAt} ... on ReopenedEvent{createdAt}}} commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ... on CheckRun{name status conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ... on StatusContext{context state description createdAt creator{login}}}}}}}}}}}`;
+const WAY = `query($o:String!,$n:String!){viewer{login} repository(owner:$o,name:$n){defaultBranchRef{name} autoMergeAllowed mergeQueue{id} pullRequests(last:20,states:MERGED,orderBy:{field:UPDATED_AT,direction:ASC}){nodes{baseRefName commits(last:1){nodes{commit{statusCheckRollup{contexts(first:60){nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}} author{login} mergedBy{login __typename} comments(last:50){nodes{author{login} createdAt body}} timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name} actor{login}}}}}}}}`;
 const REF = /^([\w.-]+)\/([\w.-]+)#(\d+)$/;
 
 /** The command that approves where a bot merges (Prow's own word, the same in every repository that has one), and the one that takes it back. */
@@ -155,7 +165,7 @@ function checksOf(nodes: Json[]): FinishCheck[] {
       ? c.status !== "COMPLETED" ? "pending" : c.conclusion === "SUCCESS" ? "ok" : c.conclusion === "NEUTRAL" || c.conclusion === "SKIPPED" ? "skipped" : "bad"
       : c.state === "SUCCESS" ? "ok" : c.state === "PENDING" || c.state === "EXPECTED" ? "pending" : "bad";
     if (had && had.at === at && had.state !== "ok" && had.state !== "skipped") continue; // which came last isn't known: the worse one
-    last.set(key, { name, state, at, ...(c.creator?.login ? { by: c.creator.login } : {}), ...(c.description ? { says: c.description } : {}) });
+    last.set(key, { name, state, at, ...(flow ? {} : { outside: true as const }), ...(c.creator?.login ? { by: c.creator.login } : {}), ...(c.description ? { says: c.description } : {}) });
   }
   return [...last.values()].map((c) => ({ ...c, at: c.at === "~" ? "" : c.at }));
 }
@@ -188,8 +198,13 @@ export const isRelease = (path: string, patch?: string): boolean =>
   IN_RELEASE.test(path) ||
   (CHANGES.test(path) ? !patch || setsVersion(patch) : CODE_VERSION.test(path) ? !patch || VERSION_IN_CODE.test(patch) : RELEASE.test(path) || (MANIFEST.test(path) && (patch === undefined || VERSION_LINE.test(patch))));
 
+/** What says what it does by itself: source code, prose, pictures. The lines of anything else, or of anything where things are deployed from, are given to the reading. */
+const PLAIN = /\.(tsx?|[mc]?jsx?|go|rs|py|rbi?|java|kts?|swift|[ch]|cc|[ch]pp|cs|php|exs?|dart|scala|sql|s?css|less|html?|vue|svelte|mdx?|rst|txt|adoc|png|jpe?g|gif|svg|webp|ico|woff2?|snap|lock)$/i;
+const DEPLOYS = /(^|\/)(deploy\w*|infra\w*|k8s|kube\w*|helm|charts?|terraform|pulumi|env(ironment)?s?|prod(uction)?|staging|argo\w*|flux\w*|gitops|ops)\//i;
+
 /** GitHub's answer as facts; it throws when any of it isn't there. `patches`: read on its own, for the files that need it. */
-function factsFrom(pr: string, d: Json, patches: ReadonlyMap<string, { patch?: string; was?: string }>, more?: typeof patches): FinishFacts {
+function factsFrom(pr: string, d: Json, listed?: Lines): FinishFacts {
+  const patches: Lines = listed ?? new Map();
   const r = d.repository;
   const p = r.pullRequest;
   const commit = list(p.commits.nodes)[0]!.commit;
@@ -200,9 +215,11 @@ function factsFrom(pr: string, d: Json, patches: ReadonlyMap<string, { patch?: s
   const threads = list(p.reviewThreads.nodes);
   const [labels, opinions, reviews, comments] = [p.labels, p.latestOpinionatedReviews, p.reviews, p.comments].map((x) => list(x.nodes)) as [Json[], Json[], Json[], Json[]];
   const cut = (x: Json) => total(x) > list(x.nodes).length;
-  const [files, every, turns] = [p.files, p.every, p.turns].map((x) => list(x.nodes)) as [Json[], Json[], Json[]];
+  const [every, turns] = [p.every, p.turns].map((x) => list(x.nodes)) as [Json[], Json[]];
   const checks = checksOf(contexts);
-  const paths = more ? [...more.keys()] : files.map((f) => str(f.path));
+  const paths = [...patches.keys()];
+  const who = (x: Json | null | undefined) => (x?.user?.login ? `${x.name ?? "?"} (${x.user.login})` : String(x?.name ?? "not known"));
+  const me = str(d.viewer?.login);
   const turn = (type?: string) => turns.filter((t) => !type || t.__typename === type).map((t) => str(t.createdAt)).sort().at(-1) ?? "";
   const ready = turn("ReadyForReviewEvent");
   const written = str(commit.committedDate);
@@ -212,7 +229,7 @@ function factsFrom(pr: string, d: Json, patches: ReadonlyMap<string, { patch?: s
   return {
     pr: `${str(r.nameWithOwner)}#${pr.split("#")[1]}`,
     title: str(p.title), body: String(p.body ?? ""), url: str(p.url), state: str(p.state), draft: bool(p.isDraft), head: str(p.headRefOid), branch: str(p.headRefName), base: str(p.baseRefName),
-    defaultBase: str(r.defaultBranchRef?.name), author: p.author?.login ?? "", me: str(d.viewer?.login), fork: bool(p.isCrossRepository), permission: r.viewerPermission ?? "",
+    defaultBase: str(r.defaultBranchRef?.name), author: p.author?.login ?? "", me, fork: bool(p.isCrossRepository), permission: r.viewerPermission ?? "",
     labels: labels.map((l) => str(l.name)),
     review: p.reviewDecision ?? "",
     wantsChanges: opinions.filter((x) => x.state === "CHANGES_REQUESTED").length,
@@ -227,10 +244,14 @@ function factsFrom(pr: string, d: Json, patches: ReadonlyMap<string, { patch?: s
     labelled: list(p.timelineItems.nodes).filter((l) => APPROVED.test(l.label?.name ?? "")).map((l) => ({ name: str(l.label.name), by: l.actor?.login ?? "", at: str(l.createdAt) })),
     commits: every.map((c) => str(c.commit?.oid)),
     messages: every.map((c) => String(c.commit?.message ?? "")),
+    writers: every.map((c) => `written by ${who(c.commit?.author)}, committed by ${who(c.commit?.committer)}`),
+    strangers: [...new Set(every.flatMap((c) => [c.commit?.author, c.commit?.committer]).flatMap((x) => (x?.user?.login && x.user.login !== me ? [String(x.user.login)] : [])))],
+    ...(listed ? {} : { unlisted: true as const }),
+    lines: !listed ? [{ path: "(its files)", text: "Not asked for yet: a check still runs." }] : [...patches].filter(([f]) => !PLAIN.test(f) || DEPLOYS.test(f)).map(([f, x]) => ({ path: f, text: x.patch ?? "GitHub doesn't give its lines: not read." })),
     paths,
-    release: paths.filter((f) => ((x) => [f, ...(x?.was ? [x.was] : [])].some((n) => FLOW.test(n) || isRelease(n, x?.patch)) || (!x?.was && files.some((y) => y.path === f && y.changeType === "RENAMED")))(patches.get(f))),
-    written, ready, since: [str(p.createdAt), written, began, turn()].sort().at(-1)!,
-    more: p.changedFiles !== paths.length || [p.every, p.labels, p.latestOpinionatedReviews, p.reviews, p.reviewThreads, p.comments, ...threads.map((t) => t.comments), ...(roll ? [roll.contexts] : [])].some(cut),
+    release: paths.filter((f) => ((x) => [f, ...(x.was ? [x.was] : [])].some((n) => FLOW.test(n) || isRelease(n, x.patch)))(patches.get(f)!)),
+    created: str(p.createdAt), written, ready, since: [str(p.createdAt), written, began, turn()].sort().at(-1)!,
+    more: (!!listed && p.changedFiles !== paths.length) || [p.every, p.labels, p.latestOpinionatedReviews, p.reviews, p.reviewThreads, p.comments, ...threads.map((t) => t.comments), ...(roll ? [roll.contexts] : [])].some(cut),
     rules: RULE_FILES.flatMap((f, i) => (r[`f${i}`] ? [file(f, r[`f${i}`])] : [])),
     ...startedBy(r.workflows ? list(r.workflows.entries).filter((e) => /\.ya?ml$/.test(e.name)).map((e) => file(`.github/workflows/${e.name}`, e.object)) : [], str(p.baseRefName), paths),
     deployments: [...new Set(list(r.deployments.nodes).map((x) => `${x.environment ?? "?"}${x.ref?.name === r.defaultBranchRef?.name ? ` from ${x.ref.name}` : ""}`))],
@@ -292,8 +313,10 @@ export function startedBy(all: { path: string; text: string }[], base: string, p
   return { workflows: flows.filter((x) => x.starts).map((x) => x.w), otherFlows: flows.filter((x) => !x.starts).map((x) => `${x.w.path} (${Object.entries(x.when).map(([k, v]) => (k === "push" ? `push${(v as Json)?.tags ? " of a tag" : " elsewhere"}` : k)).join(", ")})`) };
 }
 
+/** The files a commit changes against its base, and their lines: they stay as they are, so they are read once (`kept`). */
+type Lines = ReadonlyMap<string, { patch?: string; was?: string }>;
 /** The pull request as GitHub has it now; undefined when any of it can't be read. */
-export async function finishFacts(pr: string, run?: GhRun): Promise<FinishFacts | undefined> {
+export async function finishFacts(pr: string, run?: GhRun, kept: Map<string, Lines> = new Map()): Promise<FinishFacts | undefined> {
   const m = REF.exec(pr);
   if (!m) return undefined;
   try {
@@ -301,16 +324,19 @@ export async function finishFacts(pr: string, run?: GhRun): Promise<FinishFacts 
     if (r.code !== 0) return undefined;
     const d = JSON.parse(r.out).data;
     const p = d.repository.pullRequest;
-    const many = p.changedFiles > list(p.files.nodes).length;
-    const patches = new Map<string, { patch?: string; was?: string }>();
-    // The lines, where they say whether it is a release; and every path, when there are more than one answer holds.
-    if (many || p.files.nodes.some((f: Json) => f.changeType === "RENAMED" || [MANIFEST, CHANGES, CODE_VERSION].some((x) => x.test(f.path))))
+    const key = `${pr} ${p.headRefOid} ${p.baseRefName} ${p.changedFiles}`;
+    const had = kept.get(key);
+    const patches: Map<string, { patch?: string; was?: string }> = new Map(had);
+    if (!had && checksOf(list(list(p.commits.nodes)[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? [])).some((c) => c.state === "pending" && !c.by)) return factsFrom(pr, d);
+    if (!had)
       for (let page = 1; page <= Math.min(FILE_PAGES, Math.ceil(p.changedFiles / 100)); page++) {
         const x = await gh(run)(["api", `repos/${m[1]}/${m[2]}/pulls/${m[3]}/files?per_page=100&page=${page}`]);
         if (x.code !== 0) return undefined;
         for (const f of list(JSON.parse(x.out))) patches.set(str(f.filename), { ...(typeof f.patch === "string" ? { patch: f.patch } : {}), ...(f.previous_filename ? { was: f.previous_filename } : {}) });
       }
-    return factsFrom(pr, d, patches, many ? patches : undefined);
+    if (patches.size === p.changedFiles) kept.set(key, patches);
+    if (kept.size > 200) kept.delete(kept.keys().next().value!);
+    return factsFrom(pr, d, patches);
   } catch {
     return undefined;
   }
@@ -331,7 +357,12 @@ export async function mergeWay(repo: string, run?: GhRun): Promise<MergeWay | "?
     const r = await gh(run)(["api", "graphql", "-f", `query=${WAY}`, "-f", `o=${o}`, "-f", `n=${n}`]);
     if (r.code !== 0) return undefined;
     const d = JSON.parse(r.out).data;
-    return wayOf(d.repository.pullRequests.nodes, str(d.viewer.login), { queue: !!d.repository.mergeQueue, auto: bool(d.repository.autoMergeAllowed) }) ?? "?";
+    const last = list(d.repository.pullRequests.nodes);
+    const way = wayOf(last as MergedPr[], str(d.viewer.login), { queue: !!d.repository.mergeQueue, auto: bool(d.repository.autoMergeAllowed) });
+    const main = d.repository.defaultBranchRef?.name;
+    const checks: Json[] = last.filter((x) => x.baseRefName === main).flatMap((x) => x.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? []);
+    const ran = [...new Set(checks.filter((c) => (c.context ? c.state !== "PENDING" && c.state !== "EXPECTED" : c.status === "COMPLETED" && !["SKIPPED", "NEUTRAL"].includes(c.conclusion))).map((c) => String(c.context ?? c.name)))].sort();
+    return way ? { ...way, ran } : "?";
   } catch {
     return undefined;
   }
@@ -398,6 +429,7 @@ export function finishNo(f: FinishFacts | undefined, way: MergeWay | undefined, 
   if (f.head !== a.head) return "not_reviewed";
   if (f.more !== false) return "cut";
   if (f.release.length) return "paths";
+  if (f.strangers.length) return "unproven";
   if (f.labels.some(isHold)) return "hold";
   if (saysNotYet(f.title)) return "asks";
   if (f.wantsChanges !== 0 || f.review === "CHANGES_REQUESTED") return "changes";
@@ -415,8 +447,10 @@ export function finishNo(f: FinishFacts | undefined, way: MergeWay | undefined, 
   const forApproval = f.checks.some((c) => c.state === "pending");
   if (f.overall !== "SUCCESS" && !(f.overall === "PENDING" && forApproval)) return f.overall === "PENDING" || f.overall === "EXPECTED" ? "checks" : f.overall ? "failing" : "unchecked";
   if (!f.checks.some((c) => c.state === "ok")) return "unchecked";
+  // Left out here, though it ran on what was merged lately: nobody knows why, and nothing tested this.
+  if (f.checks.some((c) => c.state === "skipped" && way.ran?.includes(c.name))) return "unchecked";
   if (f.required.some((r) => !f.checks.some((c) => c.name === r && (c.state === "ok" || c.state === "skipped" || onlyApproval(c, way))))) return "unchecked";
-  if (f.mergeable === "UNKNOWN") return "checks";
+  if (f.mergeable === "UNKNOWN" || f.unlisted) return "checks";
   if (f.mergeable !== "MERGEABLE") return "unread";
   // Merged by hand, GitHub's own word on it stands: behind its base it would need a commit nobody reviewed.
   // Where a bot merges, it is blocked exactly until the command is given.
@@ -435,6 +469,9 @@ export function finishNoSince(f: FinishFacts, bot: string, a: { pr: string; head
   const no = finishNo({ ...f, checks, overall: bad ? "FAILURE" : "SUCCESS", required: [], mergeable: f.mergeable === "CONFLICTING" ? f.mergeable : "MERGEABLE", status: f.status === "DIRTY" ? f.status : "BLOCKED" }, way, a);
   return no && !passes(no) ? no : undefined;
 }
+
+/** Something outside the repository takes part in its checks or its merges: what it starts after a merge is nowhere in it. */
+export const runsOutside = (f: FinishFacts, way: MergeWay): boolean => way.how === "bot" || f.checks.some((c) => c.outside);
 
 /** Approved at this commit already, not by Ducter: the bot's line waits for no approval, and its label or the person's own command is there. */
 export const approvedAlready = (f: FinishFacts, way: MergeWay): boolean =>

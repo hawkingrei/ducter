@@ -3661,14 +3661,14 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     const shared = place.kind === "folder" || (place.kind === "repo" && !place.worktree);
     if (shared && !t?.turnFrom) return;
     const cwd = t?.spec.cwd ?? (ops.device ? remoteCwd(place, taskId) : cwdOf(place, taskId, core.dataDir));
+    const from = core.log.head();
     const all = await ops.made({ taskId, cwd, ...(shared ? { since: Math.floor(t!.turnFrom! / 1000) } : {}) }).catch(() => undefined);
     if (!all || disposed) return;
-    const looked = madeBy.has(taskId) || core.log.read({ stream: stream(taskId), kinds: ["commits_made"], limit: 1 }).length > 0;
     const had = madeBy.get(taskId) ?? new Set(core.log.read({ stream: stream(taskId), kinds: ["commits_made"], limit: Number.MAX_SAFE_INTEGER }).flatMap((e) => (e.body as Bodies["commits_made"]).commits));
     madeBy.set(taskId, had);
-    const commits = all.filter((x) => !had.has(x));
-    for (const x of commits) had.add(x);
-    if (commits.length || !looked) core.log.append({ persona: core.tasks.get(taskId)?.persona, stream: stream(taskId), origin: "system", kind: "commits_made", body: { taskId, commits } } as never);
+    const now = all.map((x) => ({ ...x, commits: x.commits.filter((c) => !had.has(c)) })).filter((x) => x.commits.length);
+    for (const x of now) for (const c of x.commits) had.add(c);
+    for (const x of now.length ? now : [{ commits: [] }]) core.log.append({ persona: core.tasks.get(taskId)?.persona, stream: stream(taskId), origin: "system", kind: "commits_made", body: { taskId, ...x, from } } as never);
   }
 
   async function onTurnEnd(t: TaskRt, ev: HarnessEvent) {

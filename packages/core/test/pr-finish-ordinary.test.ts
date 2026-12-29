@@ -27,7 +27,9 @@ export const ordinary: [string, Opts & { bot?: true }][] = [
   ["14 an AI reviewer's finding on GitHub, fixed and answered", { setup: (s) => { w0(s); R(s, `${PR} at ${S}: passes; the bot's finding is fixed in this commit.`); }, world: W((w) => void (w.pull.reviewThreads = some({ isResolved: true, comments: some(note("l1", "**P1** `rows` can be null here and crashes.", { author: { login: "review-bot" } }), note("l2", `Fixed in ${S}.`, { author: { login: "me" }, createdAt: "2026-05-04T09:40:00Z", updatedAt: "2026-05-04T09:40:00Z" })) }))) }],
   ["15 tests only, in a repository that publishes from main for other paths", { setup: (s) => { w0(s); R(s, `${PR} at ${S}: only tests change. Passes.`); }, world: W((w) => (files(w, "tests/export.test.ts"), (w.repo.workflows = { entries: [{ name: "publish.yml", object: { text: "name: Publish\non:\n  push:\n    branches: [main]\n    paths: ['crates/**', 'Cargo.lock']\n    tags: ['v*']\njobs:\n  publish:\n    steps:\n      - run: ./publish.sh", isTruncated: false, isBinary: false } }] }))) }],
 ];
-const ASKS: Record<string, string> = { "2": "base", "7": "not_reviewed" };
+const ASKS: Record<string, string> = { "2": "base", "7": "not_reviewed", "8b": "unchecked" };
+// The same where what was merged lately did run those checks: nobody here can tell why this one's were left out.
+{ const [, o] = ordinary[7]!; ordinary.push(["8b docs only, though recent merges ran the checks left out here", { ...o, world: ((w) => ((w.way = { ...w.way, pullRequests: { nodes: w.way.pullRequests.nodes.map((n: object) => ({ ...n, baseRefName: "main", commits: some({ commit: { ...roll("SUCCESS", run1("docs"), run1("test")) } }) })) } }), w))(structuredClone(o.world!)) }]); }
 for (const [name, o] of ordinary)
   test(`ordinary: ${name}`, async () => {
     const b = boot(o);

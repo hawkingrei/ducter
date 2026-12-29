@@ -23,7 +23,7 @@ const hour = async (b: ReturnType<typeof boot>, each?: (min: number) => void) =>
   return { github: b.calls.length - c, readings: b.prompts.length - p };
 };
 const news = (b: ReturnType<typeof boot>, n: number) => void b.log.append({ stream: `task:w${n}`, origin: "system", kind: "owned_news", body: { taskId: `w${n}`, pr: `acme/board#${n}`, news: [], seen: { since: "" } } } as never);
-const within = (x: { github: number; readings: number }, github: number, readings: number) => expect([x, x.github <= github, x.readings <= readings]).toEqual([x, true, true]);
+const within = (x: { github: number; readings: number }, github: number, readings: number) => { if (x.github > github || x.readings > readings) throw new Error(`${JSON.stringify(x)}, more than ${github} and ${readings}`); };
 
 const kinds: [string, (n: number) => World, Opts["judge"]?][] = [
   ["in conflict", () => { const w = botWorld(); w.pull.mergeable = "CONFLICTING"; return w; }],
@@ -74,10 +74,12 @@ test("one approval out among twenty-nine that aren't Ducter's, and a task that t
   within(await hour(b, () => b.say("checkpoint", "w50", { taskId: "w50", text: "a step" })), 160, 0);
   expect(b.acts().at(-1)!.stage).toBe("accepted");
 }, 60_000);
-test("thirty plain ones at once: each merged once", async () => {
+test("thirty plain ones at once: each merged once, two readings each, the last ones in the next hour", async () => {
   const worlds = many(() => world());
   const b = start(worlds);
   await b.pass(5 * 60_000, 5_000, 200);
+  expect([...worlds.values()].filter((w) => w.merges.length === 1).length).toBeGreaterThan(20);
+  await b.pass(65 * 60_000, 5_000, 60);
   expect([...worlds.values()].map((w) => w.merges.length)).toEqual(Array(N).fill(1));
-  within({ github: b.calls.length, readings: b.prompts.length }, 200, N);
+  within({ github: b.calls.length, readings: b.prompts.length }, 260, 2 * N);
 }, 60_000);

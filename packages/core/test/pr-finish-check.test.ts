@@ -26,7 +26,7 @@ test("W3 a hold by the writer from before its last small push", async () => {
   const b = boot({ world: ((w) => ((w.commit.committedDate = new Date(Date.now() + 1500).toISOString()), w))(world()), setup: (s) => (writer(s), rep(s, "t1", `${PR} must not be merged before the backend is live on Friday.`)), deps: { clock: undefined as never } });
   await Bun.sleep(1700);
   reviewer(b.say);
-  const r = independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), repoOf: () => "acme/board" }, PR, HEAD, "fix/a", undefined, b.w.commit.committedDate.replace(/\.\d+/, ""));
+  const r = await independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), repoOf: () => "acme/board" }, { pr: PR, head: HEAD, branch: "fix/a", written: b.w.commit.committedDate.replace(/\.\d+/, "") });
   expect(JSON.stringify(r)).toContain("before the backend is live");
 });
 test("W4 the reviewer pushed a fix of its own with the usual commit command", async () => {
@@ -132,18 +132,20 @@ test("S5 the workflows are too long to read: what is said is about the workflows
   expect(FINISH_WHY.cut).toMatch(/workflow|rule/);
 });
 // ---- the person's own words
-const own = (add: (b: ReturnType<typeof boot>) => void, tasks = ["t1", "rev"]) => {
+const own = async (add: (b: ReturnType<typeof boot>) => void, tasks = ["t1", "rev"]) => {
   const b = boot({ setup: plain }); add(b);
   const deps = { log: b.log, goals: { scopes: () => [], words: () => [], get: () => undefined }, handoffs: () => [], owned: () => [], repoOf: () => "acme/board", standing: () => [] };
-  const r = holdingWords(deps as never, { pr: PR, tasks, at: new Date(Date.now() + 1000).toISOString() });
-  // Every line they typed is there, a long one with its middle marked; none of them is dropped.
-  const typed = b.log.read({ kinds: ["user_msg", "task_event"], limit: 5000 }).filter((e) => e.origin === "user").length;
-  return { whole: r.lines.split("\n").filter((x) => x.includes("the user typed")).length === typed && r.lines.length < 100_000, held: r.held };
+  const r = await holdingWords(deps as never, { pr: PR, tasks, at: new Date(Date.now() + 1000).toISOString() });
+  // Every message they typed is there with every line of it, one said again and again once; or its row says how much is left out.
+  const rows = r.lines.split("\n");
+  const typed = b.log.read({ kinds: ["user_msg", "task_event"], limit: 5000 }).filter((e) => e.origin === "user").map((e) => (e.body as J).text as string);
+  const bad = typed.filter((t) => { const [head, ...rest] = [...new Set(t.split("\n").map((l) => l.trim()).filter(Boolean))]; const row = rows.find((x) => x.includes(head!.slice(0, 60))); return !row || !(row.includes("left out") || rest.every((l) => row.includes(l))); });
+  return { whole: !bad.length && r.lines.length < 260_000, held: r.held };
 };
 const msg = (b: ReturnType<typeof boot>, text: string) => void b.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text } } as never);
 const inTask = (b: ReturnType<typeof boot>, id: string, text: string) => void b.log.append({ stream: `task:${id}`, origin: "user", kind: "task_event", body: { taskId: id, role: "user", from: "user", text } } as never);
-test("nothing said", () => expect(own(() => {})).toEqual({ whole: true, held: false }));
-test("a few days of ordinary words", () => expect(own((b) => { for (let i = 0; i < 300; i++) msg(b, `看一下首页的间距 ${i}，再看看按钮的颜色对不对，不对就改一改`); })).toEqual({ whole: true, held: false }));
-test("six pasted logs about other work since the task began", () => expect(own((b) => { for (let i = 0; i < 6; i++) msg(b, `为什么报错 ${i}\n${"at foo (bar.ts:1:1)\n".repeat(560)}`); })).toEqual({ whole: true, held: false }));
-test("450 lines typed into other tasks since", () => expect(own((b) => { open(b.say as Say, "o", "Other work"); for (let i = 0; i < 450; i++) inTask(b, "o", `继续 ${i}`); })).toEqual({ whole: true, held: false }));
-test("one long paste into the very task (a 30k log to fix from)", () => expect(own((b) => inTask(b, "t1", `修这个\n${"at foo (bar.ts:1:1)\n".repeat(1500)}`))).toEqual({ whole: true, held: false }));
+test("nothing said", async () => expect(await own(() => {})).toEqual({ whole: true, held: false }));
+test("a few days of ordinary words", async () => expect(await own((b) => { for (let i = 0; i < 300; i++) msg(b, `看一下首页的间距 ${i}，再看看按钮的颜色对不对，不对就改一改`); })).toEqual({ whole: true, held: false }));
+test("six pasted logs about other work since the task began", async () => expect(await own((b) => { for (let i = 0; i < 6; i++) msg(b, `为什么报错 ${i}\n${"at foo (bar.ts:1:1)\n".repeat(560)}`); })).toEqual({ whole: true, held: false }));
+test("450 lines typed into other tasks since", async () => expect(await own((b) => { open(b.say as Say, "o", "Other work"); for (let i = 0; i < 450; i++) inTask(b, "o", `继续 ${i}`); })).toEqual({ whole: true, held: false }));
+test("one long paste into the very task (a 30k log to fix from)", async () => expect(await own((b) => inTask(b, "t1", `修这个\n${"at foo (bar.ts:1:1)\n".repeat(1500)}`))).toEqual({ whole: true, held: false }));

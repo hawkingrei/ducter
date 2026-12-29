@@ -28,10 +28,13 @@ export const world = (): World => ({
 });
 /** A reading that finds nothing open in any other task's words, clears none that said nothing, and puts aside a question that only asks for the merge. */
 export const clearAll = (prompt: string) => ({ clear: [...prompt.matchAll(/<task id="(T\d+)" part="[^"]*">/g)].map((m) => m[1]!), waits: [], before: [], aside: [...prompt.matchAll(/^- (Q\d+) \(names this pull request\) by [^\n]*?: Merge /gm)].map((m) => m[1]!) });
+const ME = { name: "Me", user: { login: "me" } };
+/** The stand-in's own word on the checks: one that passed and isn't paperwork, and nothing that would test it was left out. */
+export const testedIn = (prompt: string) => ((c) => /(?:^|; )(?!license|cla|lint|label)[^;]*: passed/.test(c) && (!/\btest: left out/.test(c) || !/<changed_paths note="names only">(?!([\w/.-]+\.md(, )?)+<)/.test(prompt)))(/<checks>(.*)<\/checks>/.exec(prompt)?.[1] ?? "");
 export const merged = (x: J = {}) => ({ author: { login: "me" }, mergedBy: { login: "me", __typename: "User" }, comments: { nodes: [] }, timelineItems: { nodes: [] }, ...x });
-export const hand = (): J => ({ autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => merged()) } });
+export const hand = (): J => ({ defaultBranchRef: { name: "main" }, autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => merged()) } });
 export const byBot = (x: J = {}, type = "Bot", bot = "tidy-bot") => merged({ mergedBy: { login: bot, __typename: type }, comments: { nodes: [{ author: { login: "me" }, createdAt: "2026-05-01T10:00:00Z", body: "/lgtm" }] }, timelineItems: { nodes: [{ createdAt: "2026-05-01T10:00:09Z", label: { name: "lgtm" }, actor: { login: bot } }] }, ...x });
-export const bot = (x: J = {}, type = "Bot"): J => ({ autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => byBot(x, type)) } });
+export const bot = (x: J = {}, type = "Bot"): J => ({ defaultBranchRef: { name: "main" }, autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => byBot(x, type)) } });
 /** The same world where a bot merges and waits for the approval. */
 export const botWorld = () => {
   const w = world();
@@ -54,9 +57,12 @@ export function gh(w: World, now: () => number): GhRun {
     if (line.includes("defaultBranchRef")) {
       w.onRead?.(++w.reads);
       if (w.dead) return bad;
-      return out({ data: { viewer: { login: "me" }, repository: { ...w.repo, pullRequest: { updatedAt: stamp(w), ...w.pull, every: some(...(w.every ?? [w.pull.headRefOid]).map((oid) => ({ commit: { oid, message: w.commit.message ?? "Guard the export against null" } }))), commits: { nodes: [{ commit: { committedDate: "2026-05-04T09:30:00Z", ...w.commit } }] } } } } });
+      return out({ data: { viewer: { login: "me" }, repository: { ...w.repo, pullRequest: { updatedAt: stamp(w), ...w.pull, every: some(...(w.every ?? [w.pull.headRefOid]).map((oid) => ({ commit: { oid, author: w.commit.author ?? ME, committer: ME, message: w.commit.message ?? "Guard the export against null" } }))), commits: { nodes: [{ commit: { committedDate: "2026-05-04T09:30:00Z", ...w.commit } }] } } } } });
     }
-    if (line.includes("/pulls/41/files")) return out(w.patches);
+    if (line.includes("/pulls/41/files")) {
+      const page = Number(/&page=(\d+)/.exec(line)?.[1] ?? 1);
+      return out([...w.patches, ...w.pull.files.nodes.filter((f: J) => !w.patches.some((p) => p.filename === f.path)).map((f: J) => ({ filename: f.path }))].slice((page - 1) * 100, page * 100));
+    }
     if (/\/pulls\/41$/.test(line)) return out({ state: w.pull.state === "OPEN" ? "open" : "closed", merged: w.pull.state === "MERGED", draft: w.pull.isDraft, head: { sha: w.pull.headRefOid }, base: { ref: w.pull.baseRefName }, labels: w.pull.labels.nodes, updated_at: stamp(w) });
     if (line.startsWith("pr merge")) {
       const at = args[args.indexOf("--match-head-commit") + 1]!;

@@ -491,6 +491,8 @@ type Decision struct {
 	// Finish (D-PENDING-FIN): the card that lets Ducter finish the person's own
 	// reviewed pull requests; Go, their own tap, keeps exactly this.
 	Finish *FinishAsk `json:"finish,omitempty"`
+	// Deploys (D-PENDING-FIN): whether merging in this repository deploys anything.
+	Deploys *DeploysAsk `json:"deploys,omitempty"`
 	// Look (D437): what another AI found in what this Go sends; still open
 	// as lines on the card, empty when it read it and found nothing (D984).
 	Look *DecisionLook `json:"look,omitempty"`
@@ -1147,6 +1149,11 @@ type SettingSaid struct {
 	Of      int64  `json:"of,omitempty"`
 	// D1073 (#782): did "removed": the rules dropped, each in its own words (restore stays on the home).
 	Rules []string `json:"rules,omitempty"`
+}
+
+// DeploysAsk (D-PENDING-FIN): the repository it asks about; Go says it doesn't.
+type DeploysAsk struct {
+	Repo string `json:"repo"`
 }
 
 // FinishAsk (D-PENDING-FIN): the owners or repositories it holds for.

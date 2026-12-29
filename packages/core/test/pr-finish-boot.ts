@@ -12,7 +12,7 @@ import { independentReview } from "../src/pr-reviewed.ts";
 import { openStanding } from "../src/standing.ts";
 import { createStill } from "../src/still-true.ts";
 import { tempDir } from "./helpers.ts";
-import { botWorld, clearAll, gh, HEAD, PR, world, type J, type World } from "./pr-finish-world.ts";
+import { botWorld, clearAll, testedIn, gh, HEAD, PR, world, type J, type World } from "./pr-finish-world.ts";
 
 export const cleanups: (() => void)[] = [];
 export const T0 = Date.parse("2026-05-04T12:00:00Z");
@@ -25,8 +25,9 @@ export const writer = (say: Say, n = 41) => (open(say, "t1", "Fix the export and
 export const reviewer = (say: Say, words = `Reviewed ${PR} at ${S}: passes, nothing left.`, id = "rev") => (open(say, id, `Review ${PR} independently. Change nothing in it.`), cmd(say, id, "gh pr diff 41 -R acme/board"), rep(say, id, words));
 export const plain = (say: Say) => (writer(say), reviewer(say));
 
-export interface Opts { world?: World; worlds?: Map<number, World>; setup?: (say: Say) => void; /** Who made which commits; else t1 made each head. */ made?: Record<string, string[]>; own?: PrFinishDeps["own"]; from?: string[]; keep?: boolean; judge?: "fails" | Partial<Record<keyof FinishRead, unknown>> | ((p: string) => J | Promise<J>); handoffs?: J[]; deps?: Partial<PrFinishDeps>; wrap?: (r: GhRun) => GhRun; dir?: ReturnType<typeof tempDir>; clock?: FakeClock; branchOf?: (id: string) => string | undefined }
-export function boot(o: Opts = {}) {
+export interface Opts { world?: World; worlds?: Map<number, World>; setup?: (say: Say) => void; /** Who made which commits; else t1 made each head. */ made?: Record<string, string[]>; /** What the person answered about its repository; else that nothing is deployed. */ deploys?: "yes" | "no"; own?: (...x: Parameters<PrFinishDeps["own"]>) => Awaited<ReturnType<PrFinishDeps["own"]>>; from?: string[]; keep?: boolean; judge?: "fails" | Partial<Record<keyof FinishRead, unknown>> | ((p: string) => J | Promise<J>); handoffs?: J[]; deps?: Partial<PrFinishDeps>; wrap?: (r: GhRun) => GhRun; dir?: ReturnType<typeof tempDir>; clock?: FakeClock; branchOf?: (id: string) => string | undefined }
+export function boot(o0: Opts = {}) {
+  const o = { deploys: "no" as const, ...o0 };
   const t = o.dir ?? tempDir();
   const clock = o.clock ?? new FakeClock(T0);
   const worlds = o.worlds ?? new Map([[41, o.world ?? world()]]);
@@ -37,6 +38,8 @@ export function boot(o: Opts = {}) {
   const say: Say = (kind, id, body) => void log.append({ stream: `task:${id}`, origin: "task", kind, body } as never);
   if (!o.dir) (o.setup ?? plain)(say);
   if (!o.dir) for (const [id, commits] of Object.entries(o.made ?? { t1: [...new Set([...worlds.values()].map((x) => x.pull.headRefOid as string))] })) say("commits_made", id, { taskId: id, commits });
+  const note = (id: string) => say("commits_made", id, { taskId: id, commits: [] });
+  if (!o.dir) for (const e of log.read({ kinds: ["task_open"], limit: 1000 })) note(e.stream.slice(5));
   const calls: { at: number; what: string }[] = [];
   const base: GhRun = async (args, x) => {
     const line = args.join(" ");
@@ -46,20 +49,24 @@ export function boot(o: Opts = {}) {
     return gh(ww, () => clock.now())(args.map((a) => a.replace(new RegExp(`/(issues|pulls)/${n}(?=/|$)`), "/$1/41")), x);
   };
   const run = o.wrap ? o.wrap(base) : base;
+  const lines = new Map();
   const prompts: string[] = [];
   const said: string[] = [];
   const f = createPrFinish({
     log, clock,
     goFor: (pr) => standing.allows("pr_finish", pr),
     still: () => ((s) => (id) => s({ would: "go", words: `rule:${id}` }) === undefined)(createStill({ log, on: () => true, asksFirst: (id) => !!standing.asksFirst(id), standing: () => standing.list() })()),
-    facts: (pr) => finishFacts(pr, run), glance: (pr) => glance(pr, run), way: (repo) => mergeWay(repo, run),
-    review: (pr, head, branch, now, written, commits) => independentReview({ log, handoffs: () => (o.handoffs ?? []) as never, branchOf: o.branchOf ?? ((id) => (id === "t1" ? "fix/a" : undefined)), repoOf: () => "acme/board" }, pr, head, branch, now, written, commits),
-    from: () => o.from ?? [], own: o.own ?? (() => ({ lines: "", held: false })),
+    facts: (pr) => finishFacts(pr, run, lines), glance: (pr) => glance(pr, run), way: (repo) => mergeWay(repo, run),
+    review: (a, now) => independentReview({ log, handoffs: () => (o.handoffs ?? []) as never, branchOf: o.branchOf ?? ((id) => (id === "t1" ? "fix/a" : undefined)), repoOf: () => "acme/board" }, a, now),
+    deploys: () => o.deploys, onStanding: (fn) => standing.onChange(fn),
+    // The runner looks at the copies of these now: nothing new was made in them.
+    prove: async (ids) => ids.forEach(note),
+    from: () => o.from ?? [], own: async (...x) => (o.own ?? (() => ({ lines: "", held: false })))(...x),
     judge: () => finishJudge(async (p) => {
       prompts.push(p);
       if (o.judge === "fails") throw new Error("no answer");
       const j = typeof o.judge === "function" ? await o.judge(p) : o.judge;
-      return { text: JSON.stringify({ passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, ...clearAll(p), ...j }) };
+      return { text: JSON.stringify({ passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, tested: testedIn(p), ...clearAll(p), ...j }) };
     }),
     approve: (pr) => approvePr(pr, run), unapprove: (pr, again) => unapprovePr(pr, run, again),
     merge: (a, still) => mergePr({ ...a, exact: true }, { run, sleep: async () => {} }, still),
