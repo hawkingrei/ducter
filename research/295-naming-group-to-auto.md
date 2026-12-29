@@ -15,7 +15,7 @@ Four slots need words: **(a)** the action on the Auto's page, **(b)** the line o
 
 **Status of the evidence.** Collisions and current words are VERIFIED by reading
 `design/product-model.md`, `design/channels.md`, `design/decisions.md` (D856, D883) on main at
-2b2fe813f and PRs #515 and #517. The comprehension numbers are VERIFIED as measurements of **LLM
+0d7e700fa and PRs #515 and #517. The comprehension numbers are VERIFIED as measurements of **LLM
 proxy raters** (claude haiku through `claude -p --model haiku`, no tools, no settings, a scratch
 directory; 867 rater answers, each graded by a separate haiku judge against a written truth). They
 are not people: an LLM knows words like "Auto", "bot" and "binding" that a fresh person may not, and

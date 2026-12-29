@@ -1,6 +1,6 @@
 # 182 · The Settings polish: every pane, both clients, after D424 (D432)
 
-**Date:** 2026-11-20. **Build:** main at `f268fd34` (0.1.2) plus this branch. **Brief (the author):**
+**Date:** 2026-11-20. **Build:** main at `26cb92d3` (0.1.2) plus this branch. **Brief (the author):**
 every Settings pane must be something people love to use: warm, effortless, smooth and elegant, on the
 Mac app and the web (wide and phone). D424 trimmed the words, D420 the device card, D421 the menus. This
 pass walks each pane for what is still clumsy once the words are short: places a person has to think,

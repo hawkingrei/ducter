@@ -5,7 +5,7 @@ D168/D169 still on branches). Do the harness engineering and the efficiency stil
 the research found and the principles decided? Where they drifted, fix what is clearly low-risk
 and add guardrails, so the next round of parallel merges can't drift silently.
 
-**Method.** Main read at `ecea3bb`, plus the two in-flight branches, read-only:
+**Method.** Main read at `2a69433`, plus the two in-flight branches, read-only:
 `worktree-agent-a753a944ced8febd7` (proactive, D165/D166) and `worktree-agent-ab55cd49186763c4b`
 (Mem in tasks, D168/D169).
 - Measured on main, with no model calls:

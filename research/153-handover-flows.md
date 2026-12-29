@@ -63,7 +63,7 @@ What it says:
 3. **One subject spans repositories.** "As one task" is only possible inside one repository; the
    plan has to say which parts go where.
 
-## 3. What exists (VERIFIED in code, `main` at ef5c2ca6)
+## 3. What exists (VERIFIED in code, `main` at ddca0ef0)
 
 | Piece | What it does | What it lacks for this |
 |---|---|---|

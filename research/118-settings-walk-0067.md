@@ -1,6 +1,6 @@
 # 118 · Settings, walked on 0.0.67 (the real Mac app and the web)
 
-**Date:** 2026-11-17. **Build:** v0.0.67 (`15f3572e`) from source with `scripts/make-app.sh`, ad-hoc
+**Date:** 2026-11-17. **Build:** v0.0.67 (`c812c37d`) from source with `scripts/make-app.sh`, ad-hoc
 signed, bundle id `co.nowledge.ducter.settingswalk`, into the session scratchpad; never installed.
 **Brief:** every Settings pane should be loved (D36: easy, smooth, delightful, trustworthy, with
 emotional value), in the clay Pebble character, the Mac and the web matching.

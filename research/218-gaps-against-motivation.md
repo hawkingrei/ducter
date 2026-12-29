@@ -1,6 +1,6 @@
 # 218 · Gaps against the motivation, round 4: every promise and every north-star quality, then the next ten
 
-Date: 2026-11-24, on main at `cbc83e24` (0.1.27). Follows research/184, research/194 and
+Date: 2026-11-24, on main at `aee2ba73` (0.1.27). Follows research/184, research/194 and
 research/201. The author's standing ask: 「参考 … 等项目仔细对比我们的 motivation，野心，哪里有高优先级还没做的事情」.
 
 Read: `motivation.md`, `AGENTS.md` (its Build state), `design/principles.md`, `design/roadmap.md`,

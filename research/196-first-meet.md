@@ -1,6 +1,6 @@
 # 196 · A feature's first meeting: this week's thirteen, graded, and one shared "first time" line
 
-For D451 (research/194 #8, research/150 #8). Read 2026-11-21 in the code of `main` at c3a7db44, web
+For D451 (research/194 #8, research/150 #8). Read 2026-11-21 in the code of `main` at 2acf4f4c, web
 (`apps/web/src`) and Mac (`apps/desktop/internal`). VERIFIED = read in Ducter's code; INFERRED =
 judgment. Raters are LLM proxies (two cheap-model runs, zh and en, from descriptions only), not
 people: a first filter, never the last word.

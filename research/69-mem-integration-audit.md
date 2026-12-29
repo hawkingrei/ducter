@@ -74,7 +74,7 @@ content and no key appears here.
 
 ## 4. Divergences, call by call (ranked by impact)
 
-| # | Where in Ducter (main @ 8f7b0788) | Mem's spec | Impact | Now |
+| # | Where in Ducter (main @ 17471273) | Mem's spec | Impact | Now |
 |---|---|---|---|---|
 | M1 | `partner/src/memory.ts` search: `m search -n N [--space <user's>]`; no lane | §2.2: read the identity's lane when no session override | **High.** The partner's recall never reads the identity's own lane; in the author's team workspace that is the whole pre-team Space (measured on one query: none of the lane's 30 hits were among recall's 30) | Fixed (D229) |
 | M2 | `core/src/mem-identity.ts showAgent` reads only `display_name`/`source_app` (+ camelCase fallbacks) and never `defaultSpaceId` | §3 camelCase profile; §2.2 | Medium: the lane was invisible to Ducter | Fixed: lane bound and refreshed each start |

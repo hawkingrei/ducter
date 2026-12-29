@@ -169,6 +169,7 @@ var zhLoadout = Table{
 	"partner.header.held":           "在 %s 上运行，这会儿先用 %s 想事情",
 	"partner.header.wait":           "在 %s 上运行，%s 接着回你",
 	"partner.header.wait.soon":      "在 %s 上运行，过一会儿接着回你",
+	"partner.header.wait.yours":     "在 %s 上运行，等你处理好再回你",
 	"loadout.brain.key":             "用你贴的 API 密钥，按用量付费",
 	// D449: a free key's day: the provider's own name and reset, the paid way, about how many are left.
 	"loadout.brain.wait.free":        "%s 的免费额度今天用完了，%s 恢复；想不等的话，%s。这期间发来的消息到时按顺序回",
@@ -426,6 +427,7 @@ var enLoadout = Table{
 	"partner.header.held":            "Runs on %s and thinks with %s for now",
 	"partner.header.wait":            "Runs on %s; answers again at %s",
 	"partner.header.wait.soon":       "Runs on %s; answers again soon",
+	"partner.header.wait.yours":      "Runs on %s; answers once that's fixed",
 	"loadout.brain.key":              "On the API key you pasted, paid per use",
 	"loadout.brain.wait.free":        "%s's free allowance is used up for today. It's back at %s; if you'd rather not wait, %s. Messages sent meanwhile are answered then, in order",
 	"loadout.brain.wait.free.minute": "%s's free allowance is full for this minute; it answers at %s",

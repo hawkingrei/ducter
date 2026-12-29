@@ -50,7 +50,7 @@ hand, and with FileVault (on by default on recent Macs) there is no automatic lo
 |---|---|---|
 | Every iMessage gateway that works without SIP off runs on a Mac whose Messages is signed in, in a logged-in session in front | DOCUMENTED | [6][8] |
 | Guides for a dedicated Mac: keep it awake, plugged in, "start up after a power failure", automatic login so it comes back after a restart | DOCUMENTED | [7][11] |
-| Ducter's bridge already lives in the **Mac app as a client of the home** (`apps/desktop/imessage.go`: it relays through the app's socket, whatever computer the home is); the author used it with a server home (commit `1ea6775e`) | VERIFIED (code) | this repo |
+| Ducter's bridge already lives in the **Mac app as a client of the home** (`apps/desktop/imessage.go`: it relays through the app's socket, whatever computer the home is); the author used it with a server home (commit `8a234d68`) | VERIFIED (code) | this repo |
 | What was missing: the home didn't tell other clients **which Mac** carries iMessage, so the person's own Mac and the web said nothing true about it | VERIFIED (code: `channel_status` was kept on the socket only, read by `channelUp`) | this repo |
 
 So (c) works with what is built: Ducter on the spare Mac, connected to the home like any Mac

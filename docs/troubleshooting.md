@@ -29,6 +29,38 @@ The Mac app runs the same check-up by itself when it starts, and shows only what
 
 ## Common problems
 
+### Your partner says its AI can't answer
+
+The line says what went wrong and the one thing to do; **See why** under it shows what the AI
+service itself said, without anything that could be a key or an address. What you sent is kept, and
+answered in order once it works. A reminder that comes due meanwhile reaches you right then ("It's
+time: …"), and if it asked for work, your partner does it once it can. When it stops after it
+already looked something up or did something, it says so and doesn't start over by itself: tell it
+when to carry on.
+
+- **Didn't accept the API key.** Paste a new one in **Settings › Partner**. A key from the same service is used at
+  once. A key from another service takes over when no other AI can answer; otherwise it's kept for tasks, and
+  you switch in **Settings › Partner**.
+  Kimi's sites for China (platform.kimi.com) and for elsewhere (platform.kimi.ai) have separate accounts
+  and keys; paste either, and Ducter finds which one it is from. A key from the other site replaces the one
+  you had, and your partner goes on with the same model there.
+- **Out of credit.** Top up your account with that service. Ducter tries again every ten minutes.
+- **No longer offers a model.** When Ducter picked the model, it moves to the next one by itself and
+  tells you. When you picked it, choose another in **Settings › Partner**.
+- **Can't reach it.** The computer running Ducter has no way to that service. In Docker or on a NAS,
+  check that the container can reach the internet and that its DNS works.
+- **Thinking for too long.** It starts over once. If that takes too long as well, it stops and tells you:
+  ask again, or pick another model in **Settings › Partner**.
+- **No answer came within some minutes.** It tries once more a few minutes later. If no answer comes then
+  either, it stops and tells you: ask again, or pick another AI in **Settings › Partner**.
+- **It couldn't tell you a task's result.** The line names the task: open it to see the result.
+- **It stopped partway.** Something ended it in the middle: the AI refused, or its program closed. Say
+  "carry on" and it takes it up again, or tells you why it still can't.
+- **It couldn't finish with something.** The line names it: ask your partner to take it up again. Your own
+  reminders still reach you: "It's time: …".
+- **Someone wrote in a group and has no answer yet.** The line says who: ask your partner to answer them.
+- **Signed out.** Sign in again in **Settings › Your devices**.
+
 ### The server ran out of memory
 
 `ducter doctor` says so under **Server memory (RAM)**: how many times in the last day, when, and
@@ -122,6 +154,14 @@ Check that the address is right. If you use an SSH tunnel, make sure it's still 
 (`ssh -N -L 7777:127.0.0.1:7777 you@server`). On a server, check that Ducter is running:
 `ducter service status`. An address ending in `.ts.net` (Tailscale) opens only on a device with
 the Tailscale app on, in the same Tailscale network.
+
+### A computer keeps connecting and disconnecting
+
+`a new connection replaced the one open since …` again and again in the log means two copies of
+`ducter worker` run as the same computer: one you started in Terminal beside the one in the
+background, or a second computer whose `~/.ducter` was copied from the first. Stop the one you
+started by hand, or join the second computer with its own code (`ducter worker <address> --code <code>`).
+A computer with a current Ducter waits quietly while the other one is connected.
 
 ### "Reconnecting to …" or "Can't reach your Ducter on …"
 

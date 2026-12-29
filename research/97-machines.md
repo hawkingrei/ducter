@@ -6,7 +6,7 @@ the windows people use (the Mac app, the web, the iPhone and Android apps, the C
 in between; the realistic combinations and what each person sees; ranked gaps and a proposed
 design.
 
-Tags: **VERIFIED** (read in this repo's code at `ed5708dd`, file:line given, or a test exists),
+Tags: **VERIFIED** (read in this repo's code at `e2ea804c`, file:line given, or a test exists),
 **DOCUMENTED** (a design note, a decision, or a vendor's own text), **INFERRED** (reasoned from the
 code or the vendors' behaviour, not run). Nothing here was run against a real tailnet, a real
 Cloudflare account or a real second network: the combinations are traced through the code. The

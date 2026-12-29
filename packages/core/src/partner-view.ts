@@ -225,6 +225,8 @@ export interface PartnerViewOptions {
   setTaskMemory: (port: TaskMemoryPort | undefined) => void;
   /** D536: what it thinks with when the person gave it its own (read live); absent: the default partner's. */
   brain?: () => Brain | undefined;
+  /** D1224: its own model is gone at the provider: the next one, when Ducter picked it (partners.modelGone). */
+  modelGone?: (harness: string, model: string | undefined) => string | undefined;
 }
 
 /** The core as another partner's session sees it. */
@@ -278,6 +280,7 @@ export function partnerView(o: PartnerViewOptions): CoreApi {
       const b = ownBrain();
       return b ? { ...s, brain: b } : s;
     },
+    modelGone: (h: string, m: string | undefined) => (ownBrain() ? o.modelGone?.(h, m) : core.settings!.modelGone?.(h, m)),
     // Forgetting, correcting and the trusted agents are the default's (Settings › 伙伴), for now.
     setForgetter: () => {},
     setCorrector: () => {},
@@ -293,8 +296,11 @@ export function partnerView(o: PartnerViewOptions): CoreApi {
   const holdPort: BrainHoldPort | undefined = hold && {
     now: () => pick().now(),
     hit: (h) => pick().hit(h),
+    owed: () => pick().owed(),
+    told: () => pick().told(),
     ...(hold.ahead ? { ahead: () => (pick().ahead ?? hold.ahead!)() } : {}),
     ok: (h) => hold.ok(h),
+    ...(hold.again ? { again: (h: string) => hold.again!(h) } : {}),
     onChange: (fn) => hold.onChange(fn),
     ...(hold.blind ? { blind: () => hold.blind!() } : {}),
   };

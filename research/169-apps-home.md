@@ -1,6 +1,6 @@
 # 169 · A home for your apps: why a place now, what to call it, and why the author's first app fell flat
 
-Date: 2026-11-20, on main at `eca42d00` (0.0.99). Feeds D410 (`design/apps.md`). Follows
+Date: 2026-11-20, on main at `9b1fcf8a` (0.0.99). Feeds D410 (`design/apps.md`). Follows
 research/166 (D405, which kept apps as a lens of Made for you, no place of their own). Number 169:
 167 and 168 may be taken by branches in flight; renumber at merge if they are free.
 

@@ -69,7 +69,7 @@ which Anthropic prices at a tenth of fresh input (DOCUMENTED, prompt caching). I
 
 ## 4. Where the 332k → 140k came from
 
-The measurement is one live HN lookup before and after commit `1f0827ea` (2026-11-09), which
+The measurement is one live HN lookup before and after commit `b7052274` (2026-11-09), which
 changed three things at once: (a) the user's Claude config left out (their MCP servers, claude.ai
 connectors, plugins with their skills and hooks, CLAUDE.md), (b) ~40 of cua-driver's ~50 MCP tools
 denied, (c) the built-ins cut to four. **The old measurement does not separate them** (VERIFIED: the

@@ -758,6 +758,14 @@ export const HARNESS_FACTS: Record<HarnessId, HarnessFacts> = {
     version: { command: ["pi", "--version"], pattern: /(\d+\.\d+\.\d+)/ },
     // 1.5.1 re-checked 2026-11-10 (D175 (2)): every flag Ducter passes is in `pi --help`, still no
     // window flag, compaction.reserveTokens still in its settings schema.
+    // 1.12.0, partly checked 2026-12-29 (#980), in the official image as uid 1000, against a stand-in for
+    // Kimi's API: installed by Ducter's own update from 1.5.1; `pi --help` keeps every flag (it adds
+    // --agent-dir); the partner's turn and a tool call through Ducter's MCP extension work, 51 tools as on
+    // 1.5.1; a refused key, an empty account and a missing model come back as `NNN: {json}`, as on 1.5.1.
+    // Both wait 5 minutes for an answer (httpIdleTimeoutMs), then say they try again, up to 3 times more:
+    // Ducter ends the turn at the first one when nothing was said (partner.ts). Both catalogs have kimi-k3 and
+    // kimi-k3.1-pro on both Kimi sites, not kimi-k3.2-flash; pi's own default there is kimi-k2.7-code, which
+    // Kimi has retired. Not checked, so not "verified": a task to its end, resuming a session, compaction.
     verified: { from: "1.4.0", to: "1.5.1" },
     models: { value: {}, evidence: pi("provider/model ids; windows come from pi's own model catalog") },
     windowKnob: { value: { via: "none", key: "", note: "the model catalog's contextWindow; no per-session override" }, evidence: pi("`pi --help`: no context flag") },

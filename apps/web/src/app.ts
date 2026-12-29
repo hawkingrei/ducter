@@ -5690,7 +5690,7 @@ class AppState {
     // D435: nobody can answer now (its own agent held, no other to take over): said first, so a message
     // sent meanwhile is never met by silence alone.
     const held = this.brainNow?.held;
-    if (held?.waits) add(0, held.resetKnown ? L.t("header.held", stamp(L, held.until)) : L.t("header.held.soon"));
+    if (held?.waits) add(0, held.resetKnown ? L.t("header.held", stamp(L, held.until)) : L.t(held.yours ? "header.held.yours" : "header.held.soon"));
     // D497: with more than one partner the line speaks for the partner it sits under (the others' own
     // numbers are on their faces beside it); with one, it is the person's one count (D309).
     // D517: the same items as On hand's 等你 and the badges (a stop, a failure and a PR to merge too).

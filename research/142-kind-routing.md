@@ -1,6 +1,6 @@
 # 140: Who does which kind of work: errands off the smartest model, and rules that say "never"
 
-Date: 2026-11-18. Feeds D372. Question from the author: "我们的设计里有优雅完备提供类似于'订酒店，看机票'这类工作别用 claude code 这种规则的么？" Read-only on the code at `3ef02bb2`, on the harness facts registry, and on the author's home Log (hel, read by the coordinator, read-only). No live task was run for this report.
+Date: 2026-11-18. Feeds D372. Question from the author: "我们的设计里有优雅完备提供类似于'订酒店，看机票'这类工作别用 claude code 这种规则的么？" Read-only on the code at `d3a98200`, on the harness facts registry, and on the author's home Log (hel, read by the coordinator, read-only). No live task was run for this report.
 
 ## 1. What the design said, and what the code did
 
@@ -8,8 +8,8 @@ Date: 2026-11-18. Feeds D372. Question from the author: "我们的设计里有�
 |---|---|---|
 | D89 designed rules said in the conversation, a shipped tier table "per task kind", and ranking by the most limit left | DOCUMENTED | `design/decisions.md` D89; `design/focus-window.md` "Choosing a body" ("tier fit for the task kind") |
 | D133 took the limit-based part off the table until a harness reports limits | DOCUMENTED | `design/decisions.md` D133 |
-| The code had no kind of work at all: every row scored smart 100, fast 50, plan before pay-per-use (-30), then the limit left; the top row for every task was the smartest (Claude Code · Opus where signed in) | VERIFIED | `packages/core/src/candidates.ts` `rank()` at `3ef02bb2` |
-| A rule matched only its own words, literally, in the title or brief (`ruleFor`) | VERIFIED | `packages/core/src/rules.ts` at `3ef02bb2` |
+| The code had no kind of work at all: every row scored smart 100, fast 50, plan before pay-per-use (-30), then the limit left; the top row for every task was the smartest (Claude Code · Opus where signed in) | VERIFIED | `packages/core/src/candidates.ts` `rank()` at `d3a98200` |
+| A rule matched only its own words, literally, in the title or brief (`ruleFor`) | VERIFIED | `packages/core/src/rules.ts` at `d3a98200` |
 | A rule could only say "use X"; there was no way to say "not X" | VERIFIED | `RuleView` in `packages/protocol/src/loadout.ts`; `rule_save`'s schema |
 | The persona had no line about saving such a rule: the partner was told to offer a rule only after two switches the same way | VERIFIED | `packages/partner/src/persona.ts`; `packages/core/src/loadout.ts` (the `_rule_hint` note) |
 | A task waiting on the person (needs_you) that was switched to another agent did not start again until a message came | VERIFIED | `packages/runner/src/runner.ts` `switchBody`, and its test "switching a waiting task" |

@@ -35,7 +35,7 @@ session in a fresh clone of the default branch, then a cold read. New in this ro
   decisions recorded), plus about 50 s per person turn (typing and reading) and 30 s per merge.
 
 Rounds, 3 runs per scenario each (results `packages/partner/eval/results/2026-12-05-exp-cc5min-haiku-`):
-`r6-revised` (the skill as committed in `d48b05b58`, plus the gate fix in §2.1), `r7-fixed` and
+`r6-revised` (the skill as committed in `90951f4cf`, plus the gate fix in §2.1), `r7-fixed` and
 `r8-fixed2` (the skill fixes in §3, in two steps), `r9-dev-solo` (the last start.md fix, dev and solo
 only). Cost: $0.50 + $0.19 + $0.39 + $0.43, about $1.6 with the smoke runs.
 

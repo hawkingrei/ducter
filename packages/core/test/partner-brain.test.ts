@@ -144,10 +144,12 @@ test("the settings frame carries brainOptions only with more than one partner", 
   stops.push(() => ws.close());
   ws.send(JSON.stringify({ t: "hello" }));
   ws.send(JSON.stringify({ t: "settings" }));
-  const settings = async (after: number) => {
+  // The home also sends settings of its own accord (an agent's check that ends): `ok` says which one is meant.
+  type Settings = Extract<ServerFrame, { t: "settings" }>;
+  const settings = async (after: number, ok: (f: Settings) => boolean = () => true) => {
     for (let i = 0; i < 300; i++) {
-      const f = frames.slice(after).find((x) => x.t === "settings");
-      if (f) return f as Extract<ServerFrame, { t: "settings" }>;
+      const f = frames.slice(after).find((x): x is Settings => x.t === "settings" && ok(x));
+      if (f) return f;
       await Bun.sleep(10);
     }
     throw new Error("no settings frame");
@@ -155,7 +157,7 @@ test("the settings frame carries brainOptions only with more than one partner", 
   expect((await settings(0)).brainOptions).toBeUndefined();
   const at = frames.length;
   ws.send(JSON.stringify({ t: "partner_add", name: "小玛" }));
-  const next = await settings(at);
+  const next = await settings(at, (f) => !!f.brainOptions);
   expect(next.brainOptions?.map((o) => o.harness)).toEqual(["claude-code", "codex"]);
   // Set from Settings: partner_set with brain; null goes back to the default's.
   const id = core.partners.list()[1]!.id;

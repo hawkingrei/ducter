@@ -15,9 +15,13 @@ import type { RuleView } from "./loadout.ts";
 /** D435: what the partner reaches of core's hold on its own agent (core/src/brain-hold.ts). */
 export interface BrainHoldPort {
   /** The hold on the agent it thinks with: who answers meanwhile (to), or nobody (waits). */
-  now(): { from: HarnessId; why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; waits?: true; to?: HarnessId; free?: import("./free-budget.ts").FreeProvider } | undefined;
-  /** A turn failed on its agent (a limit as D297 reads it, or an error): hold it. tell: say it once. */
-  hit(h: { harness: string; failure: "quota" | "rate_limited" | "error"; resetsAt?: string; source?: string; said?: string; free?: import("./free-budget.ts").FreeProvider }): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean }>;
+  now(): { from: HarnessId; why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; waits?: true; to?: HarnessId; free?: import("./free-budget.ts").FreeProvider; trouble?: import("./ai-trouble.ts").AiTrouble; say?: { zh: string; en: string }; yours?: true } | undefined;
+  /** A turn failed on its agent (a limit as D297 reads it, or an error): hold it. tell: as owed(). */
+  hit(h: { harness: string; failure: "quota" | "rate_limited" | "error"; resetsAt?: string; source?: string; said?: string; free?: import("./free-budget.ts").FreeProvider; trouble?: import("./ai-trouble.ts").AiTrouble }): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean }>;
+  /** D1224: the person hasn't heard of the hold as it is now: owed until told() or an answer gets through, over a restart too. */
+  owed(): boolean;
+  /** D1224: it was just said to them; called by the one function that says the line. */
+  told(): void;
   /**
    * D446: before a turn: a task on the home already waits for the reset of the same agent's
    * account, so the account is read and the agent held now, not after one failed turn. held: a hold
@@ -26,6 +30,8 @@ export interface BrainHoldPort {
   ahead?(): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean; held: boolean }>;
   /** A turn on this agent went through: its hold, if any, is over. */
   ok(harness: string): void;
+  /** D1224 (#980): the person changed the key or the model of an agent that keeps failing: try it now. */
+  again?(harness: string): void;
   /** A hold was set or ended, or its time came (D440: or something to think with arrived). */
   onChange(fn: () => void): () => void;
   /**
@@ -985,6 +991,8 @@ export interface MemWriteOutcome {
 
 /** What the partner reads of the settings, and how it lets the user forget a memory. */
 export interface SettingsApi {
+  /** D1224 (#980): the next model Ducter would pick when the provider retired the one it picked; undefined: the person's own, or none left. */
+  modelGone?(harness: string, model: string | undefined): string | undefined;
   get(): Settings;
   /** The partner registers how to forget a memory in Mem; taken, or why not. */
   setForgetter(fn: (memoryId: string) => Promise<MemWriteOutcome>): void;
@@ -1210,6 +1218,18 @@ export interface HarnessEvent {
   raw?: unknown;
   /** D1100: its number in its session's journal (a session on another computer). */
   at?: number;
+}
+
+/** How a turn ended, in OAR's words (runner/normalize.ts holds the two to each other): what a turn end's `raw` is. */
+export type TurnOutcome = "completed" | "aborted" | "failed";
+export interface TurnEnded {
+  kind: "turn_ended";
+  outcome: TurnOutcome;
+  failure?: string;
+  reason?: string;
+  resetsAt?: string;
+  status?: number;
+  type?: string;
 }
 
 /** D206: one picture handed to an agent with its input: a file on the home. */
@@ -1603,6 +1623,8 @@ export function createRunnerSignature(_core: CoreApi): Runner {
 
 export interface Partner {
   // Called by core for: user_msg, report (done/failed/needs_input), decision_resolved, waiter fired.
+  /** D1224: the home is stopping: nothing new starts, and a turn cut off from here on is left for the next start. */
+  stop?(): void;
   onTrigger(e: LogEvent): void; // must not block; queues and coalesces (principle 6)
   // Optional (D156): close an idle session running on this harness (or mark a busy one to drop
   // before its next turn) when the agent is updated in place on this computer.

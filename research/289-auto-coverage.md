@@ -8,7 +8,7 @@ Codex or chat app plus Nowledge Mem; no new platform, no lock-in), three goals:
 2. **It covers all agent automation at work,** not only our four examples.
 3. **Each Auto is self-contained and easy to package and share** (每一个 auto 应该自包含，能够方便被打包分享).
 
-**Method (2026-12-06).** Read the draft public package as of `origin/main` 81222aacd
+**Method (2026-12-06).** Read the draft public package as of `origin/main` 05113cb27
 (`design/flow-repo/neo-corp/auto/`: `spec/1.md`, the `neo-corp-auto` skill, the gate, the example),
 `design/neo-corp-standard.md`, `design/flow-repo/SPEC.md` (Ducter's runtime keys), research 276, 279,
 280, 281, 285–287, and a fresh read-only clone of the live team repository `nowledge-co/flow` at
@@ -60,7 +60,7 @@ on Python 3.12 or later, while its README says 3.9+ (VERIFIED by reading; PEP 70
 
 The cases are what teams commonly hand to agents and scripts today (INFERRED from practice and from the
 scenarios of research 276 and 281). For each: its trigger shape, its state, its rules, what it must
-never do by itself, who must say yes, and the fit **before** (against `spec/1.md` at 81222aacd) and
+never do by itself, who must say yes, and the fit **before** (against `spec/1.md` at 05113cb27) and
 **after** (against the package shape of §3, with the named extensions E1–E5 below).
 
 Trigger shapes: **T** time; **E** an event or an inbox item (mail, a chat message, an alert, a

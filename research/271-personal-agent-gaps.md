@@ -4,7 +4,7 @@
 自己的工作你可以都拉满……第一性原理，加上研究业界好的开源实现，把我们的缺失都补全吧。」 No adapter for
 the benchmark now; the goal is Ducter being excellent at the jobs it measures, for real people.
 
-**Sources.** research/270 (the benchmark's task shapes and categories); Ducter's code at `dce845e08`
+**Sources.** research/270 (the benchmark's task shapes and categories); Ducter's code at `106bdd180`
 (paths below are under `packages/`); `design/` (the proactive design D165, D243, D453; the floor,
 D61 GQ5 and `design/flows/G-safety.md`; standing permissions D413, D495, D774). Eleven open-source
 personal assistants and agent-memory systems were cloned read-only and nothing was run; what is

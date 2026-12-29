@@ -1,6 +1,6 @@
 # 174 · Small apps to the bar: the author's app on 0.1.0, what a new app looks like now, marks, state
 
-Date: 2026-11-20, on main at `95890a64` (D421 merged). Feeds D422 (`design/apps.md`). Follows
+Date: 2026-11-20, on main at `4f38ab3a` (D421 merged). Feeds D422 (`design/apps.md`). Follows
 research/166 (D405) and research/169 (D410).
 
 Tags: **VERIFIED** = read in Ducter's code or run here; **REPORTED** = what the author said or

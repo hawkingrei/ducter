@@ -2,7 +2,7 @@
 
 Date: 2026-12-11. For D990 (the author's wish: 我希望我们的 mini apps 能做到真的好用可用，标准和上线高一些).
 Sources: Notion's help page on custom blocks and its 3.6 release notes, Anthropic's help pages on
-artifacts, OpenAI's Apps SDK UI guidelines (all read 2026-12-11); our own code at `56b177adf`;
+artifacts, OpenAI's Apps SDK UI guidelines (all read 2026-12-11); our own code at `ad9374c6b`;
 twelve apps two real models made through the real `app` tool (the partner eval's real code path,
 `DUCTER_EVAL_APPS_DIR`), rendered through the real `appDocument` in headless Chrome. Concepts only;
 no other product's code was read.

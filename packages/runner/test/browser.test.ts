@@ -23,6 +23,7 @@ import {
   type Exec,
   type NativeKind,
 } from "../src/browser.ts";
+import { HARNESS_KEYS } from "@ducter/protocol/src/harnesses.ts";
 import { codexCleanArgs } from "../src/oar.ts";
 import { SWITCHED_TO_CUA } from "../src/runner.ts";
 import { createFocusGuard, parseDucterBrowsers, type FocusProbe } from "../src/focus-guard.ts";
@@ -410,6 +411,72 @@ describe("browser status line, identity, task model", () => {
     await runner.whenStarted(b.taskId);
     expect(seen.options.model).toBe("claude-haiku-5-5");
     await runner.dispose();
+  });
+
+  test("D1224 (#980): a pi task runs on the partner's model only where pi's own default is a retired one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ducter-pi-"));
+    const had = { ...process.env };
+    for (const k of HARNESS_KEYS.pi) delete process.env[k];
+    Object.assign(process.env, { PI_CODING_AGENT_DIR: dir, MOONSHOT_API_KEY: "made-up" });
+    const seen: { options?: any } = {};
+    let n = 0, pick: unknown;
+    const settings = { ...core.settings, get: () => ({ ...core.settings?.get(), brain: { harness: "pi", model: "moonshotai-cn/kimi-k3.1-pro" } }) } as unknown as NonNullable<typeof core.settings>;
+    const bodies = { ...(core as { bodies?: object }).bodies, choose: async () => pick } as never;
+    const runner = createRunner({ ...core, settings, bodies }, { harness: createOarHarnessPort({ loadRuntime: async () => capturingRuntime(seen) }), newId: () => `tskp000${++n}`, taskModel: "" });
+    const ran = async (input: { harness?: "pi"; model?: string }, p?: unknown) => {
+      pick = p;
+      const a = await runner.openTask({ persona: "p1", title: "t", brief: "b", ...input });
+      await runner.whenStarted(a.taskId);
+      return seen.options.model as string | undefined;
+    };
+    try {
+      expect(await ran({ harness: "pi" })).toContain("kimi-k3.1-pro");
+      // A model named, or ranked for this work, is the one it runs on.
+      expect(await ran({ harness: "pi", model: "deepseek/deepseek-flash" })).toContain("deepseek-flash");
+      for (const kind of ["kind", "default", "limit"]) expect(await ran({}, { harness: "pi", model: "deepseek/deepseek-flash", why: { kind } })).toContain("deepseek-flash");
+      // The person's own pi settings, or another provider pi would start on: pi's own pick stands.
+      writeFileSync(join(dir, "settings.json"), JSON.stringify({ defaultProvider: "openrouter", defaultModel: "qwen/qwen3.8" }));
+      expect(await ran({ harness: "pi" })).toBeUndefined();
+      writeFileSync(join(dir, "settings.json"), "{}");
+      process.env.DEEPSEEK_API_KEY = "made-up";
+      expect(await ran({ harness: "pi" })).toBeUndefined();
+    } finally {
+      for (const k of [...HARNESS_KEYS.pi, "PI_CODING_AGENT_DIR"]) had[k] === undefined ? delete process.env[k] : (process.env[k] = had[k]);
+      await runner.dispose();
+    }
+  });
+
+  test("D1224 (#980): the partner hears that its AI is at work while nothing is whole yet; a task's session stays as it was", async () => {
+    const port = createOarHarnessPort({ loadRuntime: async () => scriptedRuntime({ id: "claude", turn: async (t) => void (await t.think("Weighing")) }) });
+    const heard = async (readOnly: boolean, from = port) => {
+      const s = await from.start({ harness: "claude-code", cwd: tmpdir(), mcp: [], permissionMode: "bypass", ...(readOnly ? { readOnly: true } : {}) });
+      const kinds: unknown[] = [];
+      const read = (async () => {
+        for await (const ev of s.events()) {
+          kinds.push((ev.raw as { kind?: string } | undefined)?.kind);
+          if (ev.turnEnd) break;
+        }
+      })();
+      await s.send("hi", "turn");
+      await read;
+      await s.close();
+      return kinds.includes("alive");
+    };
+    expect(await heard(true)).toBe(true);
+    expect(await heard(false)).toBe(false);
+    // Thinking that OAR reads no event from (Claude Code's withheld thinking) still arrives as a frame.
+    const rt = scriptedRuntime({ id: "claude", turn: async () => void (await Bun.sleep(30)) });
+    const quiet = new Proxy(rt, {
+      get: (r, k, self) =>
+        k !== "session"
+          ? Reflect.get(r, k, self)
+          : async (...a: Parameters<typeof rt.session>) => {
+              const s = await rt.session(...a);
+              const native = { type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "" } } };
+              return Object.assign(s, { rawEvents: (fn: (r: object) => void) => (setTimeout(() => fn({ kind: "frame", seq: 1, agentPath: [], body: { type: "stream_event", native } }), 5), () => {}) });
+            },
+    });
+    expect(await heard(true, createOarHarnessPort({ loadRuntime: async () => quiet as never }))).toBe(true);
   });
 });
 

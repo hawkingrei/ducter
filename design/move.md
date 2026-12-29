@@ -140,8 +140,10 @@ worker; their task keys stay valid because `mcp.secret` moves.
    written to disk. AES-256-GCM under a scrypt key, the header bound as AAD (a copied file opens
    nothing; a wrong passphrase and a changed file are refused before anything is written). The
    Log and `devices.db` are consistent snapshots through SQLite's backup API, never a copy of a
-   live file; every other file is read and hashed, then streamed once into the cipher, so a
-   change during the write aborts it. Autofill is opened with this home's key and re-locked
+   live file; a small file of Ducter's own that is rewritten whole (`partner/state.json`,
+   settings) is read once, as one of its versions, so a partner at work never fails a backup;
+   every other file is read and hashed, then streamed once into the cipher, so a change during
+   the write aborts it. Autofill is opened with this home's key and re-locked
    inside the bundle; the old key, `kept-keys`, `task-keys` and `key-grants.json` stay. The
    bundle lists what is redone and what stays; the home keeps running and is only read.
 3. **Receive, a file carried by hand (built, D621).** `ducter move --receive <file>` on the

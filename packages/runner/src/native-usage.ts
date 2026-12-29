@@ -12,6 +12,8 @@ export interface NativeCompact {
 
 /** What Ducter reads from a native frame that OAR's events leave out. */
 export interface NativeUsage {
+  /** D1224: Claude Code's own name for the error on its turn's last message. */
+  error?: string;
   compact?: NativeCompact;
   limits?: NonNullable<HarnessEvent["limits"]>;
 }
@@ -45,6 +47,7 @@ const CLAUDE_LIMITS: Record<string, { label: string; durationMs: number }> = {
 export function nativeUsage(type: string, native: unknown): NativeUsage | undefined {
   const n = rec(native);
   if (!n) return undefined;
+  if (n.type === "assistant" && typeof n.error === "string" && !n.parent_tool_use_id) return { error: n.error };
   if ((n.type === "system" && n.subtype === "compact_boundary") || type === "system/compact_boundary") {
     if (n.parent_tool_use_id) return undefined;
     const m = rec(n.compact_metadata);

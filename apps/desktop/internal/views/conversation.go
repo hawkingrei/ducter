@@ -623,7 +623,7 @@ func (a *App) countParts(b store.Board) []string {
 		if at := a.heldAt(h); at != "" {
 			parts = append(parts, a.L.T("header.held", at))
 		} else {
-			parts = append(parts, a.L.T("header.held.soon"))
+			parts = append(parts, a.L.T(heldSoon(h)))
 		}
 	}
 	if n := a.barNeeds(b); n > 0 {
@@ -893,6 +893,9 @@ func (a *App) entry(c *ui.Context, e *store.Entry) {
 			// D410: 你的小应用, one click from the words that say where they are.
 			if e.AI.Shelf {
 				a.shelfCard(c, itoa(e.FirstSeq))
+			}
+			if e.AI.Trouble != nil { // #980: the provider's own reason
+				ui.Column(c.Key("why:"+itoa(e.FirstSeq))).Padding(0, 0, 0, 4).MaxWidth(a.T.BubbleMeasure).Children(func() { a.troubleWhy(c, itoa(e.FirstSeq), e.AI.Trouble, false) })
 			}
 			// D830: the places a task picked for the person's own visit.
 			a.picksRows(c, e.FirstSeq, e.AI.Picks)

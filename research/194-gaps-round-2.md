@@ -1,6 +1,6 @@
 # 194 · Gaps, round 2: the three first weeks after D435–D446, what is unproven, the next ten
 
-Date: 2026-11-21, on main at `7eef0a5f` (0.1.7, D444–D446 merged). Follows research/184, whose top
+Date: 2026-11-21, on main at `9b5b2e0f` (0.1.7, D444–D446 merged). Follows research/184, whose top
 ten were mostly built in one day. Read: `motivation.md`, research/184 (and its private names),
 `design/decisions.md` D425–D446, `design/todo.md`, `design/scenarios.md`, research/185–192, and the
 code at the seams named below (`apps/desktop/internal/views/float.go`, `packages/protocol/src/talk.ts`,

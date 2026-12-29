@@ -5,7 +5,7 @@ past run of an Auto be replayed, read-only, against a changed Auto file or polic
 merged, to see whether it would stop at the same places? The case is `mem-release`'s 0.10.133 run
 (research/304) and flow PR nowledge-co/flow#25, which was written to remove three of that run's stops.
 
-Sources: Ducter at `08319d6b6` (`packages/protocol`, `packages/runner`, `packages/core/src/keep-specs.ts`),
+Sources: Ducter at `3fb40abcb` (`packages/protocol`, `packages/runner`, `packages/core/src/keep-specs.ts`),
 hel's Log read-only (task `zeyjhe9z`, seq 152245–152908), `nowledge-co/flow` at `78fa792` (PR #25's base,
 identical to `9ecc4a0d99`, the policy in force from 08:11 that day) and `a695900` (its head),
 `wey-gu/mem-releases` tags read with `gh api` (read-only), research/277, `design/neo-corp-standard.md`.

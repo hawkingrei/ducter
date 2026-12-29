@@ -1,6 +1,6 @@
 # 184 · Gaps against the motivation: three first weeks, what the references do, the next ten
 
-Date: 2026-11-21, on main at `294515b6` (D433 merged). Follows the three gap audits (research/100,
+Date: 2026-11-21, on main at `a243d6b5` (D433 merged). Follows the three gap audits (research/100,
 research/150, research/162). Read: `motivation.md`, `design/principles.md`, `design/roadmap.md`,
 `design/todo.md`, `design/scenarios.md`, `design/decisions.md` D388–D434, research/150–183, and
 the private reference notes (98, 150, 154, 162, 173 and a fresh read-only clone of one open agent

@@ -46,6 +46,7 @@ import { packagesFor } from "@ducter/core/src/android/sdk.ts";
 import { inspectMemPlugins, nmemInspectExec } from "@ducter/protocol/src/mem-plugins.ts";
 import { createKeeper, fpFromLink, normalizeBase, race, type ReachWay } from "@ducter/protocol/src/reach.ts";
 import { proveHome } from "@ducter/protocol/src/reach-verify.ts";
+import { liveOf, standBy, wasReplaced } from "./stand-by.ts";
 import { closeCause, createHold, createOutage, createPinger, dialDeadline, jittered, realClock, stampConsole, stampLines } from "./uplink.ts";
 
 /** Exit status when the main refuses this worker; the unit sets RestartPreventExitStatus to it. */
@@ -615,6 +616,7 @@ async function stayConnected(
     const url = await pickWay(s);
     if (url !== s.url) (s.url = url), persist();
     let switching = false;
+    let replaced = false;
     // Why this side closed the socket, when it did (the pinger's verdict, or another way to the home).
     let ours: string | undefined;
     const outcome = await new Promise<"closed" | "refused" | "app">((resolve) => {
@@ -719,6 +721,7 @@ async function stayConnected(
         out.stop();
         pinger.stop();
         opened();
+        replaced = wasReplaced(e, ours);
         outage.closed(closeCause(e, ours));
         clearInterval(keepTimer);
         // D293: the sessions wait for the grace; past it, they close (the hold's expire).
@@ -749,6 +752,13 @@ async function stayConnected(
       return EXIT_REFUSED;
     }
     if (switching) continue;
+    if (replaced) {
+      console.log(style.dim(t("worker.standby", { url: s.url })));
+      await standBy({
+        live: async () => liveOf(await fetch(`${s.url}/worker`, { headers: { authorization: `Bearer ${s.token}` }, signal: AbortSignal.timeout(5000) })),
+        sleep: (ms) => Bun.sleep(ms),
+      });
+    }
     // D994: no line per retry (the outage said it once); the wait is jittered.
     await Bun.sleep(jittered(backoff));
     backoff = Math.min(backoff * 2, 30_000);

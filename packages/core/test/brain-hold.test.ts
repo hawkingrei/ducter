@@ -42,6 +42,7 @@ test("a limit with its reset: the next agent answers, said once, a hit again soo
   const hold = s.mk();
   const r = await hold.hit({ harness: "claude-code", failure: "quota", resetsAt: RESET, source: "event" });
   expect(r).toEqual({ tell: true, now: { from: "claude-code", why: "quota", until: RESET, resetKnown: true, to: "codex" } });
+  hold.told();
   // Codex fails too: pi answers; shown (Settings, the header), not said again.
   const r2 = await hold.hit({ harness: "codex", failure: "rate_limited" });
   expect(r2.now?.to).toBe("pi");
@@ -80,6 +81,7 @@ test("an error or a throttle with no time: a short wait of Ducter's own", async 
   const hold = s.mk();
   const e = await hold.hit({ harness: "claude-code", failure: "error", said: "spawn failed" });
   expect(e.now).toMatchObject({ why: "error", resetKnown: false, waits: true, until: new Date(START + ERROR_RETRY_MS).toISOString() });
+  hold.told();
   s.clock.advance(ERROR_RETRY_MS);
   expect(hold.now()).toBeUndefined();
   const t = await hold.hit({ harness: "claude-code", failure: "rate_limited" });
@@ -159,4 +161,36 @@ test("the account says there is room (another window): the turn goes on its own 
   // No reading and only a retry time (no reset known): a guess, so the turn tries.
   const c = setup({ waits: () => [{ harness: "claude-code", at: later, resetKnown: false }] });
   expect((await c.mk().ahead()).held).toBe(false);
+});
+
+test("D1224 (#980): the home's journal gets what went wrong and the status, never the provider's sentence", async () => {
+  const s = setup();
+  const lines: string[] = [];
+  const hold = createBrainHold({ log: s.log, clock: s.clock, base: () => "claude-code", home: () => [], say: (l) => lines.push(l) });
+  stops.push(() => hold.stop());
+  await hold.hit({ harness: "pi", failure: "error", said: "a private sentence", trouble: { kind: "auth", status: 401, detail: "a private sentence" } });
+  expect(lines).toEqual(["[partner] pi couldn't answer: auth (HTTP 401)"]);
+});
+
+test("D1224 (#980): a hold is owed until it was said or an answer got through, over its time running out, another hit and a restart", async () => {
+  const s = setup({ home: ["claude-code"] });
+  let hold = s.mk();
+  const hit = () => hold.hit({ harness: "claude-code", failure: "error" });
+  expect(hold.owed()).toBe(false);
+  expect((await hit()).tell).toBe(true);
+  expect((await hit()).tell).toBe(true); // hit() says nothing to anyone, so it settles nothing
+  s.clock.advance(5 * 3600_000);
+  expect(hold.owed()).toBe(false); // no hold now
+  expect((await hit()).tell).toBe(true);
+  hold.stop();
+  hold = s.mk();
+  expect(hold.owed()).toBe(true);
+  hold.told();
+  expect(hold.owed()).toBe(false);
+  hold.stop();
+  hold = s.mk();
+  s.clock.advance(5 * 3600_000);
+  expect((await hit()).tell).toBe(false); // told, and nothing answered since
+  hold.ok("claude-code");
+  expect((await hit()).tell).toBe(true);
 });

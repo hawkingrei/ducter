@@ -11,11 +11,11 @@ that `design/bridge.md` ("The one idea") makes the persona's Agent mailbox the o
 else was run. No Bridge or memory verb was called, nothing was sent, prepared, subscribed or
 watched, no inbox was read, and `~/.nowledge-mem` and `~/.ducter` were not opened. The help pages
 are kept outside git under `.shots/research/nmem-0.10.129-help/` (D75). Ducter's side was read at
-`origin/main` `9535e10df`: `packages/partner/src/bridge.ts`, `packages/core/src/bridge-link.ts`,
+`origin/main` `b3513147c`: `packages/partner/src/bridge.ts`, `packages/core/src/bridge-link.ts`,
 `packages/core/src/mem-files.ts`, `packages/runner/src/mem-steps.ts`,
 `packages/cli/src/live-check/checks.ts` and the test fake `packages/partner/eval/fake-bridge-nmem.ts`.
 
-Tags: **VERIFIED** = seen in 0.10.129's help on this Mac, or in Ducter's code at `9535e10df`.
+Tags: **VERIFIED** = seen in 0.10.129's help on this Mac, or in Ducter's code at `b3513147c`.
 **DOCUMENTED** = stated in earlier research (243, 247, 258, and the private 0.10.126 and 0.10.127
 notes, which carry concepts and interfaces only) or in Ducter's design notes. **INFERRED** =
 reasoned, not seen. No 0.10.125 help dump was kept, so "new since 0.10.125" rests on those reports'

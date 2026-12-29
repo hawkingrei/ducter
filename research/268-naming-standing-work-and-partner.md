@@ -6,7 +6,7 @@ AGENTS.md's metaphor process: candidates, a mapping table with false implication
 rubric, a comprehension test, a recommendation.
 
 **Status of the evidence.** The glossary collisions below are VERIFIED by reading
-`design/product-model.md`, `design/decisions.md` and `docs/` on this branch (a01b6e4b6). The
+`design/product-model.md`, `design/decisions.md` and `docs/` on this branch (7c91adff5). The
 comprehension test is **INFERRED**: `ANTHROPIC_API_KEY` was not set and `claude -p` was ruled out
 (it would use the author's sign-in), so the raters are the author of this report reasoning as
 three explicit personas. That makes the test a structured self-check. It is not evidence from

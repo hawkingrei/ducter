@@ -21,7 +21,7 @@ North star: 好用 the file is the thing, not a path · 顺滑 no extra step, th
 see it · 赏心悦目 the deck reads as slides in the viewer · 放心 Ducter looked at every page, and says
 plainly what is still off · 惊喜 a 5-page deck is 5 pages.
 
-## What existed (VERIFIED, this checkout at 2112dcc7)
+## What existed (VERIFIED, this checkout at 31e55cae)
 
 - A task shows files with `report_to_main.show` (D206); they are copied into the home's media store
   and reach the person as file cards; a PDF's first page is the card's glimpse and the viewer draws

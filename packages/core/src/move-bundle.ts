@@ -210,6 +210,33 @@ function hashBytes(b: Buffer): string {
   return sha256(b);
 }
 
+/** Small files of Ducter's own that a running home rewrites whole; the person's work, media and a browser's own files are streamed. */
+const REWRITTEN_MAX = 8 * 1024 * 1024;
+const rewritten = (f: SrcFile): boolean =>
+  !!f.abs && !WORK.has(f.path.split(sep)[0]!) && !f.path.startsWith(`browser-profiles${sep}`) && (!f.path.includes(sep) || f.path.endsWith(".json")) && statSync(f.abs).size <= REWRITTEN_MAX;
+
+/** One whole version of a file that may be rewritten while it is read: looked at again a few times when it was. */
+async function oneVersion(f: SrcFile): Promise<Buffer> {
+  const stamp = () => ((s) => `${s.ino} ${s.size} ${s.mtimeMs}`)(statSync(f.abs!));
+  for (let n = 1; ; n++) {
+    const before = stamp();
+    const data = readFileSync(f.abs!);
+    const still = stamp() === before;
+    // Written in place, it can be read empty or cut short; one that is damaged for good goes as it is.
+    if (still && (n >= 20 || !f.path.endsWith(".json") || parses(data))) return data;
+    if (n >= 20) throw Object.assign(new Error(`changed: ${f.path}`), { code: "changed", path: f.path });
+    await Bun.sleep(10);
+  }
+}
+function parses(b: Buffer): boolean {
+  try {
+    JSON.parse(b.toString("utf8"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function hashFile(path: string): Promise<{ size: number; sha256: string }> {
   const h = createHash("sha256");
   let size = 0;
@@ -510,8 +537,9 @@ function isSafeRel(p: string): boolean {
 
 /**
  * Write one encrypted bundle. The running home is read only: the databases are snapshotted, and
- * every other file is hashed first, then streamed once into the cipher; a file that changes in
- * between aborts the write (nothing is left behind).
+ * Ducter's own small files are read once, each as one of its versions; every other file is hashed
+ * first, then streamed into the cipher, and one that changes in between aborts the write (nothing
+ * is left behind).
  */
 export async function writeBundle(i: BundleWriteInput): Promise<BundleWriteResult> {
   if (!existsSync(join(i.dataDir, "ducter.db"))) return { ok: false, error: "no_home" };
@@ -535,6 +563,7 @@ export async function writeBundle(i: BundleWriteInput): Promise<BundleWriteResul
     const all = [...snapshots, ...files];
     const manifestFiles: BundleFile[] = [];
     for (const f of all) {
+      if (!f.data && rewritten(f)) f.data = await oneVersion(f);
       const h = f.data ? { size: f.data.length, sha256: hashBytes(f.data) } : await hashFile(f.abs!);
       manifestFiles.push({ path: f.path, size: h.size, sha256: h.sha256, mode: 0o600, ...(f.relock ? { relock: f.relock } : {}) });
     }

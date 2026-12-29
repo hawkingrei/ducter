@@ -11,7 +11,7 @@ code, harness or script was run and nothing was installed. The websites
 [personalagenteval.com](https://personalagenteval.com/), and the leaderboard's own data file
 (`/assets/pae-current/shared/vj3/data/leaderboard.json`, `generated: 2026-11-17T22:22:09Z`), were
 fetched on 2026-12-04. On the Ducter side, the code (`packages/`) and `design/scenarios.md` were read
-at `a01b6e4b6`.
+at `7c91adff5`.
 
 **Tags.** VERIFIED means read in code or data, with the path and line given (benchmark paths are
 relative to the cloned repository). DOCUMENTED means it is in their docs or site, with the URL.
@@ -328,7 +328,7 @@ from `leaderboard.json`.
 
 ## 2. Each category against Ducter as built
 
-The "built" column follows `design/scenarios.md` and the code at `a01b6e4b6`. "Fakes" means checked
+The "built" column follows `design/scenarios.md` and the code at `7c91adff5`. "Fakes" means checked
 with fake services, not live.
 
 | Category (PAE capability / PALE challenge) | Ducter today | Evidence | What Ducter does that the benchmark doesn't measure |

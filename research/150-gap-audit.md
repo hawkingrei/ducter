@@ -1,6 +1,6 @@
 # 150 · Gap audit, second round: what still stands between Ducter and "can't put it down"
 
-Date: 2026-11-19, on main at `5c87792` (0.0.86). A read of what Ducter ships today
+Date: 2026-11-19, on main at `a69da1b` (0.0.86). A read of what Ducter ships today
 (`design/scenarios.md`, `design/roadmap.md`, `design/todo.md`, `design/decisions.md` D300–D380,
 `docs/`) against `motivation.md`'s promise for the three users, and against what comparable
 open-source and consumer personal-AI products did in the last days (their public repos and sites,
