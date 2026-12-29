@@ -5645,6 +5645,10 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
 
 ## Fewer questions, after D1222
 
+- **Finishing reviewed pull requests, live** (D-PENDING-FIN). Only fakes were used. *Trigger:* the person keeps the permission. Read the first ten
+  acts and every card that still asked with its reason: which facts are strict for no gain, and whether `/lgtm cancel` is taken by the bot in time.
+- **An approval that names its commit** (D-PENDING-FIN). *Trigger:* the repository's bot can hold an approval to a commit (`/lgtm <sha>`, or a review
+  API it reads): then the five still minutes and the taking back go.
 - **What its asker says can't be undone, though it can.** 15 of the 298 questions replayed are asked only because the
   task marked them so (D1222). *Trigger:* the same share in that week; then the tool's words say better what "can't be undone" means.
 - **One week on the author's server, counted:** questions that reach them a day, `ask_read` by what came of it, and

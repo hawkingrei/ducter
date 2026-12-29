@@ -486,6 +486,9 @@ type Decision struct {
 	// Setting (D815): a setting asked for by talk that lets something
 	// in (Agent messaging on); Go, the person's own tap, applies it.
 	Setting *SettingAsk `json:"setting,omitempty"`
+	// Finish (D-PENDING-FIN): the card that lets Ducter finish the person's own
+	// reviewed pull requests; Go, their own tap, keeps exactly this.
+	Finish *FinishAsk `json:"finish,omitempty"`
 	// Look (D437): what another AI found in what this Go sends; still open
 	// as lines on the card, empty when it read it and found nothing (D984).
 	Look *DecisionLook `json:"look,omitempty"`
@@ -1142,6 +1145,11 @@ type SettingSaid struct {
 	Of      int64  `json:"of,omitempty"`
 	// D1073 (#782): did "removed": the rules dropped, each in its own words (restore stays on the home).
 	Rules []string `json:"rules,omitempty"`
+}
+
+// FinishAsk (D-PENDING-FIN): the owners or repositories it holds for.
+type FinishAsk struct {
+	Orgs []string `json:"orgs"`
 }
 
 // SettingAsk names the setting a floor card changes (D815).

@@ -1,0 +1,96 @@
+package views
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/wey-gu/ducter/apps/desktop/internal/i18n"
+	"github.com/wey-gu/ducter/apps/desktop/internal/protocol"
+)
+
+// D-PENDING-FIN on the Mac: the card that keeps the permission has its own two buttons, and
+// Done for you says how each pull request ended, by which review, on whose words, and how to stop it.
+//
+//	DUCTER_FINISH_SHOTS=<repo>/.shots/finish-prs go test ./internal/views -run TestFinish
+func TestFinishOnTheMac(t *testing.T) {
+	for _, lang := range []i18n.Lang{i18n.ZH, i18n.EN} {
+		w := func(zh, en string) string { return pastWord(lang, zh, en) }
+		L := i18n.New(lang)
+		said := w("acme 里我和你的任务开的 PR，别的任务独立复查过、检查全绿、没人说要等，就直接 /lgtm 或合并，不用再问我", "In acme, once another task has independently reviewed my pull requests, the checks are green and nobody asks to wait, post /lgtm or merge them without asking me")
+		app, _ := pastApp(t, lang)
+		tt := ui.NewTesterWith(app.View, 1000, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetScale(2)
+		tt.SetTitleBar(ui.TitleBar{Height: ChromeH, Left: 78})
+		frames := func() {
+			for i := 0; i < 4; i++ {
+				tt.Frame()
+				tt.Advance(200 * time.Millisecond)
+			}
+		}
+		shots := func(name string) {
+			dir := os.Getenv("DUCTER_FINISH_SHOTS")
+			if dir == "" {
+				return
+			}
+			for _, dark := range []bool{false, true} {
+				tt.SetDark(dark)
+				frames()
+				f, err := os.Create(filepath.Join(dir, "mac-"+name+"-1000-"+string(lang)+map[bool]string{true: "-dark"}[dark]+".png"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := png.Encode(f, tt.Image()); err != nil {
+					t.Fatal(err)
+				}
+				f.Close()
+			}
+			tt.SetDark(false)
+		}
+		app.Receive(protocol.ServerFrame{T: "events", Events: []protocol.LogEvent{
+			ev("channel", protocol.KindUserMsg, protocol.UserMsg{Text: said}),
+			ev("channel", protocol.KindDecision, protocol.Decision{DecisionID: "d_fin", DefaultOption: "hold",
+				Question: w("以后 acme 里你自己的 PR 由我收尾，不再问你？\n\n我会发 /lgtm；没有自动合并的仓库，我直接合并。\n\n只限你或你的任务开的 PR，而且另一个任务独立复查过当前提交并通过，检查全绿，没人要求等。\n\n草稿、别人的 PR、发版和部署，照旧问你。每一个都记在「替你做过的」里，随时能在设置里收回。",
+					"Finish your own pull requests in acme from now on, without asking you?\n\nI post /lgtm. Where the repository has no auto-merge, I merge directly.\n\nOnly ones you or your tasks opened, once another task has independently reviewed the present commit and passed it, every check is green and nobody asks to wait.\n\nDrafts, other people's pull requests, releases and deployments still ask you. Each one is in Done for you, and you can take this back in Settings any time."),
+				GoLabel: w("以后不用问我", "Don't ask me again"), HoldLabel: w("先不要", "Not now"), Finish: &protocol.FinishAsk{Orgs: []string{"acme"}}}),
+		}})
+		frames()
+		for _, want := range []string{w("以后不用问我", "Don't ask me again"), w("先不要", "Not now")} {
+			if !hasText(tt, want) {
+				t.Fatalf("%s: the card has no %q in %q", lang, want, tt.Texts())
+			}
+		}
+		shots("card")
+
+		who := didTask("t1", w("修好空看板导出", "Fix the empty-board export"))
+		review := w("复查看板导出的修复", "Review the board export fix")
+		item := func(id string, n, sub, state string, min int) protocol.DidItem {
+			return protocol.DidItem{ID: id, Kind: "changed", Sub: sub, At: didAt(0, 9, min), To: "acme/board#" + n, Who: who, Link: "https://github.com/acme/board/pull/" + n,
+				Go: &protocol.DidGo{By: "said", Words: said}, Finish: &protocol.DidFinish{State: state, Review: review}}
+		}
+		items := []protocol.DidItem{item("a", "41", "merge", "merged", 50), item("b", "42", "approve", "approved", 40), item("c", "43", "approve", "taken_back", 30),
+			item("d", "44", "approve", "not_taken", 20), item("e", "45", "approve", "newer", 10), item("f", "46", "merge", "going", 5)}
+		app.OpenDid()
+		app.did.focusField = false
+		app.Receive(didResult(items, items, ""))
+		tt.SetSize(1000, 1500)
+		frames()
+		for _, it := range items {
+			if want := L.T("did.l.finish."+it.Finish.State, it.To); !hasText(tt, want) {
+				t.Errorf("%s: no %q in %q", lang, want, tt.Texts())
+			}
+		}
+		if !strings.Contains(strings.Join(tt.Texts(), " "), said) {
+			t.Errorf("%s: Done for you doesn't show the words it went by: %q", lang, tt.Texts())
+		}
+		if !hasText(tt, L.T("did.finish.stop")) || !hasText(tt, L.T("did.finish.review", review)) {
+			t.Errorf("%s: a line doesn't say its review or how to stop it: %q", lang, tt.Texts())
+		}
+		shots("did")
+	}
+}

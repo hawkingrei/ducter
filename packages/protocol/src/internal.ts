@@ -373,6 +373,8 @@ export interface CoreApi {
     readyGoes?(keepId: string): import("./standing.ts").StandingView[];
     revoke?(id: string): boolean;
   };
+  /** D-PENDING-FIN: puts up the card that keeps `pr_finish`, for owners or repositories said by their whole names; undefined: one wasn't. */
+  finishCard?(a: { orgs: string[]; said: string; persona?: string; seq?: number }): { orgs: string[]; already?: true } | undefined;
   /**
    * D499: a task's open ask answered Go for the person under a kept permission (code checks the ask
    * is a task's plain question, not the floor, and that a kept permission covers the step there).

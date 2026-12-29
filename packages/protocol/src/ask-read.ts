@@ -55,3 +55,34 @@ export interface AskReadingBody {
   taking?: string[];
   told?: true;
 }
+
+// D-PENDING-FIN: finishing the person's own reviewed pull requests (pr-finish.ts, which reads GitHub and so isn't for a client).
+/** How far one act of finishing got. `going`: about to; whether it went isn't known until GitHub is read again. */
+export type FinishStage = "going" | "none" | "merged" | "posted" | "accepted" | "refused" | "taken_back";
+/** The `pr_finish` event, on the "asks" stream: one act, step by step; the latest of each id stands. */
+export interface PrFinishBody {
+  id: string;
+  pr: string;
+  url: string;
+  /** The reviewed commit it is for. */
+  head: string;
+  how: "merge" | "approve";
+  stage: FinishStage;
+  /** Who merges after the approval. */
+  bot?: string;
+  /** The approving comments that were there before it, by id: one more is this act's. */
+  before?: string[];
+  /** The merge commit, or the comment. */
+  ref?: string;
+  /** none: GitHub refused it, or Ducter stopped before it went. taken_back: a newer commit, words said meanwhile, or GitHub couldn't be read. */
+  why?: "failed" | "stopped" | "commit" | "words" | "unread";
+  /** Merged with a commit nobody reviewed, or somebody wrote on it as it went. */
+  late?: "commit" | "comment";
+  /** The task whose review it rests on. */
+  review: string;
+  /** The kept permission, and the person's own words it was kept in. */
+  standing: string;
+  words: string;
+  /** When the approval was first seen to be there. */
+  since?: string;
+}

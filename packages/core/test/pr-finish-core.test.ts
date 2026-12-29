@@ -1,0 +1,196 @@
+// D-PENDING-FIN through the core: a task asks for the merge, and Ducter does it, waits with it, or asks the person with
+// why; what a resting task is told; Done for you; a restart. A real core on a fake GitHub and fake readings.
+import { afterEach, expect, test } from "bun:test";
+import { join } from "node:path";
+import type { Bodies, Runner } from "@ducter/protocol";
+import type { CoreApi } from "@ducter/protocol/src/internal.ts";
+import type { PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
+import { registerTaskTools } from "@ducter/runner/src/tools.ts";
+import { FakeClock } from "../src/clock.ts";
+import { startCore, type Core } from "../src/core.ts";
+import type { NextFacts } from "../src/next-ask.ts";
+import { AGAIN_MS, SETTLE_MS } from "../src/next-step.ts";
+import type { FinishRead } from "../src/pr-finish.ts";
+import { wordsAlone } from "./ask-words.ts";
+import { tempDir, tick } from "./helpers.ts";
+import { gh, HEAD, PR, roll, run1, URL_, world, type World } from "./pr-finish-world.ts";
+
+const stops: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const s of stops.splice(0).reverse()) await s();
+});
+const SAID = "acme 里我自己的 PR，别的任务复查过、检查全绿，就直接合并，不用问我";
+
+function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Partial<FinishRead>; tap?: boolean } = {}) {
+  const t = o.dir ?? tempDir();
+  const w = o.world ?? world();
+  const clock = new FakeClock(Date.now());
+  const facts: NextFacts[] = [];
+  const sent: { id: string; text: string }[] = [];
+  const prompts: string[] = [];
+  const core: Core = startCore({
+    dataDir: join(t.dir, "data"), port: 0, push: false, batchMs: 5, clock,
+    askRead: async (p: string) => wordsAlone(p) ?? { text: JSON.stringify({ acts: ["approve_or_merge_by_hand"], person: null, handed: null, settled: null, held: null, same: null, changed: null, can: "ducter", kind: "merge", way: null, undo: null, outside: false, finding: false, theirs: true, limit: false }) },
+    nextAsk: async (f: NextFacts) => (facts.push(f), { steps: [{ who: "person", what: "your yes to merge #41", pr: PR, act: "merge" }] }),
+    prFinish: { gh: gh(w, () => clock.now()), judge: async (p: string) => (prompts.push(p), { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, ...o.judge }) },
+    work: {
+      ownedEveryMs: 24 * 3_600_000,
+      exec: async (argv: string[]) => {
+        const out = (v: unknown) => ({ exitCode: 0, stdout: JSON.stringify(v) });
+        if (/pulls\/\d+$/.test(argv[2] ?? "")) return out({ head: w.pull.headRefOid, ref: "fix/a", base: "main", state: w.pull.state === "OPEN" ? "open" : "closed", merged: w.pull.state === "MERGED", merge: "clean", draft: w.pull.isDraft });
+        return /\/status$/.test(argv[2] ?? "") ? out({ state: "success", n: 0, failed: [], pending: [] }) : out([]);
+      },
+    },
+    deviceProbes: { cua: async () => ({ missing: "test" }), harnesses: async () => [], kind: async () => "laptop" },
+  } as never);
+  registerTaskTools(core as unknown as CoreApi);
+  core.setPartner({ onTrigger: () => {} });
+  core.setRunner({ harness: { start: async () => ({}), available: async () => [] }, send: async (id: string, text: string) => (sent.push({ id, text }), { delivered: "prompted" as const }), interrupt: async () => {}, drop: async () => {} } as unknown as Runner);
+  stops.push(() => core.stop(), ...(o.dir ? [] : [t.cleanup]));
+  const say = (kind: string, id: string, body: object) => core.log.append({ stream: `task:${id}`, origin: kind === "task_open" ? "partner" : "task", kind, body: { taskId: id, ...body } } as never);
+  const flush = async (n = 40) => {
+    for (let i = 0; i < n; i++) await tick();
+  };
+  return {
+    core, clock, w, t, sent, facts, prompts, say, flush,
+    cards: () => core.log.read({ kinds: ["decision"], limit: 50 }).map((e) => e.body as Bodies["decision"]),
+    acts: () => core.log.read({ kinds: ["pr_finish"], limit: 50 }).map((e) => e.body as PrFinishBody),
+    /** The writer, its pull request seen, and a reviewer that passed it. */
+    work: async () => {
+      say("task_open", "t1", { title: "Fix the export", project: "", place: { kind: "none" }, harness: "codex", brief: "Fix the export and open a pull request" });
+      say("checkpoint", "t1", { text: "opened it", owns: [PR] });
+      say("task_open", "rev", { title: "Review #41", project: "", place: { kind: "none" }, harness: "codex", brief: `Review ${PR} and change nothing` });
+      say("task_event", "rev", { type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41" }, ok: true } });
+      say("report", "rev", { state: "progress", summary: `Reviewed ${PR} at ${HEAD.slice(0, 7)}: passes, nothing left.`, evidence: [], questions: [] });
+      await core.work.owned.sweep();
+      core.tasks.setState("t1", "working", "hot");
+      sent.length = 0;
+    },
+    allow: () => {
+      core.finishCard!({ orgs: ["acme"], said: SAID });
+      const d = core.log.read({ kinds: ["decision"], limit: 50 }).at(-1)!.body as Bodies["decision"];
+      core.decisions.decide(d.decisionId, "go");
+      return d;
+    },
+    ask: async (text = `Merge ${PR}?`) => {
+      const p = core.mcp.call({ role: "task", taskId: "t1" }, "report_to_main", { state: "needs_input", summary: "Green and reviewed.", evidence: [], questions: [{ text, blocking: true, default: "Merge it", reversible: false }] });
+      let over = false;
+      void p.finally(() => (over = true));
+      for (let i = 0; i < 300 && !over; i++) (await tick(), i % 20 === 19 && clock.advance(500));
+      await flush();
+      return String(await p);
+    },
+  };
+}
+
+test("without the permission a merge is asked, as ever; the card's own tap turns it on, a program's yes doesn't", async () => {
+  const h = boot();
+  await h.work();
+  await h.ask();
+  expect(h.cards().map((d) => d.question)).toEqual([`Merge ${PR}?`]);
+  expect(h.w.merges).toEqual([]);
+  h.core.finishCard!({ orgs: ["acme"], said: SAID });
+  const d = h.cards().at(-1)!;
+  expect(() => h.core.decisions.decide(d.decisionId, "go", undefined, { relayed: "cli" } as never)).toThrow("only the user's own tap");
+  expect(h.core.standing.list()).toEqual([]);
+  h.core.decisions.decide(d.decisionId, "go");
+  expect(h.core.standing.list()).toMatchObject([{ action: "pr_finish", orgs: ["acme"] }]);
+});
+
+test("a task asks for the merge: Ducter does it, no card, and it is in Done for you with their words, after a restart too", async () => {
+  const h = boot();
+  await h.work();
+  h.allow();
+  const said = await h.ask();
+  expect(said).toContain("Ducter merged acme/board#41");
+  expect(said).toContain("Don't merge or approve it again");
+  expect(h.cards()).toHaveLength(1); // the permission's own
+  expect(h.w.merges).toEqual([HEAD]);
+  const item = { kind: "changed", sub: "merge", to: PR, link: URL_, go: { by: "said", words: SAID }, finish: { state: "merged", review: "Review #41" } };
+  const items = (c: Core) => c.did.query({}).items.filter((x) => x.sub === "merge" || x.sub === "approve" || x.sub === "auto");
+  expect(items(h.core)).toMatchObject([item]);
+  await h.core.stop();
+  const b = boot({ dir: h.t, world: h.w });
+  expect(items(b.core)).toMatchObject([item]);
+  expect(h.w.merges).toHaveLength(1);
+});
+
+test("one that isn't such a pull request is asked, with why", async () => {
+  const w = world();
+  w.pull.baseRefName = "release/1.2";
+  const h = boot({ world: w });
+  await h.work();
+  h.allow();
+  await h.ask();
+  expect(h.cards().at(-1)!.question).toContain(`Merge ${PR}?\n\n`);
+  expect(h.cards().at(-1)!.question).toMatch(/doesn't go into the default branch|不是合进默认分支/);
+  expect(w.merges).toEqual([]);
+});
+
+test("a check still running: the task waits without a card, and Ducter merges it by its own look once it is green", async () => {
+  const w = world();
+  w.commit = { oid: HEAD, ...roll("PENDING", run1("test"), run1("e2e", { status: "IN_PROGRESS", conclusion: null })) };
+  const h = boot({ world: w });
+  await h.work();
+  h.allow();
+  expect(await h.ask()).toContain("looks again by itself");
+  expect(h.cards()).toHaveLength(1);
+  w.commit = { oid: HEAD, ...roll("SUCCESS", run1("test"), run1("e2e")) };
+  h.clock.advance(31_000);
+  await h.flush(120);
+  expect(w.merges).toEqual([HEAD]);
+});
+
+test("asked to ask first about the task: nothing goes, also once that task has ended", async () => {
+  for (const end of [false, true]) {
+    const h = boot();
+    await h.work();
+    h.allow();
+    h.core.standing.hear("k", { kind: "grant", action: "ask_first", taskId: "t1", quote: "这个先问我" }, new Date().toISOString());
+    if (end) h.core.tasks.setState("t1", "done", "parked");
+    h.clock.advance(31_000);
+    await h.flush(120);
+    expect([h.w.merges, h.acts()]).toEqual([[], []]);
+  }
+});
+
+test("their own words reach the reading, and a Not now about it holds without one", async () => {
+  const h = boot();
+  await h.work();
+  h.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "#41 先别合，等周五" } });
+  h.allow();
+  await h.ask();
+  expect(h.prompts[0]).toContain("#41 先别合，等周五");
+  const b = boot();
+  await b.work();
+  await b.ask();
+  b.core.decisions.decide(b.cards()[0]!.decisionId, "hold");
+  b.allow();
+  b.clock.advance(31_000);
+  await b.flush(120);
+  expect([b.w.merges, b.prompts]).toEqual([[], []]);
+});
+
+test("a resting task isn't told to ask for a merge that is Ducter's; when it turns out to be theirs, it is", async () => {
+  const w = world();
+  w.commit = { oid: HEAD, ...roll("PENDING", run1("test"), run1("e2e", { status: "IN_PROGRESS", conclusion: null })) };
+  const h = boot({ world: w });
+  await h.work();
+  h.allow();
+  const rest = async (summary: string, wait: number) => {
+    h.core.tasks.setState("t1", "working", "hot");
+    h.say("report", "t1", { state: "done", summary, questions: [], evidence: [] });
+    h.core.tasks.setState("t1", "done", "warm");
+    h.clock.advance(wait);
+    await h.flush();
+  };
+  await rest("Green and reviewed. Not merged.", SETTLE_MS);
+  expect(h.facts.at(-1)!.prs[0]!.stands).toContain("Ducter merges it by itself");
+  expect(h.sent.filter((m) => m.text.includes("needs_input"))).toEqual([]);
+  w.pull.labels = { totalCount: 1, nodes: [{ name: "hold" }] };
+  h.clock.advance(4 * 60_000);
+  await h.flush(120);
+  await rest("Still not merged.", AGAIN_MS);
+  expect(h.sent.filter((m) => m.text.includes("needs_input")).map((m) => m.id)).toContain("t1");
+  expect(w.merges).toEqual([]);
+});

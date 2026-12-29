@@ -99,7 +99,7 @@ export interface AskVerdict extends Pick<AskReadBody, "acts" | "held" | "no"> {
 
 export const clip = (s: string | undefined, n: number) => ((t) => (t.length > n ? `${t.slice(0, n)}…` : t))((s ?? "").trim());
 /** Data stays data: it opens and closes no tag. */
-const data = (s: string) => s.replace(/<(?=[/!?a-z_])/gi, "‹");
+export const data = (s: string) => s.replace(/<(?=[/!?a-z_])/gi, "‹");
 /** Data that stands on one line: it starts no line of its own either. */
 const flat = (s: string) => data(s.replace(/[\s\u0085\u2028\u2029]+/gu, " ").trim());
 /** One of their lines: only what they typed is said to be theirs; what it was about stands under it, as someone else's. */
@@ -756,4 +756,29 @@ function answered(log: LogStore, e: LogEvent, max: number, beside?: readonly Poi
     if (said?.trim()) return { text: text(said) };
   }
   return undefined;
+}
+
+/**
+ * D-PENDING-FIN: the person's own lines that could hold a pull request back, as the reading gets them, gathered over
+ * every task that has to do with it. `held`: they tapped Not now on a card that names it, and nothing they typed about it
+ * came since. `whole`: false when a line that could be about it isn't here in full.
+ */
+export function holdingWords(o: AskWordsDeps, a: { pr: string; title: string; tasks: readonly string[]; at: string }): { lines: string; whole: boolean; held: boolean } {
+  const all = new Map<string, AskWords>();
+  let whole = true;
+  const pr = a.pr.toLowerCase();
+  for (const taskId of [undefined, ...a.tasks]) {
+    const { packet, facts } = askPacket(o, { body: { decisionId: "-", ...(taskId ? { taskId } : {}), question: `Merge ${a.pr}? ${a.title}`, goLabel: "Merge", defaultOption: "hold", reversible: false }, persona: "default", before: o.log.head() + 1, at: a.at });
+    if (facts.missing || (taskId && facts.unread)) whole = false; // with no task of its own, the newest line is about anything
+    for (const w of packet.own) {
+      const had = all.get(w.id);
+      if (!had || (w.tied && !had.tied)) all.set(w.id, w);
+    }
+  }
+  const own = [...all.values()].sort((x, y) => x.at.localeCompare(y.at));
+  const [repo, n] = pr.split("#") as [string, string];
+  const about = (w: AskWords) => !!w.tied || (w.tap ?? w.about ?? []).includes(pr) || prNumbersIn(w.text).includes(n) || githubNames(w.text).repos.some((r) => r.toLowerCase() === repo);
+  if (own.some((w) => w.cut && about(w))) whole = false;
+  const no = own.findLast((w) => w.no && (w.tap ?? []).some((r) => r === pr || r === `#${n}`));
+  return { lines: own.map(ownLine).join("\n"), whole, held: !!no && !own.some((w) => !w.no && !w.tap && w.at > no.at && about(w)) };
 }

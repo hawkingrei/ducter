@@ -378,6 +378,7 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
       ...(head?.title ? { title: one(head.title, 200) } : seen.standing?.title ? { title: seen.standing.title } : {}),
       ...(sha ? { head: sha } : {}),
       ...(head?.base ? { base: head.base } : {}),
+      ...(head?.ref ? { branch: head.ref } : {}),
       ...(head?.draft ? { draft: true } : {}),
       ...(changes.length ? { changes: changes.map((x) => ({ id: String(x.id), by: one(x.by, 40), at: one(x.at, 25), ...(x.on ? { on: String(x.on) } : {}), text: one(x.text) })) } : {}),
       ...(approvedBy.length ? { approvedBy } : {}),

@@ -2,9 +2,12 @@
 // in its own words, that it reviewed the commit the pull request has now. Whether that review passed is
 // meaning, so a model reads it (ready-go.ts's readyJudge). One answer for the places that rest on
 // it: an Auto's reviewed pull requests leaving draft (D1120) and a covered step (ask-door.ts).
+// Finishing one (D-PENDING-FIN, pr-finish.ts) can't be undone, so it asks more of the reviewer: `independentReview`.
 import type { Bodies, HandoffBody, LogEvent } from "@ducter/protocol";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
+import { prIdentity } from "@ducter/protocol/src/owned.ts";
 import { prNumbersIn } from "./decisions.ts";
+import { handsOver, namesPr } from "./hands-over.ts";
 
 /** Someone put it on hold: theirs to lift, so the person is asked. */
 export const HOLD = /(^|\/)hold$/i;
@@ -43,4 +46,83 @@ export function reviewOf(o: { log: LogStore; handoffs: () => HandoffBody[]; bran
   if (!by) return undefined;
   const reviews = wordsOnPr(o, by, n, now?.taskId === by ? now : undefined);
   return reviews.length ? { by, reviews } : undefined;
+}
+
+export interface ReviewDeps {
+  log: LogStore;
+  handoffs: () => HandoffBody[];
+  branchOf: (taskId: string) => string | undefined;
+}
+
+/** A command that sends commits, or changes the pull request's branch some other way. */
+const PUSHES = /\bgit\b[^\n|;&]*\b(push|send-pack)\b|\b(gt|jj|git-spice|gs|hub)\b[^\n|;&]*\b(push|submit)\b|\bgh\b[^\n|;&]*\bpr\b[^\n|;&]*\b(create|merge|update-branch)\b|createCommitOnBranch|updatePullRequestBranch|\/git\/refs|\/update-branch\b/;
+const SHELL = /bash|shell|exec|command|terminal/i;
+/** Did it push, by its own record? Undefined: its record holds no work at all, or a command that wasn't kept whole. */
+function pushed(log: LogStore, id: string): boolean | undefined {
+  let known = false;
+  let unsure = false;
+  for (const e of log.read({ stream: `task:${id}`, kinds: ["task_event"], text: '"tool"', limit: Number.MAX_SAFE_INTEGER })) {
+    const t = (e.body as Bodies["task_event"]).tool;
+    if (!t) continue;
+    known = true;
+    const input = typeof t.input === "string" ? t.input : JSON.stringify(t.input ?? "");
+    if (PUSHES.test(input)) return true;
+    // A long command is kept with its end left out: one that uses git or gh may push there.
+    if (SHELL.test(t.name) && /\[truncated \d+ chars\]/.test(input) && /\bg(it|h)\b/.test(input)) unsure = true;
+  }
+  if (log.read({ stream: "asks", kinds: ["ask_read"], text: id, limit: 500 }).some((e) => ((b) => b.taskId === id && b.done && (b.acts ?? []).some((a) => a === "push_own_branch" || a === "open_pr"))(e.body as Bodies["ask_read"]))) return true;
+  return known && !unsure ? false : undefined;
+}
+
+export interface Independent extends Reviewed {
+  /** How it was given the pull request, in the giver's words. */
+  handed: string;
+}
+
+/**
+ * The latest review of `pr` at `head` that is independent by record. Its task was given this very pull request
+ * (a hand-off from another task here, or the brief it was opened with, naming it with its repository); before that it
+ * never spoke of it; it never looked after it; it isn't the one whose branch it is or who opened it; it never pushed; and
+ * it neither goes on from a task that did nor was gone on from by one. Whether it was given it to review, and whether the
+ * review passed, are words: a model reads them.
+ */
+export function independentReview(o: ReviewDeps, pr: string, head: string, branch: string, now?: Bodies["report"]): Independent | undefined {
+  const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(pr);
+  if (!m || !/^[0-9a-f]{40}$/.test(head) || !branch) return undefined;
+  const [, repo, n] = m as unknown as [string, string, string];
+  const { log } = o;
+  const named = (x: string) => x.toLowerCase().includes(head.slice(0, 7));
+  const spoke = log.read({ kinds: ["report", "checkpoint"], text: n, limit: Number.MAX_SAFE_INTEGER }).filter((e) => prNumbersIn(say(e)).includes(n));
+  const openOf = (id: string) => log.read({ stream: `task:${id}`, kinds: ["task_open"], fromSeq: 0, limit: Number.MAX_SAFE_INTEGER });
+  const opened = new Set(log.read({ kinds: ["job_status"], text: "open_pr", limit: Number.MAX_SAFE_INTEGER }).map((e) => e.body as Bodies["job_status"]).filter((b) => b.act === "open_pr" && b.taskId && (b.ref ?? "").toLowerCase().endsWith(`/${repo.toLowerCase()}/pull/${n}`)).map((b) => b.taskId!));
+  const owns = log.read({ kinds: ["checkpoint"], text: '"owns"', limit: Number.MAX_SAFE_INTEGER }).filter((e) => (e.body as Bodies["checkpoint"]).owns?.some((x) => prIdentity(x)?.toLowerCase() === pr.toLowerCase()));
+
+  /** When it was given this pull request, and how. */
+  const given = (id: string): { at: string; seq?: number; said: string } | undefined => {
+    const h = o.handoffs().filter((x) => x.taskId === id && !!x.from.task && x.from.task !== id && !x.outside?.length && !["returned", "declined", "withdrawn", "unclaimed"].includes(x.state) && handsOver(x, repo, n)).sort((a, b) => a.givenAt.localeCompare(b.givenAt))[0];
+    if (h) return { at: h.givenAt, said: [h.said, h.ask, ...(h.adds ?? []).map((a) => a.text)].filter(Boolean).join("\n") };
+    const e = openOf(id)[0];
+    const b = e?.body as Bodies["task_open"] | undefined;
+    return e && b && namesPr(b.brief, repo, n) ? { at: e.ts, seq: e.seq, said: b.brief } : undefined;
+  };
+  const before = (id: string, g: { at: string; seq?: number }) => spoke.some((e) => taskOf(e) === id && (g.seq === undefined ? e.ts < g.at : e.seq < g.seq));
+  /** Wrote to it, or looks after it, as far as the record can tell. */
+  const wrote = (id: string) => opened.has(id) || owns.some((e) => taskOf(e) === id) || o.branchOf(id) === branch || pushed(log, id) === true;
+  const kin = (id: string): string[] => {
+    const all = log.read({ kinds: ["task_open"], fromSeq: 0, limit: Number.MAX_SAFE_INTEGER }).map((e) => e.body as Bodies["task_open"]);
+    const links = all.flatMap((b) => [b.from, b.replaces, ...all.filter((x) => b.outside && x.taskId !== b.taskId && x.outside?.sessionId === b.outside.sessionId).map((x) => x.taskId)].filter((x): x is string => !!x).map((x) => [b.taskId, x] as const));
+    const seen = new Set([id]);
+    for (const x of seen) for (const [a, b] of links) if (a === x) seen.add(b); else if (b === x) seen.add(a);
+    seen.delete(id);
+    return [...seen];
+  };
+
+  const ids = [...new Set([...spoke.filter((e) => named(say(e))).map(taskOf), ...(now && prNumbersIn(sayReport(now)).includes(n) && named(sayReport(now)) ? [now.taskId] : [])])].reverse();
+  for (const by of ids) {
+    const h = given(by);
+    if (!h || before(by, h) || wrote(by) || pushed(log, by) !== false || kin(by).some((k) => wrote(k) || before(k, h))) continue;
+    const reviews = wordsOnPr(o, by, n, now?.taskId === by ? now : undefined);
+    if (reviews.length) return { by, reviews, handed: h.said };
+  }
+  return undefined;
 }

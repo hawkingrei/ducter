@@ -73,6 +73,8 @@ export interface MergeAsk {
   updating?: boolean;
   /** GitHub took this merge before and it couldn't be read back. */
   asked?: boolean;
+  /** This commit or none: never brought up to date with its base, never put in a queue (D-PENDING-FIN). */
+  exact?: boolean;
 }
 
 const QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod viewerPermission pullRequest(number:$n){id url state isDraft headRefOid baseRefName mergeable mergeStateStatus reviewDecision viewerCanUpdateBranch isInMergeQueue isMergeQueueEnabled mergeCommit{oid} reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{slug}}}} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ... on CheckRun{name status conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ... on StatusContext{context state createdAt}}}}}}}}}}`;
@@ -305,6 +307,8 @@ export async function mergePr(a: MergeAsk, gh: GhHere = {}, still: () => boolean
   };
   let step = await settle();
 
+  if (a.exact && (f.queue || ("do" in step && step.do === "update"))) return refuse("pr_blocked", { pr: a.pr, repo: `${m[1]}/${m[2]}` }, [open]);
+
   if ("do" in step && step.do === "update") {
     // The base merged into the branch by GitHub at the commit the tap covers, never a rebase or a force.
     if (!still()) return off;
@@ -369,6 +373,7 @@ export async function mergePr(a: MergeAsk, gh: GhHere = {}, still: () => boolean
     if (no) return no;
     if (changed()) return other("pr_moved", f);
     step = await settle();
+    if (a.exact && f.queue) return refuse("pr_blocked", { pr: a.pr, repo: `${m[1]}/${m[2]}` }, [open]);
   }
 }
 
