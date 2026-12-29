@@ -9,6 +9,13 @@ line `ducter check report` prints for it, naming the result file: "Seen live:
 computer that ran them (`~/.ducter/checks/`), never in git (D75); a passed item is ticked with its
 line.
 
+## Names for tasks (D1226)
+
+- [ ] **Seen live:** the first start on a real home names what is under way and pinned, 18 at a time; read the names, how often two
+  were numbered, and whether any review stands under the wrong work. Trigger: the first release with it.
+- [ ] **Reviews opened by an Auto or by another agent's hand-off carry no `checks`**, so whose work they are about is only read
+  from their titles, for drawing. Trigger: anything that needs it as a fact; the hand-off's record would have to say it.
+
 ## Still only a page's to do, after D1221
 
 What the partner can still only answer with "open it and press". Each needs a door of its own.

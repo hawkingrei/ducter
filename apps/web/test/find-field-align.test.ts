@@ -6,10 +6,10 @@
 // that sits its words lower than its middle shows as it does to the eye.
 //
 // FINDALIGN_WEB_SHOTS=<dir> also writes each state's window and a 2x crop of the field there.
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const stat = join(import.meta.dir, "../static");
 const css = readFileSync(join(stat, "app.css"), "utf8");
@@ -77,8 +77,7 @@ window.__ink = (url) => new Promise((ok) => {
 </script></body></html>`;
 };
 
-test("the find field's lens and words share a middle line and the gap, at 390 and 1000 (D663)", async () => {
-  if (!CHROME) return;
+rendered("the find field's lens and words share a middle line and the gap, at 390 and 1000 (D663)", async () => {
   const shots = process.env.FINDALIGN_WEB_SHOTS;
   if (shots) mkdirSync(shots, { recursive: true });
   const bad: string[] = [];
@@ -123,6 +122,6 @@ test("the find field's lens and words share a middle line and the gap, at 390 an
   }, { args: ["--allow-file-access-from-files"] });
   if (noCjk.length) console.warn(`find-field-align: no CJK font on this machine; zh not measured (${noCjk.length} cases)`);
   expect(bad).toEqual([]);
-}, 120000);
+});
 
 type Run = { x0: number; x1: number; y0: number; y1: number };

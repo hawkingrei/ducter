@@ -56,6 +56,13 @@ was told to wait for your answer, it is under **Needs you** with the question, u
 reaches the task. One that stopped with nothing still running is a stopped task (below), never
 a working one.
 
+In every list a task goes by a short **name**: the thing it is about, so you can tell one from the next at
+a glance ("Sign-in loop", "Mom's eye check-up"). Point at it, or open it, for the whole line; **All tasks** shows
+it under the name when there is nothing newer to say. A task that
+only reviews or tests another one's work has that work's name with **Review** or **Test** beside it, and
+stands right under it in the list on the left; the two move together there. Your partner picks the names; to use your own, choose **Rename** in the row's **⋯**, and
+yours stays.
+
 A row says what the task itself said, in one short line in your language. Until that line is ready,
 the task's own words are shown muted behind **It said:**, so they are never your partner speaking.
 A task that stopped never asks the old bare "Should this task stop?"; it says how long it has been

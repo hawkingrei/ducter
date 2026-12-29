@@ -1,5 +1,6 @@
 // D276: a hub on a real Log and real decisions, its adapters against the fake servers.
 import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bodies, ChannelKind } from "@ducter/protocol";
 import { FakeClock } from "../src/clock.ts";
@@ -15,20 +16,14 @@ import { fakeFeishu } from "./fake-feishu.ts";
 import { fakeSlack } from "./fake-slack.ts";
 import { fakeTelegram } from "./fake-telegram.ts";
 import { fakeWechat } from "./fake-wechat.ts";
+import { until } from "../../../scripts/test/wait.ts";
 import { tempDir } from "./helpers.ts";
 
 export const PERSON = 4242; // the person's Telegram id (and private chat id)
 export const STRANGER = 9999;
 
-export async function waitFor<T>(fn: () => T | undefined | false | null, ms = 4000): Promise<T> {
-  const until = Date.now() + ms;
-  for (;;) {
-    const v = fn();
-    if (v) return v;
-    if (Date.now() > until) throw new Error("waitFor: timed out");
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
+export const waitFor = <T>(fn: () => T | undefined | false | null, ms?: number): Promise<T> => until("what the chat app or the Log should show", fn, ms);
+
 
 export function channelRig(o: { quiet?: Quiet | null; openUrl?: string; zh?: boolean; lang?: string; /** D516: the home's partners, the default first. */ partners?: { id: string; name: string }[]; /** D531: each partner's look (Slack's per-message face). */ looks?: Record<string, string>; slackScopes?: string[]; /** D933: Slack enforces slackScopes but never lists them. */ slackHideScopes?: boolean; /** D580: Slack display names by user id. */ slackNames?: Record<string, string>; /** D1019: Slack user ids that are bot users. */ slackBots?: string[]; /** D856: Slack channel names by id. */ slackChannels?: Record<string, string>; /** D893: the channels conversations.list answers. */ slackList?: { id: string; name: string; private?: boolean; member?: boolean }[]; /** D884: Feishu group names by chat_id, and its downloadable files by key. */ feishuChats?: Record<string, string>; feishuFiles?: Record<string, Uint8Array>; /** D1022: the DM read. */ route?: import("../src/route-read.ts").RouteRead } = {}) {
   const t = tempDir();
@@ -81,7 +76,22 @@ export function channelRig(o: { quiet?: Quiet | null; openUrl?: string; zh?: boo
                 : createSlack({ botToken: rec.token, appToken: rec.appToken ?? "", api: sl.api, backoffMs: 20 }),
     });
   const hub = make(t.dir);
-  return {
+  /** What the hub wrote down about a chat app. The app shows a message before the hub has noted that it was
+   *  sent, so the hub finishes first; the same goes for a restart, which reads this file. */
+  const saved = async (kind: ChannelKind) => (await rig.hub.idle(), JSON.parse(readFileSync(join(t.dir, "channels.json"), "utf8"))[kind]);
+  const restart = async (set?: (hub: Channels) => void) => {
+    await rig.hub.idle();
+    rig.hub.stop();
+    rig.hub = make(t.dir);
+    set?.(rig.hub);
+    await rig.hub.start();
+  };
+  /** Time passes after what was just said: the hub notes when it sent something once the app has shown it. */
+  const later = async (ms: number) => (await rig.hub.idle(), clock.advance(ms));
+  const rig = {
+    saved,
+    restart,
+    later,
     dir: t.dir,
     clock,
     log,
@@ -102,36 +112,36 @@ export function channelRig(o: { quiet?: Quiet | null; openUrl?: string; zh?: boo
     /** Connects and links a chat app the way the person does it. */
     async linked(kind: ChannelKind) {
       if (kind === "wechat") {
-        expect((await hub.connect("wechat", {})).ok).toBe(true);
+        expect(await hub.connect("wechat", {})).toMatchObject({ ok: true });
         wx.confirm();
         await waitFor(() => hub.view().find((v) => v.kind === "wechat")?.state === "linked");
         return;
       }
       if (kind === "telegram") {
-        expect((await hub.connect("telegram", { token: tg.token })).ok).toBe(true);
+        expect(await hub.connect("telegram", { token: tg.token })).toMatchObject({ ok: true });
         const c = hub.code("telegram");
         if (!c.ok) throw new Error("no code");
         tg.says(PERSON, `/start ${c.link!.split("start=")[1]}`);
       } else if (kind === "feishu") {
-        expect((await hub.connect("feishu", { appId: fs.appId, appSecret: fs.appSecret })).ok).toBe(true);
+        expect(await hub.connect("feishu", { appId: fs.appId, appSecret: fs.appSecret })).toMatchObject({ ok: true });
         await waitFor(() => fs.connected());
         const c = hub.code("feishu");
         if (!c.ok) throw new Error("no code");
         fs.says("ou_wey", c.code);
       } else if (kind === "dingtalk") {
-        expect((await hub.connect("dingtalk", { appId: dt.clientId, appSecret: dt.clientSecret })).ok).toBe(true);
+        expect(await hub.connect("dingtalk", { appId: dt.clientId, appSecret: dt.clientSecret })).toMatchObject({ ok: true });
         await waitFor(() => dt.connected());
         const c = hub.code("dingtalk");
         if (!c.ok) throw new Error("no code");
         dt.says("st_wey", c.code);
       } else if (kind === "wecom") {
-        expect((await hub.connect("wecom", { appId: wc.botId, appSecret: wc.secret })).ok).toBe(true);
+        expect(await hub.connect("wecom", { appId: wc.botId, appSecret: wc.secret })).toMatchObject({ ok: true });
         await waitFor(() => wc.connected());
         const c = hub.code("wecom");
         if (!c.ok) throw new Error("no code");
         wc.says("u_wey", c.code);
       } else {
-        expect((await hub.connect("slack", { botToken: sl.botToken, appToken: sl.appToken })).ok).toBe(true);
+        expect(await hub.connect("slack", { botToken: sl.botToken, appToken: sl.appToken })).toMatchObject({ ok: true });
         await waitFor(() => sl.connected());
         const c = hub.code("slack");
         if (!c.ok) throw new Error("no code");
@@ -149,7 +159,7 @@ export function channelRig(o: { quiet?: Quiet | null; openUrl?: string; zh?: boo
       return log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text, ...(replyTo !== undefined ? { replyTo } : {}), ...extra } });
     },
     stop() {
-      hub.stop();
+      rig.hub.stop();
       tg.stop();
       sl.stop();
       wx.stop();
@@ -160,4 +170,5 @@ export function channelRig(o: { quiet?: Quiet | null; openUrl?: string; zh?: boo
       t.cleanup();
     },
   };
+  return rig;
 }

@@ -29,6 +29,8 @@ export interface SbItem {
   part: string;
   /** A pinned group's own task or to-do, under its row (its part is the group's). */
   sub?: boolean;
+  /** D1226: it reviews or tests the work in the row above, so it stands under it, stepped in. */
+  under?: boolean;
   /** Whether a pinned group's row has its tasks listed under it (else it is folded). */
   open?: boolean;
   /** D1122: in 进行中, the Auto that carries it (its id), "" for what the person asked for. */
@@ -132,7 +134,33 @@ export function carrierOf(keeps: KeepSheet[], id: string): string {
 export function wayOrder(rows: SbItem[], i: Pick<SbInput, "keeps" | "going" | "began">): SbItem[] {
   const at = new Map(i.keeps.map((k, n) => [k.id, n + 1]));
   const rank = (r: SbItem) => (r.carrier ? (at.get(r.carrier) ?? 0) : 0);
-  return [...rows].sort((x, y) => rank(x) - rank(y) || Number(i.going(x.task!)) - Number(i.going(y.task!)) || i.began(y.task!) - i.began(x.task!) || (x.id < y.id ? -1 : 1));
+  return standUnder([...rows].sort((x, y) => rank(x) - rank(y) || Number(i.going(x.task!)) - Number(i.going(y.task!)) || i.began(y.task!) - i.began(x.task!) || (x.id < y.id ? -1 : 1)), i.began);
+}
+
+/** D1226: a review or a test stands right under the work it is about, in the order they were opened, when both are
+ *  in the part (and, in 进行中, carried by the same Auto); alone it keeps its place, and its word says what it is. */
+export function standUnder(rows: SbItem[], began: (t: Task) => number): SbItem[] {
+  const work = new Map(rows.flatMap((r) => (r.task && !r.sub ? [[r.task.id, r] as const] : [])));
+  const under = new Map<SbItem, SbItem[]>();
+  for (const r of rows) {
+    const w = r.sub || r.done ? undefined : work.get(r.task?.card?.role?.of ?? "");
+    if (!w || w === r || work.has(w.task!.card?.role?.of ?? "") || w.done || (w.carrier ?? "") !== (r.carrier ?? "")) continue;
+    under.set(w, [...(under.get(w) ?? []), r]);
+  }
+  const moved = new Set([...under.values()].flat());
+  return rows.flatMap((r) => (moved.has(r) ? [] : [r, ...(under.get(r) ?? []).sort((a, b) => began(a.task!) - began(b.task!)).map((x) => ({ ...x, under: true }))]));
+}
+
+/** ⌥↑ ⌥↓: the rows with `key`'s one place up or down. A work and the checks standing under it are one block, whichever
+ *  of them is moved or passed: they are drawn together wherever they are kept. Undefined: it is at the end. */
+export function sbStepped(rows: SbItem[], at: (r: SbItem) => boolean, by: number): SbItem[] | undefined {
+  const blocks: SbItem[][] = [];
+  for (const r of rows) r.under && blocks.length ? blocks.at(-1)!.push(r) : blocks.push([r]);
+  const i = blocks.findIndex((b) => b.some(at));
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= blocks.length) return undefined;
+  [blocks[i], blocks[j]] = [blocks[j]!, blocks[i]!];
+  return blocks.flat();
 }
 
 /** The board laid into the person's parts; a part with no rows is left out (a group the person made stays). */
@@ -233,7 +261,7 @@ export function sidebarParts(i: SbInput): SbPart[] {
   for (const k of order) {
     const p = parts.get(k)!;
     if (k === "inprogress") p.rows = wayOrder(p.rows, i);
-    else if (k !== "pinned") p.rows = sbOrder(p.rows, sv.order[k] ?? []);
+    else if (k !== "pinned") p.rows = standUnder(sbOrder(p.rows, sv.order[k] ?? []), i.began);
     // A group the person made stays with nothing in it, unless its row in 置顶 stands for it.
     const mine = p.group?.by === "you" && !used.has(`group:${p.group.id}`);
     if (!p.rows.length && !mine) continue;
@@ -274,6 +302,13 @@ export function sbShown(p: SbPart, more: boolean, kept: (r: SbItem) => boolean =
   const done = p.rows.filter((r) => r.done);
   const shown = more || done.length <= SB_DONE_MAX ? done : done.filter((r, n) => n < SB_DONE_MAX || kept(r));
   return { rows: [...open, ...shown], folded: done.length - shown.length };
+}
+
+/** The dragged task with the checks drawn under it: a work goes to another group with its reviews (D1226). */
+export function takenAlong(it: SbItem, rows: readonly SbItem[]): string[] {
+  if (!it.task) return [];
+  const own = it.under ? [] : rows.filter((r) => r.under && r.part === it.part && r.task?.card?.role?.of === it.task!.id);
+  return [...new Set([it.task.id, ...own.map((r) => r.task!.id)])];
 }
 
 /** The ids of a part in their order after `id` moved by `by` (⌥↑ ⌥↓) or onto `to`'s place. */

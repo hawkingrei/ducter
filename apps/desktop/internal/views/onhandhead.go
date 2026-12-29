@@ -299,7 +299,9 @@ func (a *App) rowSheet(c *ui.Context, asks []looseAsk, tasks []*store.Task) {
 func (a *App) taskCard(c *ui.Context, task *store.Task, w float32) {
 	t := a.T
 	st := a.rowMarkOf(task)
-	s := a.rowSays(task, a.rowCtxHere())
+	in := a.rowCtxHere()
+	in.wide = a.oh.room != "rail"
+	s := a.rowSays(task, in)
 	att := task.Attention()
 	working := s.mark == signWorking
 	if working {
@@ -312,7 +314,7 @@ func (a *App) taskCard(c *ui.Context, task *store.Task, w float32) {
 	}
 	lineH := t.MD * 1.4
 	card := ui.Row(c).Width(w).Gap(rowGap).Padding(padY, rowPad, padY, rowPad).AlignItems(ui.Start).
-		Cursor(ui.CursorPointer).Role(ui.RoleLink).Label(task.Title()).Focusable().Tooltip(s.tip())
+		Cursor(ui.CursorPointer).Role(ui.RoleLink).Label(a.spokenName(task)).Focusable().Tooltip(s.tip())
 	if !a.oh.rowFirst {
 		card.BorderWidth(1, 0, 0, 0).BorderColor(t.LineSoft)
 	}
@@ -356,6 +358,20 @@ func (a *App) taskCard(c *ui.Context, task *store.Task, w float32) {
 		lw, _ := c.MeasureText(0, ui.Span{Text: l, Size: t.SM})
 		room -= lw*1.06 + 2*toolPad + t.S1 // semibold, its own padding, the gap
 	}
+	if s.titled {
+		beside := float32(0)
+		if len(s.facts) > 0 {
+			beside = t.S3 + a.rowFactsW(c, s.facts, t.S3)
+		}
+		fit := room - 2
+		if fit-beside >= 160 { // else the facts take the line under it
+			fit -= beside
+		}
+		words = keepWords(autospace(cutToFit(s.sentence, fit, func(x string) float32 {
+			w, _ := c.MeasureText(0, ui.Span{Text: keepWords(autospace(x)), Size: t.SM})
+			return w
+		})))
+	}
 	under := false
 	if len(s.facts) > 0 && words != "" {
 		sw, _ := c.MeasureText(0, ui.Span{Text: words, Size: t.SM})
@@ -395,6 +411,7 @@ func (a *App) taskCard(c *ui.Context, task *store.Task, w float32) {
 					ink = t.InkSoft // what you have seen recedes, never greyed
 				}
 				uiText(c.Key("title"), keepWords(autospace(s.title))).FontSize(t.MD).FontWeight(600).LineHeight(1.4).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
+				a.roleText(c, s.role)
 				if s.partner != "" { // D312: only another partner's
 					a.partnerMark(c, "c-"+task.ID, s.partner)
 				}

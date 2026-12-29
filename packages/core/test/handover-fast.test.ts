@@ -86,7 +86,7 @@ function boot(o: { failOpen?: string } = {}) {
     // Every read slow: a GitHub issue (250 ms), New task's places (800 ms), the folder resolver (500 ms).
     item: async (ref: string) => {
       calls.item++;
-      await sleep(250);
+      await sleep(ANY_READ_MS);
       return items.find((i) => i.ref === ref);
     },
     groups: () => groups,
@@ -127,6 +127,8 @@ afterEach(() => {
   stops = [];
 });
 
+/** The quickest read above (an issue). A reply in less than this waited on none of them, on any machine. */
+const ANY_READ_MS = 250;
 const REFS = ["acme/mem#412", "acme/mem#398", "acme/mem#377"];
 
 test("the answer comes back before any task opens, however slow the reads and the open are", async () => {
@@ -142,7 +144,7 @@ test("the answer comes back before any task opens, however slow the reads and th
     // The group and its record are there; the plan task is not. The reply is a moment, not the reads.
     expect(r).toMatchObject({ ok: true, groupId: "g1", handed: 3, shape: "plan", planning: true });
     expect(b.opened.length).toBe(0);
-    expect(replyMs).toBeLessThan(80);
+    expect(replyMs).toBeLessThan(ANY_READ_MS);
     await b.ho.idle();
     // Now the slow work is done: the plan task opened, and the group carries its plan.
     expect(b.opened.length).toBe(1);
@@ -173,7 +175,7 @@ test("the how the sheet asked for is not read again: places once, and the reply 
   const places = b.calls.places;
   const t0 = Date.now();
   const r = await b.ho.hand({ refs: REFS, note, shape: "plan", subject: "记忆提炼", bySubject: true });
-  expect(Date.now() - t0).toBeLessThan(80);
+  expect(Date.now() - t0).toBeLessThan(ANY_READ_MS);
   expect(r.ok).toBe(true);
   // No second New task's places for the same refs and note.
   expect(b.calls.places).toBe(places);

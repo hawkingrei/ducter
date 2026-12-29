@@ -268,7 +268,7 @@ func TestSidebarRowRightEdge(t *testing.T) {
 					if r.task == nil || (p.key == "inprogress" && i >= sbWayMax) {
 						continue
 					}
-					title, right, _, _ := app.sbRowWords(r)
+					title, _, right, _, _ := app.sbRowWords(r)
 					row := sbRowAt(tt, title)
 					if row.W == 0 {
 						continue // folded away

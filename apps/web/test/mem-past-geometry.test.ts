@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 /** The card as recall.tsx draws it, with the fact long enough to wrap at both widths. */
 const card = () => `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${CSS}</style></head><body>
@@ -82,35 +82,31 @@ const measure = (html: string, w: number) =>
     return tab.probe<Geo>("window.__geo()");
   });
 
-if (!CHROME) {
-  test.skip("a corrected memory's fact keeps the card's left edge (no Chrome or Chromium here)", () => {});
-} else {
-  for (const w of [390, 1180]) {
-    test(`the fact's words start on the card's left edge at ${w}`, async () => {
-      const g = await measure(card(), w);
-      // A corrected memory's fact: when it starts its own line, its words are on the card's left
-      // edge, level with the facts above; when it sits inline after them, exactly one facts gap
-      // parts it (the text button's own padding never adds a second one).
-      if (g.factTop > g.fromTop! + 1) {
-        expect(g.factLeft, `${w}: the fact's words on the card's left edge`).toBeCloseTo(g.textLeft, 0);
-        expect(g.factLeft, `${w}: the fact level with the facts above`).toBeCloseTo(g.fromLeft!, 0);
-      } else {
-        expect(g.factLeft, `${w}: the inline fact one facts gap after the one before`).toBeCloseTo(g.prevRight + g.gap, 0);
-      }
-      expect(g.pairLeft, `${w}: the pair's first line on the card's left edge`).toBeCloseTo(g.textLeft, 0);
-    }, 60000);
+for (const w of [390, 1180]) {
+  rendered(`the fact's words start on the card's left edge at ${w}`, async () => {
+    const g = await measure(card(), w);
+    // A corrected memory's fact: when it starts its own line, its words are on the card's left
+    // edge, level with the facts above; when it sits inline after them, exactly one facts gap
+    // parts it (the text button's own padding never adds a second one).
+    if (g.factTop > g.fromTop! + 1) {
+      expect(g.factLeft, `${w}: the fact's words on the card's left edge`).toBeCloseTo(g.textLeft, 0);
+      expect(g.factLeft, `${w}: the fact level with the facts above`).toBeCloseTo(g.fromLeft!, 0);
+    } else {
+      expect(g.factLeft, `${w}: the inline fact one facts gap after the one before`).toBeCloseTo(g.prevRight + g.gap, 0);
+    }
+    expect(g.pairLeft, `${w}: the pair's first line on the card's left edge`).toBeCloseTo(g.textLeft, 0);
+  });
 
-    test(`the week's line keeps the same left edge at ${w}`, async () => {
-      const g = await measure(learned(), w);
-      if (g.factTop > g.firstTop! + 1) {
-        expect(g.factLeft, `${w}: the week's fact's words on the line's left edge`).toBeCloseTo(g.textLeft, 0);
-        expect(g.factLeft, `${w}: the week's fact level with the facts above`).toBeCloseTo(g.firstLeft!, 0);
-      } else {
-        expect(g.factLeft, `${w}: the week's inline fact one facts gap after the one before`).toBeCloseTo(g.prevRight + g.gap, 0);
-      }
-      expect(g.pairLeft, `${w}: the week's pair on the same edge`).toBeCloseTo(g.textLeft, 0);
-    }, 60000);
-  }
+  rendered(`the week's line keeps the same left edge at ${w}`, async () => {
+    const g = await measure(learned(), w);
+    if (g.factTop > g.firstTop! + 1) {
+      expect(g.factLeft, `${w}: the week's fact's words on the line's left edge`).toBeCloseTo(g.textLeft, 0);
+      expect(g.factLeft, `${w}: the week's fact level with the facts above`).toBeCloseTo(g.firstLeft!, 0);
+    } else {
+      expect(g.factLeft, `${w}: the week's inline fact one facts gap after the one before`).toBeCloseTo(g.prevRight + g.gap, 0);
+    }
+    expect(g.pairLeft, `${w}: the week's pair on the same edge`).toBeCloseTo(g.textLeft, 0);
+  });
 }
 
 test("the quiet text button's flush variant is the shared rule, not a one-off margin", () => {

@@ -159,3 +159,7 @@ export function jsonArg(v: unknown, name: string): Record<string, unknown> | und
   }
   throw new Error(`${name} must be a JSON object written as text, e.g. {"query":"renew"}; got ${JSON.stringify(v).slice(0, 80)}`);
 }
+
+/** On a schema: required fields a call is still taken without. The model is asked for them; the work never waits for
+ *  one. A symbol, so it is no part of what a harness is shown. */
+export const TAKEN_WITHOUT = Symbol.for("ducter.takenWithout");
