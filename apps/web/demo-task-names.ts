@@ -1,4 +1,4 @@
-// D-PENDING-NAME: Tasks as a developer's evening leaves it: fourteen under way on one product, five of them
+// D1226: Tasks as a developer's evening leaves it: fourteen under way on one product, five of them
 // reviews or tests of another's work, three finished. Every name is made up (cases.ts).
 //   DUCTER_PORT=7991 DUCTER_DATA_DIR=$(mktemp -d) DEMO_LANG=zh bun apps/web/demo-task-names.ts
 // DEMO_NAMES=0: no task has a name, as before. DEMO_OUT=<file>: writes the first on_hand frame there (the Mac's shots).

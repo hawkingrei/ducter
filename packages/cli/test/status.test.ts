@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import type { LogEvent, OnHand, TaskCard } from "@ducter/protocol";
-import { fetchSnapshot, formatSnapshot, openDecisions, pickTask, toMerge } from "../src/status.ts";
+import { fetchSnapshot, formatSnapshot, openDecisions, pickTask, pickToAct, toMerge } from "../src/status.ts";
 import { planDesktop } from "../src/desktop.ts";
 import { commandsFor, translator } from "../src/i18n.ts";
 
@@ -80,7 +80,7 @@ describe("status", () => {
     expect(pickTask(tasks, "b").map((c) => c.taskId)).toEqual(["b"]); // an id wins over a title match
   });
 
-  // D-PENDING-NAME: the name in the lists is the name here, and one a work shares with its reviews means the work.
+  // D1226: the name in the lists is the name here, and one a work shares with its reviews means the work.
   test("a task goes by its name, and a name means the work, never its review", () => {
     const work = card({ taskId: "w", title: "修复 #2078 草稿被覆盖", name: "草稿覆盖" });
     const review = card({ taskId: "r", title: "独立复审草稿覆盖修复 #2091", name: "草稿覆盖", role: { as: "review", of: "w" } });
@@ -95,6 +95,22 @@ describe("status", () => {
     expect(pick("")).toEqual([]);
     const text = formatSnapshot({ personaName: "D", url: "x", onHand: { tasks: all, counts: { needs_you: 0, working: 3, waiting: 0, done_today: 0 } }, decisions: [] }, zh);
     for (const row of ["• 草稿覆盖  hawdb", "• 草稿覆盖（复审）", "• 登录页（复审）"]) expect(text).toContain(row);
+  });
+
+  test("merge means the work it names, never its review when the work can't be merged; a guess leads to none", () => {
+    const repo = { kind: "repo" as const, device: "local", repoPath: "/r", worktree: "/w", branch: "ducter/x", baseBranch: "main" };
+    const ready = { place: repo, attention: "done" as const, residency: "parked" as const, lastReport: { state: "done" as const, summary: "", questions: [], evidence: [{ kind: "diff" as const, label: "commit", ref: "b6726b1" }] } };
+    const work = card({ taskId: "w", title: "修复 #2078 草稿被覆盖", name: "草稿覆盖" });
+    const other = card({ taskId: "v", title: "修向量索引", name: "向量索引", ...ready });
+    for (const read of [false, true]) {
+      const review = card({ taskId: "r", title: "独立复审草稿覆盖修复", name: "草稿覆盖", role: { as: "review", of: "w", ...(read ? { read: true as const } : {}) }, ...ready });
+      const act = (n: string, w = work) => ((x) => x.task?.taskId ?? x.many?.map((c) => c.taskId))(pickToAct([review, w, other], n, toMerge));
+      expect(act("草稿覆盖")).toBeUndefined(); // the work, which has nothing to merge
+      expect(act("草稿覆盖", { ...work, ...ready })).toBe("w");
+      expect(act("向量")).toBe("v");
+      for (const own of ["r", "独立复审"]) expect(act(own)).toBe("r");
+      expect(act("草稿覆盖（复审）")).toBe(read ? undefined : "r");
+    }
   });
 
   test("the waiting label is 等结果 in zh, Waiting in en", () => {

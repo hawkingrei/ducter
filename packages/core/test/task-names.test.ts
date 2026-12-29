@@ -1,10 +1,11 @@
-// D-PENDING-NAME: what lists call a task: a name kept beside its title, the work's own for a review or a test of it,
+// D1226: what lists call a task: a name kept beside its title, the work's own for a review or a test of it,
 // the Auto's for a round; core's one cheap call for the tasks that came with none.
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { PastMark } from "@ducter/protocol";
 import { nameWidth } from "@ducter/protocol/src/names.ts";
 import { cleanName, nameSaid, ownName } from "@ducter/protocol/src/task-name.ts";
+import { createHarnessAsk, wholeAnswer } from "../src/judge.ts";
 import { startCore } from "../src/core.ts";
 import { openLog } from "../src/log.ts";
 import { createRegistry } from "../src/registry.ts";
@@ -119,11 +120,15 @@ describe("the card", () => {
     open("rr", "再审一遍", { checks: { task: "mid", as: "review" } });
     open("mid", "独立复审草稿");
     open("rr", "再审一遍", { checks: { task: "mid", as: "review" } });
+    // What was recorded stays under what it was recorded for, whatever a reading says of that; a reading goes on to the work.
     read("mid", { name: "草稿", as: "review", of: "w" });
-    expect(tasks.get("rr")!.role!.of).toBe("w");
-    // The partner naming it says what it is.
+    expect(tasks.get("rr")!.role).toEqual({ as: "review", of: "mid" });
+    // The partner's own name for it stands over the one it would borrow; the word stays. A later reading can take it back.
     name("lost", "别处的改动");
-    expect(tasks.get("lost")).toMatchObject({ name: "别处的改动" });
+    name("mid", "草稿初审");
+    expect(tasks.get("lost")).toMatchObject({ name: "别处的改动", role: { as: "review", read: true } });
+    expect(tasks.get("mid")).toMatchObject({ name: "草稿初审", role: { as: "review", of: "w", read: true } });
+    read("lost", { none: true });
     expect(tasks.get("lost")!.role).toBeUndefined();
     expect(createRegistry(log).get("rr")!.role).toEqual(tasks.get("rr")!.role); // after a restart
   });
@@ -173,8 +178,8 @@ describe("the tasks that came with no name", () => {
     n.look();
     await n.whenIdle();
     expect(asked).toHaveLength(1);
-    expect(asks(asked[0]!)).toEqual(["a", "b"]);
-    expect(asked[0]).toContain("c\t登录页\t修复登录页的错字");
+    expect(asks(asked[0]!)).toEqual(["a", "b", "c"]);
+    expect(asked[0]).toContain('c\t修复登录页的错字\t(has its name, "登录页"');
     expect(asked[0]).not.toContain("很久以前");
     expect([tasks.get("a")!.name, tasks.get("b")!.name, tasks.get("old")!.name]).toEqual(["向量索引合并", "登录页 2", undefined]);
     expect(log.read({ stream: "task:a", kinds: ["task_named"] }).map((e) => (e.body as { by: string }).by)).toEqual(["ducter"]);
@@ -275,16 +280,76 @@ describe("the tasks that came with no name", () => {
       await n.whenIdle();
       n.stop();
     };
-    await start("I can't help");
+    log.append({ stream: "task:a", origin: "system", kind: "task_named", body: { taskId: "a", by: "ducter" } }); // how a failed call was once written: no try
+    for (let i = 0; i < 4; i++) await start("You've hit your usage limit · resets 5pm");
+    expect(log.read({ stream: "task:b", kinds: ["task_named"] })).toEqual([]);
+    expect(asked).toHaveLength(4);
+    asked = [];
     await start(rows({ a: { name: "一个长得哪一行都放不下的名字" }, b: { name: "第二" } }));
     for (let i = 0; i < 4; i++) await start(rows({}));
-    expect(asked).toEqual([["a", "b"], ["a", "b"], ["a"]]);
+    expect(asked).toEqual([["a", "b"], ["a"], ["a"]]);
     expect(tasks.get("a")!.name).toBeUndefined();
     asked = [];
     open("a", "第一件，换了做法");
     await start(rows({ a: { name: "换了做法" } }));
     expect(asked).toEqual([["a"]]);
     expect(tasks.get("a")!.name).toBe("换了做法");
+  });
+
+  test("a limit's own words, or a call cut short, are no answer", async () => {
+    const t = tempDir();
+    cleanup.push(t.cleanup);
+    const ends = (raw: object) => ({ start: async () => ({ send: async () => {}, interrupt: async () => {}, close: async () => {}, events: async function* () { yield { role: "assistant", text: '{"rows":{}}' }; yield { role: "system", turnEnd: true, raw: { kind: "turn_ended", ...raw } }; } }) }) as never;
+    const ask = (raw: object) => createHarnessAsk({ harness: () => ends(raw), pick: () => ({ harness: "claude-code" }), dataDir: t.dir, cheap: true })("q");
+    expect(wholeAnswer(await ask({ outcome: "completed" }))).toBe('{"rows":{}}');
+    for (const outcome of ["failed", "aborted"]) {
+      const r = await ask({ outcome, failure: "quota" });
+      expect(() => wholeAnswer(r)).toThrow("failed");
+    }
+    expect(() => wholeAnswer({ text: '{"rows":{}}', tokens: 1, cut: true })).toThrow("time");
+  });
+
+  test("one partner's agent that fails keeps no other partner's tasks waiting", async () => {
+    const { log, tasks, open } = boot();
+    open("b", "hers", {}, "p2");
+    open("a", "mine");
+    const who: string[] = [];
+    const n = createTaskNames({ log, tasks, settleMs: 0, retryMs: [60_000], ask: async (p, id) => {
+      who.push(id);
+      if (id === "p2") throw new Error("not signed in");
+      return rows(Object.fromEntries(asks(p).map((x) => [x, { name: `N ${x}` }])));
+    } });
+    cleanup.push(() => n.stop());
+    log.subscribe((e) => n.onEvent(e));
+    n.look();
+    await n.whenIdle();
+    open("c", "mine too");
+    await n.whenIdle();
+    expect(who).toEqual(["p2", "default", "default"]);
+    expect([tasks.get("a")!.name, tasks.get("b")!.name, tasks.get("c")!.name]).toEqual(["N a", undefined, "N c"]);
+  });
+
+  test("a task the partner named is read once for whether it is a check, and keeps its name", async () => {
+    const { log, tasks, open, name } = boot();
+    open("r", "Review Dana's PR #13188: token refresh");
+    name("r", "Token refresh");
+    open("w", "Fix the flaky sync test");
+    name("w", "Flaky sync test");
+    open("said", "Second look at the sync test", { checks: { task: "w", as: "review" } });
+    const asked: string[][] = [];
+    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async (p) => (asked.push(asks(p)), rows({ r: { name: "Dana's PR", as: "review" }, w: { name: "Other" } })) });
+    cleanup.push(() => n.stop());
+    for (let i = 0; i < 2; i++) {
+      n.look();
+      await n.whenIdle();
+    }
+    expect(asked).toEqual([["r", "w"]]);
+    expect(tasks.get("r")).toMatchObject({ name: "Token refresh", role: { as: "review", read: true } });
+    expect(tasks.get("w")!.name).toBe("Flaky sync test");
+    expect(tasks.get("w")!.role).toBeUndefined();
+    expect(createRegistry(log).toName()).toEqual([]); // nor at the next start
+    open("w", "Review the flaky sync test"); // another title is another question
+    expect(tasks.toName().map((x) => [x.taskId, x.name])).toEqual([["w", "Flaky sync test"]]);
   });
 
   test("a new title while the call is out: the name of the old one is dropped and it is asked anew", async () => {

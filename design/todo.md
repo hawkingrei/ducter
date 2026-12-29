@@ -9,7 +9,7 @@ line `ducter check report` prints for it, naming the result file: "Seen live:
 computer that ran them (`~/.ducter/checks/`), never in git (D75); a passed item is ticked with its
 line.
 
-## Names for tasks (D-PENDING-NAME)
+## Names for tasks (D1226)
 
 - [ ] **Seen live:** the first start on a real home names what is under way and pinned, 18 at a time; read the names, how often two
   were numbered, and whether any review stands under the wrong work. Trigger: the first release with it.

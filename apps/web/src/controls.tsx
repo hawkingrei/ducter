@@ -1994,7 +1994,7 @@ export function SidebarRow(p: {
   href?: string;
   mark: ComponentChildren;
   title: string;
-  /** The small word beside a task's name (D-PENDING-NAME). */
+  /** The small word beside a task's name (D1226). */
   role?: string;
   full?: string;
   right?: string;

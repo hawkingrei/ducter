@@ -149,7 +149,7 @@ describe("D1152: the List", () => {
   });
 });
 
-// D-PENDING-NAME: the name in the title's place, one small word after it, the whole title in the tooltip.
+// D1226: the name in the title's place, one small word after it, the whole title in the tooltip.
 describe("what lists call a task", () => {
   const put = (over: Over) => {
     A.receive({ t: "on_hand", onHand: { ...A.S.onHand!, tasks: [card("w", { title: "Fix the draft another device overwrites", name: "Draft overwrite", ...over })] } } as never);
@@ -182,7 +182,7 @@ describe("what lists call a task", () => {
   });
 });
 
-// D-PENDING-NAME: 「Slack 连接」 alone doesn't say what is being done; at full width the row has room to.
+// D1226: 「Slack 连接」 alone doesn't say what is being done; at full width the row has room to.
 describe("a row with no news", () => {
   const TITLE = "Keep the Slack connection up when the laptop sleeps (#2098)";
   const named = (over: Over, ctx: Partial<RowCtx> = { wide: true }) => {

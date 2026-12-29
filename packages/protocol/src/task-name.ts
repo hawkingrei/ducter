@@ -1,8 +1,9 @@
-// D-PENDING-NAME: what lists call a task. Its title is one whole line that says the work, shown where there is
+// D1226: what lists call a task. Its title is one whole line that says the work, shown where there is
 // room. Its name is the thing first and nothing every other row also says, short enough for the narrowest row
 // to hold it whole (measured: the sidebar at 1000 has 124 beside its time: 20 letters, or 9 Han characters).
 // A model writes it (task_open, task_retitle, or one cheap call for the doors with no partner in them);
 // code only guards it here. A task that reviews or tests another's work has that work's name and its role.
+import { fill, words } from "./lang.ts";
 import { nameWidth } from "./names.ts";
 
 /** The most columns a name takes (a Han character counts two): what the narrowest row holds. */
@@ -36,15 +37,14 @@ export interface TaskRole {
   at?: string;
 }
 
-const ROLE_WORDS = { zh: { review: "复审", test: "实测" }, en: { review: "Review", test: "Test" } };
+const ROLE_WORDS = { zh: { review: "复审", test: "实测", with: "{name}（{word}）" }, en: { review: "Review", test: "Test", with: "{name} ({word})" } };
 /** Name and role as one string, where no second element can stand beside the name (a mention, a chat app). */
 export function nameSaid(c: { title: string; name?: string; role?: TaskRole }, lang: string): string {
   if (c.role?.as === "round") return c.title; // an Auto's round says its day itself
-  const zh = lang.startsWith("zh");
   const name = c.name || c.title;
   if (!c.role) return name;
-  const word = `${ROLE_WORDS[zh ? "zh" : "en"][c.role.as]}${c.role.n ? ` ${c.role.n}` : ""}`;
-  return zh ? `${name}（${word}）` : `${name} (${word})`;
+  const w = words(ROLE_WORDS, lang);
+  return fill(w.with, { name, word: c.role.n ? `${w[c.role.as]} ${c.role.n}` : w[c.role.as] });
 }
 
 const END = /[\s。.，,；;：:]+$/;

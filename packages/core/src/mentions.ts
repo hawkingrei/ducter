@@ -386,7 +386,7 @@ export function createMentions(src: MentionSources): Mentions {
 
   const mine = (c: { persona?: string }) => !c.persona || c.persona === src.persona();
 
-  /** D-PENDING-NAME: what the lists call it, with what it is to that work: no two rows are the same words. */
+  /** D1226: what the lists call it, with what it is to that work: no two rows are the same words. */
   const calledWhat = (c: TaskCard) => nameSaid(c, src.lang?.() ?? "en");
 
   function taskItem(c: TaskCard): MentionItem {

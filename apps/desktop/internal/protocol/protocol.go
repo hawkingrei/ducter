@@ -1535,7 +1535,7 @@ type TaskCard struct {
 	TaskID  string `json:"taskId"`
 	Persona string `json:"persona"`
 	Title   string `json:"title"`
-	// D-PENDING-NAME: what lists call it (the person's own, its work's, its Auto's, or the one written for
+	// D1226: what lists call it (the person's own, its work's, its Auto's, or the one written for
 	// it), and what it is to that work.
 	Name    string    `json:"name,omitempty"`
 	Role    *TaskRole `json:"role,omitempty"`

@@ -1,4 +1,4 @@
-// D-PENDING-NAME: what lists call a task, and what it is to the work it is about. A list shows the name and
+// D1226: what lists call a task, and what it is to the work it is about. A list shows the name and
 // this one small word; the whole title is one hover (the tooltip) or one press (the opened task) away.
 // The Mac's views/taskname.go says the same.
 import { A } from "./app.ts";

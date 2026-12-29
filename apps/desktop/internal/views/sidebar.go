@@ -93,7 +93,7 @@ type sbItem struct {
 	part  string              // the part it stands in
 	done  bool                // finished: it recedes after the open rows
 	sub   bool                // a pinned group's own task or to-do, under its row, one step in (D1154)
-	under bool                // it reviews or tests the work in the row above, one step in (D-PENDING-NAME)
+	under bool                // it reviews or tests the work in the row above, one step in (D1226)
 	in    *protocol.TaskGroup // and that group
 	nth   int                 // its place among the pinned, from 1: ⌃1…⌃9 (0 none)
 	at    time.Time
@@ -1644,10 +1644,27 @@ func (a *App) sidebarDrop(c *ui.Context) {
 	*d = sbDrag{}
 }
 
+// takenAlong is the dragged task with the checks drawn under it: a work goes to another group with its
+// reviews (D1226).
+func (a *App) takenAlong(it sbItem) []string {
+	if it.task == nil {
+		return nil
+	}
+	ids := []string{it.task.ID}
+	for _, x := range a.oh.sb.last {
+		r := x.item
+		if !it.under && r.under && r.part == it.part && r.task != nil && r.task.Card.Role.Of == it.task.ID && !slices.Contains(ids, r.task.ID) {
+			ids = append(ids, r.task.ID)
+		}
+	}
+	return ids
+}
+
 // sbDropAt carries out a drop.
 func (a *App) sbDropAt(c *ui.Context, s sbSlot) {
 	d := a.oh.sb.drag
 	it := d.item
+	ids := a.takenAlong(it)
 	switch {
 	case d.whole():
 		if !s.head && s.part == "pinned" {
@@ -1659,19 +1676,19 @@ func (a *App) sbDropAt(c *ui.Context, s sbSlot) {
 		a.groupSend(protocol.TaskGroupFrame{Op: "remove", GroupID: it.in.ID, Member: it.task.ID}) // carried out of it
 	case !s.head && s.item.in != nil:
 		if it.task != nil { // among a pinned group's tasks: it joins them
-			a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: s.item.in.ID, TaskIDs: []string{it.task.ID}})
+			a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: s.item.in.ID, TaskIDs: ids})
 		} else if it.todo != nil {
 			a.todoMove(it.todo.ID, "group:"+s.item.in.ID)
 		}
 	case !s.head && s.item.group != nil && it.task != nil && a.sbOnto(s):
 		// D1092: onto a pinned group's row: the task joins it
-		a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: s.item.group.ID, TaskIDs: []string{it.task.ID}})
+		a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: s.item.group.ID, TaskIDs: ids})
 	case s.head && s.part == "pinned", !s.head && s.part == "pinned" && it.part != "pinned":
 		if it.todo == nil {
 			a.pin(c, it.ref, true)
 		}
 	case s.head && strings.HasPrefix(s.part, "group:") && it.task != nil:
-		a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: strings.TrimPrefix(s.part, "group:"), TaskIDs: []string{it.task.ID}})
+		a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: strings.TrimPrefix(s.part, "group:"), TaskIDs: ids})
 	case s.head && it.todo != nil:
 		a.todoMove(it.todo.ID, s.part)
 	case s.head:
@@ -1680,13 +1697,16 @@ func (a *App) sbDropAt(c *ui.Context, s sbSlot) {
 		// an Auto takes no drop and goes nowhere but among the pinned
 	case it.task != nil && s.item.task != nil && a.sbOnto(s) && s.part != "pinned":
 		// onto another row: a group (or into the target's group)
+		if slices.Contains(ids, s.item.task.ID) {
+			return // onto its own review
+		}
 		if g := a.groupOfTask(s.item.task.ID); g != "" {
 			if g != a.groupOfTask(it.task.ID) {
-				a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: g, TaskIDs: []string{it.task.ID}})
+				a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: g, TaskIDs: ids})
 			}
 			return
 		}
-		a.newGroup([]string{s.item.task.ID, it.task.ID}, shortTitle(s.item.task.Name()))
+		a.newGroup(append([]string{s.item.task.ID}, ids...), shortTitle(s.item.task.Name()))
 	case s.part == "inprogress":
 		// its order is when each was opened: a row or a to-do let go here springs back
 	case s.part == it.part && s.part != "":
@@ -1694,9 +1714,11 @@ func (a *App) sbDropAt(c *ui.Context, s sbSlot) {
 	case it.todo != nil && s.part != "":
 		a.todoMove(it.todo.ID, s.part)
 	case it.task != nil && strings.HasPrefix(s.part, "group:"):
-		a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: strings.TrimPrefix(s.part, "group:"), TaskIDs: []string{it.task.ID}})
+		a.groupSend(protocol.TaskGroupFrame{Op: "add", GroupID: strings.TrimPrefix(s.part, "group:"), TaskIDs: ids})
 	case it.task != nil && s.part == "recent" && strings.HasPrefix(it.part, "group:"):
-		a.groupSend(protocol.TaskGroupFrame{Op: "remove", GroupID: strings.TrimPrefix(it.part, "group:"), Member: it.task.ID})
+		for _, id := range ids {
+			a.groupSend(protocol.TaskGroupFrame{Op: "remove", GroupID: strings.TrimPrefix(it.part, "group:"), Member: id})
+		}
 	}
 }
 

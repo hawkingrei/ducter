@@ -1,4 +1,4 @@
-// D-PENDING-NAME: a name for the tasks that come with none. The partner writes a name as it opens a task; every
+// D1226: a name for the tasks that come with none. The partner writes a name as it opens a task; every
 // other door (New task, a to-do, a hand-off, a chat app, core's own tasks, a partner that left it out) and every
 // task from before end here: a cheap call names a batch of one partner's, in the background. It also reads
 // which rows only review or test other work, and whose, so a review nobody recorded as one still says so in the
@@ -23,10 +23,11 @@ const SETTLE_MS = 1_500;
 export interface NameRow {
   id: string;
   title: string;
+  /** It has one already, the partner's: only whether it is a check is asked. */
+  name?: string;
 }
 /** A row beside the ones asked about: its name when it has one, and whether it is itself a check. */
 export interface OtherRow extends NameRow {
-  name?: string;
   as?: string;
 }
 /** What the answer says of one row, as code can keep it. */
@@ -50,7 +51,7 @@ export function namesPrompt(list: readonly NameRow[], others: readonly OtherRow[
     ...(others.length ? ["", "OTHER ROWS (never give one of their names again):", ...others.map((x) => `${x.id}\t${x.name ? `${x.name}\t` : ""}${flat(x.title, 120)}${x.as && x.as !== "round" ? `\t(a ${x.as})` : ""}`)] : []),
     "",
     "NAME THESE:",
-    ...list.map((x) => `${x.id}\t${flat(x.title, 200)}`),
+    ...list.map((x) => `${x.id}\t${flat(x.title, 200)}${x.name ? `\t(has its name, "${x.name}": keep it, say only "as" and "of")` : ""}`),
   ].join("\n");
 }
 
@@ -67,11 +68,16 @@ export function readRows(text: string, list: readonly NameRow[], others: readonl
   const works = new Set([...list.filter((x) => !kind(x.id)), ...others.filter((x) => !x.as || x.as === "round")].map((x) => x.id));
   // A check's row says so, so it may share a name with work; two works, or two checks, never do.
   const used = { work: others.flatMap((x) => (x.name && works.has(x.id) ? [x.name] : [])), check: others.flatMap((x) => (x.name && !works.has(x.id) ? [x.name] : [])) };
+  for (const x of list) if (x.name) (kind(x.id) ? used.check : used.work).push(x.name);
   const out = new Map<string, RowRead>();
   for (const x of list) {
     const as = kind(x.id);
     const of = as && typeof said(x.id).of === "string" ? (said(x.id).of as string).trim() : "";
     const work = of !== x.id && works.has(of) ? of : undefined;
+    if (x.name) {
+      if (as) out.set(x.id, { as, ...(work ? { of: work } : {}) });
+      continue;
+    }
     const clean = cleanName(said(x.id).name, x.title);
     const name = clean && !work ? ownName(clean, as ? used.check : used.work) : clean;
     if (name && !work) (as ? used.check : used.work).push(name);
@@ -98,24 +104,26 @@ export function createTaskNames(o: { log: LogStore; tasks: Pick<CoreRegistry, "t
   let again: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
   let stopped = false;
-  /** The calls that failed in a row, and until when nothing is asked: the first failure ends a run. */
-  let down = { n: 0, until: 0 };
+  /** Each partner's calls that failed in a row, and until when it is not asked: its agent may be at its limit while
+   *  another's works. The first failure ends its run. */
+  const down = new Map<string, { n: number; until: number }>();
   /** A row no name came of waits by itself; the others don't wait for it. */
   const waits = new Map<string, { title: string; until: number }>();
 
-  const due = () => o.tasks.toName().filter((x) => !((w) => w && w.title === x.title && w.until > Date.now())(waits.get(x.taskId)));
-  const failed = (why: string) => {
-    down = { n: down.n + 1, until: 0 };
-    down.until = spaced(down.n);
+  const rowDue = (x: { taskId: string; title: string }) => ((w) => (w && w.title === x.title ? w.until : 0))(waits.get(x.taskId));
+  const failed = (persona: string, why: string) => {
+    const n = (down.get(persona)?.n ?? 0) + 1;
+    down.set(persona, { n, until: spaced(n) });
     console.warn("[names] no names this time:", why);
   };
 
   const go = async () => {
     while (!stopped && ask) {
-      const all = due();
+      const now = Date.now();
+      const all = o.tasks.toName().filter((x) => rowDue(x) <= now && (down.get(x.persona)?.until ?? 0) <= now);
       const persona = all[0]?.persona;
       if (persona === undefined) return;
-      const list = all.filter((x) => x.persona === persona).slice(0, NAMES_PER_CALL).map((x) => ({ id: x.taskId, title: x.title, tries: x.tries }));
+      const list = all.filter((x) => x.persona === persona).slice(0, NAMES_PER_CALL).map((x) => ({ id: x.taskId, title: x.title, tries: x.tries, ...(x.name ? { name: x.name } : {}) }));
       const asked = new Set(list.map((x) => x.id));
       const others = () => o.tasks.nameRows(persona).filter((x) => !asked.has(x.taskId)).map((x) => ({ id: x.taskId, title: x.title, ...(x.name ? { name: x.name } : {}), ...(x.as ? { as: x.as } : {}) }));
       const shown = others().slice(-OTHERS_SHOWN);
@@ -124,38 +132,45 @@ export function createTaskNames(o: { log: LogStore; tasks: Pick<CoreRegistry, "t
       try {
         text = await ask(namesPrompt(list, shown), persona);
       } catch (err) {
-        return failed((err as Error).message);
+        failed(persona, (err as Error).message);
+        continue;
       }
       if (stopped) return;
-      // Named meanwhile (the person, the partner): theirs stays. Retitled meanwhile: it is asked about anew.
-      const still = new Map(o.tasks.toName().map((x) => [x.taskId, x.title]));
       const got = readRows(text, list, others());
+      // No answer (cut, a limit's own words) says nothing about any title: nothing is counted, all of them wait.
+      if (!got) {
+        failed(persona, "the answer was cut or was no JSON");
+        continue;
+      }
+      down.delete(persona);
+      // Named meanwhile (the person, the partner): theirs stays. Retitled meanwhile: it is asked about anew.
+      const still = new Map(o.tasks.toName().map((x) => [x.taskId, x]));
       for (const x of list) {
-        if (still.get(x.id) !== x.title) continue;
-        const r = got?.get(x.id);
+        const at = still.get(x.id);
+        if (at?.title !== x.title) continue;
+        const r = got.get(x.id);
+        const name = at.name ? undefined : r?.name;
         // What it stands under has to be what it was when it was read, too.
         const of = r?.of && titles.has(r.of) && o.tasks.titleOf(r.of) === titles.get(r.of) ? r.of : undefined;
-        const keep = r && (r.name || of) ? { ...(r.name ? { name: r.name } : {}), ...(r.as ? { as: r.as } : {}), ...(of ? { of } : {}) } : undefined;
-        if (!keep) waits.set(x.id, { title: x.title, until: spaced(x.tries + 1) });
+        const keep = name || of || (at.name && r?.as) ? { ...(name ? { name } : {}), ...(r?.as ? { as: r.as } : {}), ...(of ? { of } : {}) } : undefined;
+        if (!keep && !at.name) waits.set(x.id, { title: x.title, until: spaced(x.tries + 1) });
         else waits.delete(x.id);
-        o.log.append({ persona, stream: `task:${x.id}`, origin: "system", kind: "task_named", body: { taskId: x.id, by: "ducter", ...keep } });
+        o.log.append({ persona, stream: `task:${x.id}`, origin: "system", kind: "task_named", body: { taskId: x.id, by: "ducter", ...(keep ?? { none: true }) } });
       }
-      if (!got) return failed("the answer was cut or was no JSON");
-      down = { n: 0, until: 0 };
     }
   };
   /** The next spaced try, while there are any left; after the last, the next task that opens or moves asks. */
   const later = () => {
     if (again) clearTimeout(again);
     again = undefined;
-    const rows = o.tasks.toName();
-    if (stopped || !rows.length || down.n > retry.length) return;
-    const at = Math.max(down.until, Math.min(...rows.map((x) => waits.get(x.taskId)?.until ?? 0)));
+    if (stopped) return;
+    const at = Math.min(...o.tasks.toName().flatMap((x) => ((d) => (d && d.n > retry.length ? [] : [Math.max(d?.until ?? 0, rowDue(x))]))(down.get(x.persona))));
+    if (at === Infinity) return;
     again = setTimeout(() => ((again = undefined), look()), Math.max(0, at - Date.now()) + 1);
     (again as { unref?: () => void }).unref?.();
   };
   const look = () => {
-    if (stopped || !ask || timer || running || Date.now() < down.until) return;
+    if (stopped || !ask || timer || running) return;
     timer = setTimeout(() => {
       timer = undefined;
       running = go().finally(() => {

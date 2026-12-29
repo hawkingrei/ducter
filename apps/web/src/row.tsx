@@ -73,7 +73,7 @@ export function RowFacts({ facts, task }: { facts: RowFact[]; task: Task }) {
 
 let ruler: CanvasRenderingContext2D | null | undefined;
 
-/** The whole title as the row's quiet second line, cut at a word's end to the room it has (D-PENDING-NAME). The
+/** The whole title as the row's quiet second line, cut at a word's end to the room it has (D1226). The
  *  room is the line's, less the facts beside it; where they would leave too little they take the line under it. */
 function TitleLine({ words, ink }: { words: string; ink: string }) {
   const ref = useRef<HTMLSpanElement>(null);

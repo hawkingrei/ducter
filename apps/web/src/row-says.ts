@@ -46,7 +46,7 @@ export type RowCtx = {
   partner?: string;
   /** Two lines a row in the List: a PR's state is the sentence's, so the chip is its number. */
   short?: boolean;
-  /** All tasks at its full width: there is room for the whole title under a short name (D-PENDING-NAME). */
+  /** All tasks at its full width: there is room for the whole title under a short name (D1226). */
   wide?: boolean;
 };
 
@@ -55,7 +55,7 @@ export type RowFact = { kind: "pr" | "count" | "where"; words: string; pr?: stri
 
 export type RowSays = {
   mark: RowSign;
-  /** What lists call it (D-PENDING-NAME). */
+  /** What lists call it (D1226). */
   title: string;
   /** What it is to that work: 复审 / Review. */
   role?: string;
@@ -124,13 +124,13 @@ export function rowSays(x: Task, ctx: RowCtx, now = Date.now()): RowSays {
   const mark = signOf(x);
   const s: RowSays = { mark, title: nameOf(x) || t("task.unknown"), role: roleWord(x, now), whole: wholeTitle(x), time: rowWhen(x, mark, now), ...rowSentence(x, mark, ctx.room), facts: [], left: [] };
   if (s.mark === "done" && !s.ink) s.ink = "muted"; // what you have seen recedes
-  // D-PENDING-NAME: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
+  // D1226: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
   const full = shortTitle(s.whole) || s.whole;
   if (ctx.wide && !s.sentence && x.card?.role?.as !== "round" && full && !sameName(full, shortTitle(s.title) || s.title)) (s.sentence = full), (s.ink = "muted"), (s.titled = true);
   if (ctx.room === "sidebar" || ctx.room === "phone") {
     // The mark says it waits; the title gets the room.
     if (mark === "waiting" || mark === "rounds") s.time = "";
-    // D-PENDING-NAME: two short words fit beside a name in the sidebar, not three.
+    // D1226: two short words fit beside a name in the sidebar, not three.
     if (ctx.room === "sidebar" && s.role) s.time = "";
     // The sidebar is for finding: a second line only for what asks or why it stopped.
     if (ctx.room === "sidebar" && mark !== "needs" && mark !== "failed") (s.sentence = ""), (s.ink = "");

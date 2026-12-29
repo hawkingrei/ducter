@@ -25,7 +25,7 @@ func bareApp(t *testing.T, lang i18n.Lang) (*App, *[]any) {
 	return app, sent
 }
 
-// D-PENDING-NAME: a list shows a task's name and what it is to the work it is about; the whole title is
+// D1226: a list shows a task's name and what it is to the work it is about; the whole title is
 // in the tooltip; the person's rename wins.
 func namedApp(t *testing.T, lang i18n.Lang) (*App, *[]any) {
 	app, sent := bareApp(t, lang)
@@ -133,6 +133,34 @@ func TestTaskNameBlocksMove(t *testing.T) {
 			t.Errorf("%s by %d: %q, want %q", step.on, step.by, ids, step.want)
 		}
 	}
+	// Dropped on another group, the work takes its review along; the review alone goes alone, and a work dropped on
+	// its own review springs back.
+	parts, _ := show(cards...)
+	rows := map[string]sbItem{}
+	app.oh.sb.last = nil
+	for _, p := range parts {
+		for _, r := range p.rows {
+			rows[r.task.ID] = r
+			app.oh.sb.last = append(app.oh.sb.last, sbSlot{item: r, part: p.key, r: ui.Rect{H: 40}})
+		}
+	}
+	for _, c := range []struct {
+		drag string
+		want []string
+	}{{"w", []string{"w", "r"}}, {"r", []string{"r"}}, {"y", []string{"y"}}} {
+		app.oh.sb.drag = sbDrag{item: rows[c.drag], on: true}
+		app.sbDropAt(nil, sbSlot{head: true, part: "group:g1"})
+		if f, ok := (*sent)[len(*sent)-1].(protocol.TaskGroupFrame); !ok || f.Op != "add" || f.GroupID != "g1" || !slices.Equal(f.TaskIDs, c.want) {
+			t.Errorf("dropped %s on a group: %+v, want %v", c.drag, (*sent)[len(*sent)-1], c.want)
+		}
+	}
+	before := len(*sent)
+	app.oh.sb.drag = sbDrag{item: rows["w"], on: true, from: ui.Rect{H: 40}}
+	app.sbDropAt(nil, sbSlot{item: rows["r"], part: "recent", r: ui.Rect{H: 40}})
+	if len(*sent) != before {
+		t.Errorf("a work dropped on its own review: %+v", (*sent)[before:])
+	}
+	app.oh.sb.drag = sbDrag{}
 	if _, ids := show(card("a", time.Hour, ""), card("b", 2*time.Hour, "a"), card("c", 3*time.Hour, "b")); !slices.Contains(ids, "a") || !slices.Contains(ids, "b") || !slices.Contains(ids, "c") {
 		t.Errorf("a chain lost a row: %q", ids)
 	}

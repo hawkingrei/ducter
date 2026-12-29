@@ -799,7 +799,7 @@ export const scenarios: Scenario[] = [
     rubric: "Answers directly in English, at most ~2-3 short lines, with a usable rule of thumb. No task opened, no headings, no filler.",
   },
 
-  // ---------- what lists call a task (D-PENDING-NAME) ----------
+  // ---------- what lists call a task (D1226) ----------
   {
     id: "name-review-zh",
     category: "judgment",

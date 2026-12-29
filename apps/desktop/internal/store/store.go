@@ -296,7 +296,7 @@ func (t *Task) Title() string {
 	return ""
 }
 
-// Name is what lists call it (D-PENDING-NAME): the person's own name, else the one it was given, else its title.
+// Name is what lists call it (D1226): the person's own name, else the one it was given, else its title.
 func (t *Task) Name() string {
 	if t = t.known(); t.Card != nil && (t.Card.Mark == nil || t.Card.Mark.Name == "") && t.Card.Name != "" {
 		return t.Card.Name

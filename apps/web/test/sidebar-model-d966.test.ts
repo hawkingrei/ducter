@@ -3,7 +3,7 @@
 // Auto's rounds are no rows; open rows first. D1122: what is on its way stands in 进行中 and nowhere else.
 import { expect, test } from "bun:test";
 import type { KeepSheet, SidebarView, TaskGroupView } from "@ducter/protocol";
-import { sbMoved, sbOrder, sbRaised, sbShown, sbStepped, sidebarParts, standUnder, SB_DONE_MAX, type SbInput, type SbItem } from "../src/sidebar-model.ts";
+import { sbMoved, sbOrder, sbRaised, sbShown, sbStepped, sidebarParts, standUnder, takenAlong, SB_DONE_MAX, type SbInput, type SbItem } from "../src/sidebar-model.ts";
 import type { Task } from "../src/store.ts";
 
 const now = Date.parse("2026-12-10T12:00:00Z");
@@ -132,7 +132,7 @@ test("the open one is never folded away among the finished", () => {
   expect(sbShown(p, false, (r) => r === last).rows).toContain(last);
 });
 
-// D-PENDING-NAME: a review stands right under the work it is about, in the order they were opened; alone, or carried by
+// D1226: a review stands right under the work it is about, in the order they were opened; alone, or carried by
 // another, it keeps its place.
 test("a review or a test stands under its work, stepped in", () => {
   const rev = (id: string, of: string, ago: number, more = {}) => ({ ...task(id, "working", ago), card: { ...task(id, "working", ago).card, role: { as: "review", of }, ...more } }) as unknown as Task;
@@ -141,7 +141,7 @@ test("a review or a test stands under its work, stepped in", () => {
   expect(way.rows.map((r) => `${r.under ? "> " : ""}${r.id}`)).toEqual(["lone", "w2", "w1", "> r1", "> r2", "other"]);
 });
 
-// D-PENDING-NAME: a work and the checks under it move as one, whichever is moved or passed.
+// D1226: a work and the checks under it move as one, whichever is moved or passed.
 test("⌥↑ and ⌥↓ move a work with its reviews, and step past another's whole", () => {
   const it = (id: string, at: number, of = "") => ({ kind: "task", id, part: "recent", done: false, at, task: { id, card: { taskId: id, attention: "working", openedAt: new Date(at).toISOString(), ...(of ? { role: { as: "review", of } } : {}) } } }) as never as SbItem;
   const rows = [it("w", 9), it("r", 8, "w"), it("r2", 7, "w"), it("y", 6), it("z", 5), it("q", 4, "z")];
@@ -161,6 +161,11 @@ test("⌥↑ and ⌥↓ move a work with its reviews, and step past another's wh
   expect(step("w", 1)).toBeUndefined();
   expect(step("y", 1)).toBe("z q y w r2 r");
   expect(step("w", -1)).toBe("z q w r2 r y");
+  // Carried into another group, a work takes them along; a review goes alone.
+  const at = shown(start);
+  expect(takenAlong(at.find((r) => r.id === "w")!, at)).toEqual(["w", "r2", "r"]);
+  expect(takenAlong(at.find((r) => r.id === "r")!, at)).toEqual(["r"]);
+  expect(takenAlong(at.find((r) => r.id === "y")!, at)).toEqual(["y"]);
   // A chain or a loop in what a home sent loses no row.
   expect(standUnder([it("a", 1), it("b", 2, "a"), it("c", 3, "b")], began as never)).toHaveLength(3);
   expect(standUnder([it("a", 1, "b"), it("b", 2, "a")], began as never)).toHaveLength(2);

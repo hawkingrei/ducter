@@ -240,7 +240,7 @@ test("a call that names another agent's message drops the early task: the one it
   expect(fr.opened[0]!.untrusted).toEqual({ from: ["agent"] });
 });
 
-// D-PENDING-NAME: the name goes with the early open; a review names the task it is about.
+// D1226: the name goes with the early open; a review names the task it is about.
 test("a task opens with its name: one another task has is none, and core asks again", async () => {
   const out: any[] = [];
   const { fc, fr, partner, user, early } = setup(async (_i, s) => {

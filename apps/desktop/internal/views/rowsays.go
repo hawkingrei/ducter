@@ -43,7 +43,7 @@ const (
 // rowCtx is what is around a row: what its place already says, and what goes without saying.
 type rowCtx struct {
 	room     rowRoom
-	wide     bool   // All tasks at its full width: room for the whole title under a short name (D-PENDING-NAME)
+	wide     bool   // All tasks at its full width: room for the whole title under a short name (D1226)
 	heading  string // the heading it stands under, never said again
 	projects bool   // the board shows more than one project
 	project  string // the project most of the board is in ("" when none is)
@@ -62,7 +62,7 @@ type rowFact struct {
 // rowSays is all a row says.
 type rowSays struct {
 	mark     rowSign
-	title    string // what lists call it (D-PENDING-NAME)
+	title    string // what lists call it (D1226)
 	role     string // what it is to that work: 复审 / Review
 	whole    string // the whole title, for the tooltip
 	time     string
@@ -130,7 +130,7 @@ func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
 	if s.mark == signDone && s.tone == "" {
 		s.tone = "muted" // what you have seen recedes
 	}
-	// D-PENDING-NAME: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
+	// D1226: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
 	round := task.Card != nil && task.Card.Role != nil && task.Card.Role.As == "round"
 	if full := shortTitle(s.whole); in.wide && s.sentence == "" && !round && full != "" && !sameName(full, shortTitle(s.title)) {
 		s.sentence, s.tone, s.titled = full, "muted", true

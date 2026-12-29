@@ -11,7 +11,7 @@ import { realClock, type Clock } from "./clock.ts";
 /** D120: the partner's call changed before its brief arrived, so this early open was dropped unstarted (runner.ts). */
 export const neverStarted = (c: Pick<TaskCard, "attention" | "reason">) => c.attention === "dropped" && c.reason === "not started";
 
-/** D-PENDING-NAME: a title no name came of this many times keeps it: never asked about at every start for ever. */
+/** D1226: a title no name came of this many times keeps it: never asked about at every start for ever. */
 export const NAME_TRIES = 3;
 
 export const PROJECTED_KINDS = ["task_open", "task_named", "pr_merge", "task_state", "body_selected", "report", "decision", "decision_resolved", "decision_later", "decision_back", "decision_seen", "waiter", "waiter_look", "until", "until_try", "routine", "routine_run", "job_status", "task_held", "task_bound", "source_seen", "source_write", "owned_news", "folder_moved", "handoff", "import_run", "import_removed"] as const;
@@ -76,12 +76,12 @@ export interface CoreRegistry extends TaskRegistry {
   /** D1099: a pinned task (or one in a pinned group) is always told to the clients: its row and its
    *  desk need its name and state however long ago it finished. */
   setPinned(fn: (taskId: string) => boolean): void;
-  /** D-PENDING-NAME: the tasks under way or pinned that nobody has named, and the work a review among them stands on. */
-  toName(): { taskId: string; title: string; persona: string; /** answers no name came of, on this title */ tries: number }[];
-  /** D-PENDING-NAME: every task of a partner's under way, as its lists have it now (`as`: a check of other work). */
+  /** D1226: the tasks under way or pinned that nobody has named, and the work a review among them stands on. */
+  toName(): { taskId: string; title: string; persona: string; /** answers no name came of, on this title */ tries: number; /** it has one: only whether it is a check is not known */ name?: string }[];
+  /** D1226: every task of a partner's under way, as its lists have it now (`as`: a check of other work). */
   nameRows(persona: string): { taskId: string; title: string; name?: string; as?: string }[];
   titleOf(taskId: string): string | undefined;
-  /** D-PENDING-NAME: what lists call the tasks under way now, each once; `not`: leave that task's out. */
+  /** D1226: what lists call the tasks under way now, each once; `not`: leave that task's out. */
   namesNow(persona: string, not?: string): string[];
 }
 
@@ -104,7 +104,7 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
   const decisionBody = new Map<string, NonNullable<TaskCard["pendingDecision"]>>();
   const waiters = new Map<string, Bodies["waiter"] & { persona?: string }>(); // armed only
   const routineNames = new Map<string, string>();
-  const onceRoutines = new Set<string>(); // D-PENDING-NAME: opened once at its time: a task like any other, never a round
+  const onceRoutines = new Set<string>(); // D1226: opened once at its time: a task like any other, never a round
   const routineReports = new Map<string, "every" | "on_change" | "needs_you">(); // D584: how its runs report
   const runOf = new Map<string, { routineId: string; name: string; reports?: "every" | "on_change" | "needs_you" }>(); // a routine's run task
   // D216: each task's latest step, kept live; a card not looked up since boot reads its stream once.
@@ -114,11 +114,13 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
   let goingOf: (taskId: string) => boolean = () => false;
   let terminalOf: (taskId: string) => TaskCard["terminal"] = () => undefined;
   let pinnedOf: (taskId: string) => boolean = () => false;
-  // D-PENDING-NAME: who reviews or tests a task's work, in the order they were opened.
+  // D1226: who reviews or tests a task's work, in the order they were opened.
   const saidChecks = new Map<string, TaskChecks>(); // by whoever opened it
   const readChecks = new Map<string, { as: CheckKind; task?: string }>(); // by core's cheap reading of the titles: weaker
   const checkOf = (id: string) => saidChecks.get(id) ?? readChecks.get(id);
   const nameTries = new Map<string, { title: string; n: number }>();
+  const partnerNamed = new Set<string>();
+  const readOf = new Map<string, string>(); // the title core's call last read each task by
   /** The work each check is about in the end (a review of a review is about the same work), with its checks in the order they were opened. */
   let byWork: { of: Map<string, string>; checks: Map<string, { id: string; as: CheckKind }[]> } | undefined;
   const worksNow = () => {
@@ -128,7 +130,9 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
       const ck = checkOf(id);
       let at = ck?.task;
       const seen = new Set([id]);
-      while (at && !seen.has(at) && checkOf(at)?.task) seen.add(at), (at = checkOf(at)!.task);
+      // What was recorded is followed only through what was recorded: a reading never moves it to other work.
+      const up = saidChecks.has(id) ? (x: string) => saidChecks.get(x)?.task : (x: string) => checkOf(x)?.task;
+      for (let next = at && up(at); at && next && !seen.has(at); next = up(at)) seen.add(at), (at = next);
       if (!ck || !at || seen.has(at)) continue; // two that say they check each other check nothing
       byWork.of.set(id, at);
       byWork.checks.set(at, [...(byWork.checks.get(at) ?? []), { id, as: ck.as }]);
@@ -246,7 +250,7 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
           // D508: and its PRs.
           ...(prev?.prs ? { prs: prev.prs } : {}),
         });
-        // D-PENDING-NAME: whose work it checks, as its opener said: only a task of the same partner.
+        // D1226: whose work it checks, as its opener said: only a task of the same partner.
         if (b.checks && b.checks.task !== b.taskId && !saidChecks.has(b.taskId) && cards.get(b.checks.task)?.persona === cards.get(b.taskId)!.persona) saidChecks.set(b.taskId, { task: b.checks.task, as: b.checks.as }), (byWork = undefined);
         if (nameTries.get(b.taskId)?.title !== b.title) nameTries.delete(b.taskId);
         break;
@@ -256,13 +260,16 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
         const c = cards.get(b.taskId);
         if (!c) break;
         if (b.name) c.name = b.name;
-        // A name the partner gives one that was only read as a check says what it is: the reading goes.
-        if (b.by === "partner") readChecks.delete(b.taskId), (byWork = undefined);
-        else if (b.as) {
+        // What the partner calls it stands over a name it would only borrow by a reading.
+        if (b.by === "partner") partnerNamed.add(b.taskId);
+        else if (b.name || b.as || b.none) {
           const w = b.of && b.of !== b.taskId && !checkOf(b.of) ? cards.get(b.of) : undefined;
-          readChecks.set(b.taskId, { as: b.as, ...(w?.persona === c.persona ? { task: w.taskId } : {}) });
+          if (b.as) readChecks.set(b.taskId, { as: b.as, ...(w?.persona === c.persona ? { task: w.taskId } : {}) });
+          else readChecks.delete(b.taskId);
           byWork = undefined;
-        } else if (!b.name) nameTries.set(b.taskId, { title: c.title, n: (nameTries.get(b.taskId)?.n ?? 0) + 1 });
+          readOf.set(b.taskId, c.title);
+          if (b.none && !c.name) nameTries.set(b.taskId, { title: c.title, n: (nameTries.get(b.taskId)?.n ?? 0) + 1 });
+        }
         break;
       }
       // D204: a computer's Ducter folder moved: every card it holds follows, now and on every replay.
@@ -571,7 +578,7 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
   log.subscribe(apply);
 
   const roundOf = (c: TaskCard) => (c.fromRoutine && !onceRoutines.has(c.fromRoutine.routineId) ? c.fromRoutine.name : "");
-  /** D-PENDING-NAME: its own name: the person's, its Auto's, else the one written for it. */
+  /** D1226: its own name: the person's, its Auto's, else the one written for it. */
   const ownNameOf = (c: TaskCard) => markOf(c.persona, c.taskId)?.name ?? (roundOf(c) || c.name);
   const nameIn = (c: TaskCard): Pick<TaskCard, "name" | "role"> => {
     const mine = markOf(c.persona, c.taskId)?.name;
@@ -579,7 +586,8 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
     if (ck) {
       const { of, checks } = worksNow();
       const work = of.get(c.taskId);
-      const name = mine ?? (work && ownNameOf(cards.get(work)!)) ?? c.name;
+      const own = mine ?? (!saidChecks.has(c.taskId) && partnerNamed.has(c.taskId) ? c.name : undefined);
+      const name = own ?? (work && ownNameOf(cards.get(work)!)) ?? c.name;
       const alike = work ? checks.get(work)!.filter((x) => x.as === ck.as && !neverStarted(cards.get(x.id)!)) : [];
       const n = alike.findIndex((x) => x.id === c.taskId) + 1;
       return { ...(name ? { name } : {}), role: { as: ck.as, ...(work ? { of: work } : {}), ...(n > 1 ? { n } : {}), ...(saidChecks.has(c.taskId) ? {} : { read: true as const }) } };
@@ -617,13 +625,16 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
 
   return {
     toName() {
-      const out = new Map<string, { taskId: string; title: string; persona: string; tries: number }>();
+      const out = new Map<string, { taskId: string; title: string; persona: string; tries: number; name?: string }>();
       for (const c of cards.values()) {
         if (!underWay(c)) continue;
         const work = worksNow().of.get(c.taskId);
         const x = work ? cards.get(work)! : c;
         const tries = nameTries.get(x.taskId)?.n ?? 0;
         if (!ownNameOf(x) && !(checkOf(x.taskId) && !work) && x.title.trim() && tries < NAME_TRIES) out.set(x.taskId, { taskId: x.taskId, title: x.title, persona: x.persona, tries });
+        // It has its name, and nobody said whether it is a check: that much is read, once a title.
+        if (c.name && c.title.trim() && !markOf(c.persona, c.taskId)?.name && !roundOf(c) && !saidChecks.has(c.taskId) && readOf.get(c.taskId) !== c.title)
+          out.set(c.taskId, { taskId: c.taskId, title: c.title, persona: c.persona, tries: 0, name: c.name });
       }
       return [...out.values()];
     },

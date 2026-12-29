@@ -29,7 +29,7 @@ export interface SbItem {
   part: string;
   /** A pinned group's own task or to-do, under its row (its part is the group's). */
   sub?: boolean;
-  /** D-PENDING-NAME: it reviews or tests the work in the row above, so it stands under it, stepped in. */
+  /** D1226: it reviews or tests the work in the row above, so it stands under it, stepped in. */
   under?: boolean;
   /** Whether a pinned group's row has its tasks listed under it (else it is folded). */
   open?: boolean;
@@ -137,7 +137,7 @@ export function wayOrder(rows: SbItem[], i: Pick<SbInput, "keeps" | "going" | "b
   return standUnder([...rows].sort((x, y) => rank(x) - rank(y) || Number(i.going(x.task!)) - Number(i.going(y.task!)) || i.began(y.task!) - i.began(x.task!) || (x.id < y.id ? -1 : 1)), i.began);
 }
 
-/** D-PENDING-NAME: a review or a test stands right under the work it is about, in the order they were opened, when both are
+/** D1226: a review or a test stands right under the work it is about, in the order they were opened, when both are
  *  in the part (and, in 进行中, carried by the same Auto); alone it keeps its place, and its word says what it is. */
 export function standUnder(rows: SbItem[], began: (t: Task) => number): SbItem[] {
   const work = new Map(rows.flatMap((r) => (r.task && !r.sub ? [[r.task.id, r] as const] : [])));
@@ -302,6 +302,13 @@ export function sbShown(p: SbPart, more: boolean, kept: (r: SbItem) => boolean =
   const done = p.rows.filter((r) => r.done);
   const shown = more || done.length <= SB_DONE_MAX ? done : done.filter((r, n) => n < SB_DONE_MAX || kept(r));
   return { rows: [...open, ...shown], folded: done.length - shown.length };
+}
+
+/** The dragged task with the checks drawn under it: a work goes to another group with its reviews (D1226). */
+export function takenAlong(it: SbItem, rows: readonly SbItem[]): string[] {
+  if (!it.task) return [];
+  const own = it.under ? [] : rows.filter((r) => r.under && r.part === it.part && r.task?.card?.role?.of === it.task!.id);
+  return [...new Set([it.task.id, ...own.map((r) => r.task!.id)])];
 }
 
 /** The ids of a part in their order after `id` moved by `by` (⌥↑ ⌥↓) or onto `to`'s place. */

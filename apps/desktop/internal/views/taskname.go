@@ -9,7 +9,7 @@ import (
 	"github.com/wey-gu/ducter/apps/desktop/internal/store"
 )
 
-// D-PENDING-NAME: what lists call a task, and what it is to the work it is about. A list shows the name
+// D1226: what lists call a task, and what it is to the work it is about. A list shows the name
 // and this one small word; the whole title is one hover (the tooltip) or one press (the opened task)
 // away. The web's task-name.tsx says the same.
 

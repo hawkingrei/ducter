@@ -91,6 +91,8 @@ export function pickTask(cards: TaskCard[], name: string): TaskCard[] {
   if (!n) return [];
   const byId = cards.filter((c) => c.taskId.toLowerCase() === n);
   if (byId.length) return byId;
+  const called = cards.filter((c) => !c.role?.of && c.name?.toLowerCase() === n);
+  if (called.length) return called; // its whole name, over a title that only mentions it
   const has = (s: string | undefined) => !!s?.toLowerCase().includes(n);
   const named = cards.filter((c) => !c.role?.of && has(c.name));
   return cards.filter((c) => {
@@ -98,6 +100,17 @@ export function pickTask(cards: TaskCard[], name: string): TaskCard[] {
     const byWord = !has(c.name) && (has(nameSaid(c, "zh")) || has(nameSaid(c, "en")));
     return byWord || (has(c.title) && !named.some((w) => w.taskId === c.role!.of) && (!!c.role.read || !has(c.name)));
   });
+}
+
+/** The task `ducter merge` or `ducter undo` means: picked among all of them, and only then asked whether it `can`, so
+ *  a work that can't is never answered with its review. What was only read from a title (`role.read`) counts for
+ *  nothing here: neither its word nor the name it borrows. */
+export function pickToAct(cards: TaskCard[], name: string, can: (c: TaskCard) => boolean): { task?: TaskCard; many?: TaskCard[] } {
+  const plain = cards.map((c) => (c.role?.read ? { ...c, role: undefined, name: c.role.of ? undefined : c.name } : c));
+  const ids = new Set(pickTask(plain, name).map((c) => c.taskId));
+  const found = cards.filter((c) => ids.has(c.taskId));
+  if (!found.some(can)) return {};
+  return found.length > 1 ? { many: found } : { task: found[0] };
 }
 
 type ActionResult = { ok: boolean; message?: string; ref?: string; confirm?: { count: number; files: string[] } };

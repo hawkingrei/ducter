@@ -647,7 +647,7 @@ func (a *App) palRowView(c *ui.Context, r palRow, q string, on bool, pick func()
 			}
 			ui.Row(c.Key("l1")).Gap(t.S2).AlignItems(ui.Center).MinWidth(0).Children(func() {
 				uiText(c.Key("t"), keepWords(autospace(shortTitle(title)))).FontSize(t.MD).FontWeight(w).TextColor(t.Ink).SingleLine().Shrink(1).MinWidth(0).Tooltip(title)
-				a.roleText(c, role) // D-PENDING-NAME
+				a.roleText(c, role) // D1226
 			})
 			if line != "" {
 				ui.Row(c.Key("l2")).Gap(t.S2).AlignItems(ui.Center).MinWidth(0).Children(func() {

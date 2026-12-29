@@ -1,4 +1,4 @@
-// D-PENDING-NAME: can a person tell which row is which? A cheap model writes a name for each made-up task
+// D1226: can a person tell which row is which? A cheap model writes a name for each made-up task
 // (cases.ts), as task_open would; naive readers then look for one task at a time in a list cut at the width
 // the sidebar really has: the old titles against the names. Costs about $0.6 on haiku for everything.
 //   bun packages/core/eval/names/run.ts write            the names, by each wording (results/names.json)
@@ -107,7 +107,7 @@ async function marks() {
     const all = [...m.rows, ...(m.others ?? [])];
     const real = new Map(all.map((x) => [x.id, `t_${Bun.hash(`${k}${x.id}`).toString(36).slice(0, 8)}`]));
     const mix = <T extends { id: string }>(xs: T[]) => xs.map((x) => ({ ...x, id: real.get(x.id)! })).sort((a, b) => (a.id < b.id ? -1 : 1));
-    const list = mix(m.rows.map((x) => ({ id: x.id, title: x.title })));
+    const list = mix(m.rows.map((x) => ({ id: x.id, title: x.title, ...(x.name ? { name: x.name } : {}) })));
     const others = mix(m.others ?? []);
     const got = readRows(await ask(BATCH, namesPrompt(list, others)), list, others);
     if (!got) return void n.noAnswer++;

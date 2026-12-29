@@ -146,7 +146,7 @@ export const LISTS: NameList[] = [
  *  when it can't be told; `others`: rows shown beside it that have their names already. */
 export interface MarkCase {
   id: string;
-  rows: { id: string; title: string; as?: CheckAs; of?: string }[];
+  rows: { id: string; title: string; /** the partner named it: only what it is to other work is asked */ name?: string; as?: CheckAs; of?: string }[];
   others?: { id: string; title: string; name?: string }[];
 }
 const linked = (xs: NameCase[]) => xs.map((x) => ({ id: x.id, title: x.title, ...(x.checks ? { as: x.checks.as, of: x.checks.task } : {}) }));
@@ -187,6 +187,20 @@ export const MARKS: MarkCase[] = [
       { id: "e5", title: "Speed up Orchard's search index, first pass" },
       { id: "e6", title: "Speed up Orchard's search index, second pass" },
       { id: "e7", title: "Review the search index speed-up for races", as: "review" },
+    ],
+  },
+  {
+    id: "named by the partner",
+    rows: [
+      { id: "g1", title: "Review Dana's PR #13188: token refresh", name: "Token refresh", as: "review" },
+      { id: "g2", title: "独立评审同事的 PR #2110：登录会话续期", name: "登录会话续期", as: "review" },
+      { id: "g3", title: "评审 orchard#881 的索引重建改动", name: "索引重建", as: "review" },
+      { id: "g4", title: "Fix relay reconnect dropping messages (#13193)", name: "Relay reconnect" },
+      { id: "g5", title: "Address the review comments on #13193", name: "Relay comments" },
+      { id: "g6", title: "Add tests for the relay reconnect fix (#13193)", name: "Relay tests" },
+      { id: "g7", title: "Review #13201, the relay hanging on sleep, before merge", as: "review", of: "g8" },
+      { id: "g8", title: "Fix the relay hanging on sleep (#13201)", name: "Relay on sleep" },
+      { id: "g9", title: "Plan the 0.9.45 release" },
     ],
   },
   {

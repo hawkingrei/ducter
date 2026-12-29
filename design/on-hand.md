@@ -451,7 +451,7 @@ same `sidebar.json`, words and order as the Mac; what is only the browser's:
 - *An ask's row* (`answersInRow`): every field of a decision is placed as "row" or "read" (`ASK_FIELDS` in `open-asks.ts`), and a new one does not typecheck until it is. 「n 个都按默认」 /
   Go on all n defaults counts and answers the same set, in the conversation too. A written reply's row opens on its draft.
 
-### A name for every task (D-PENDING-NAME)
+### A name for every task (D1226)
 
 *Who:* the developer with fourteen tasks under way, half of them reviews of the other half; the consumer with a trip, a
 letter and a doctor's visit; the fresh user, who meets a short line and learns nothing. *Felt before (the author,
@@ -480,14 +480,18 @@ says the same as the name, an Auto's round, the sidebar, the phone and Compact l
   review on the first start, an Auto's, a hand-off's), the call that names a batch also answers `as` when a row's whole
   job is to check other work, and `of` when the titles say whose. Code takes `of` only for a row the call was shown, of the
   same partner, that is no check itself; two that could be it means no `of`, and the row keeps its own name with the word.
-  What the opener recorded always wins; the partner naming the task ends the reading. A review of a review is of the same work.
+  What the opener recorded always wins. A review of a review is of the same work; what was recorded is followed only through
+  what was recorded, so a reading never moves it.
+- **A name the partner gave says nothing about whether it is a check**, so such a task is asked about too, once a title: only
+  the word and the work, its name stays. The partner's own name stands over the one a reading would lend it, and keeps the word
+  (「评审同事的 PR」 of work that is no task here is that PR's name with 复审). A later reading, of a new title, may take the word back.
 - **A reading is for drawing lists, and nothing else may read it.** `TaskRole.read` marks one. No rule about who reviewed
   what, who may merge or approve, what is finished or whom to wake reads a role at all: those read their own records. The
   partner is told such a word comes from the title alone.
 - **A review stands right under its work**, stepped in, in the sidebar's 进行中, groups, projects and 最近, and next to it in
   All tasks' 进行中, when both are there and the same Auto (or the person) carries both. Pinned rows stay in the person's order.
 - **They move as one.** ⌥↑ and ⌥↓ on a work, or on a review under it, move the work with all its reviews, past another's whole
-  block; dragging the work takes them along.
+  block; dragging the work takes them along, also into another group or out of one. A review dragged by itself goes alone.
 - **In the sidebar the word takes the time's place:** two short words fit beside a name, not three.
 - **Code only guards** (`protocol/task-name.ts`): not empty, not cut, not too wide, no Han characters for a title that has
   none, and never the same as another under way: such a name is dropped and core asks once more with every name in sight (only if
@@ -497,11 +501,16 @@ says the same as the name, an Auto's round, the sidebar, the phone and Compact l
   together; only for what is under way, pinned or still going, and for the work a review among them is about. **Each
   partner's tasks are asked about alone**, by the agent that partner uses, told only that partner's other rows; "taken" is
   also counted per partner. A name made from a title that changed meanwhile is dropped and asked for anew.
-- **A failure waits, then tries again.** The first failed or cut answer ends the run; the next tries come after 30 s, 2 and 10
-  minutes (as the gists' do), then with whatever opens or moves next. A title no usable name came of three times keeps
-  it, counted in the Log so a restart doesn't begin again; a new title does. The title stands meanwhile.
+- **A failure waits, then tries again, for that partner only.** The first failed or cut answer ends its run, while the other
+  partners' go on; its next tries come after 30 s, 2 and 10 minutes (as the gists' do), then with whatever opens or moves next.
+  **Only an answer that could be read is a try:** a usage limit's own words, a cut turn or no JSON write nothing. A title three
+  read answers gave no name for keeps it, counted in the Log (`none`) so a restart doesn't begin again; a new title does. The
+  title stands meanwhile.
+- **A name is asked for, never waited for.** `task_open` without one opens the task all the same (`TAKEN_WITHOUT`), and core
+  names it.
 - **It is found by both.** ⌘K, Find and @ look in the name and the title; ⌘K's row says the title under the name. In the terminal a name a work
-  shares with its reviews means the work; `ducter status` and the menu bar say the name too.
+  shares with its reviews means the work, and `ducter merge` and `ducter undo` pick among all tasks before they ask whether that one can
+  be merged or undone, so they never fall to the review instead (what was only read from titles counts for nothing there); `ducter status` and the menu bar say the name too.
 - `task_named` is an event of its own and does not count as the task moving. `TaskCard.title` is what it was, so an older app
   shows the title.
 
@@ -521,10 +530,11 @@ Two things decided the wording. A model naming one task sees only the others' na
 task another's name, which is why such a name is dropped and not numbered. Readers are models, one read per row and
 condition: a few rows' difference between two wordings is noise, titles against names is not.
 
-**Which rows only check other work** (`run.ts marks`, haiku, 12 lists of made-up titles three times each, no link recorded),
-run twice (the second kept in `results/marks.json`): of 132 reviews and tests 128 and 126 said so, all with the right word; no
-work of 210 was called a check, also when its title speaks of tests and reviews. Where the work could be told, it was the right
-one 78 and 76 times of 78 and never a wrong one; where it was not shown, or two could be it, none of 54 was guessed. What is
+**Which rows only check other work** (`run.ts marks`, haiku, 13 lists of made-up titles three times each, no link recorded;
+the last run is `results/marks.json`): of 144 reviews and tests 142 said so, all with the right word, those the partner had
+already named among them; no work of 225 was called a check, also when its title speaks of tests and reviews. Where the work
+could be told, it was the right one 81 times of 81; where it was not shown, or two could be it, none of 63 was guessed. Two
+earlier runs, before named tasks were asked about too, told 128 and 126 of 132 and put 78 and 76 of 78 under the right work. What is
 missed is mostly a test whose title also reads as work (「实测插件安装流程从零装起」): it keeps a plain name.
 
 ### One row, one budget (D1152)
@@ -543,8 +553,8 @@ empty circle in the List, "20:19" at the left and "back at 20:34" on the right.
 | | Holds | Never |
 |---|---|---|
 | **Mark** | one state, from one set of glyphs, the same in the sidebar, the Overview, the List and Focus | a second sign of the same state elsewhere in the row |
-| **Line 1** | the name (D-PENDING-NAME; the whole title in the tooltip), with all the room there is, and after it the one word that says what the task is to the work it is named by (复审, 实测); one time on the right edge | a face (unless the row belongs to a partner other than the one the person is with), a chip, a holder, a word like Merged floated after the title |
-| **Line 2** | one sentence: what it is on, what it waits for, why it stopped, what came of it; with none of these, in the wide list, the whole title, muted (D-PENDING-NAME). One line; two only for what needs the person or stopped | "Waiting for:" with a colon and quotation marks: the mark says it waits. zh 等 {what}, en Waiting for {what}, no quotation marks |
+| **Line 1** | the name (D1226; the whole title in the tooltip), with all the room there is, and after it the one word that says what the task is to the work it is named by (复审, 实测); one time on the right edge | a face (unless the row belongs to a partner other than the one the person is with), a chip, a holder, a word like Merged floated after the title |
+| **Line 2** | one sentence: what it is on, what it waits for, why it stopped, what came of it; with none of these, in the wide list, the whole title, muted (D1226). One line; two only for what needs the person or stopped | "Waiting for:" with a colon and quotation marks: the mark says it waits. zh 等 {what}, en Waiting for {what}, no quotation marks |
 | **Facts** | at most **three**, on line 2's end where they fit, else on one line under it, in this order: the PR (one chip that says its state too, **#15773 Merged**), a count (**0 of 12 done**), the project or the computer when it is not the usual one | the group's own name again under its heading; a hand-off, "Try 2", jobs in the background, +/− lines, "A round every 45 minutes", By {agent} on {computer}: all in the opened task and in the row's tooltip |
 
 - **A row is two lines, sometimes three. Every row of a sheet starts its text at one x and ends its time at another.**

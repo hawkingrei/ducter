@@ -25,7 +25,7 @@ import { rowSays, rowTip, signOf, type RowSign } from "./row-says.ts";
 import { canBeside, carryRow, CarryGhost, deskNow, dropRow, groupOrder, moveInGroup, openGroup, takeOut } from "./desk.tsx";
 import { SidebarApps } from "./apps-shelf.tsx";
 import { keyHint } from "./keys-label.ts";
-import { roundIds, SB_FROM, sbHeads, sbKey, sbRaised, sbRowKey, sbShown, sidebarParts, type SbItem, type SbPart, sbStepped } from "./sidebar-model.ts";
+import { roundIds, SB_FROM, sbHeads, sbKey, sbRaised, sbRowKey, sbShown, sidebarParts, type SbItem, type SbPart, sbStepped, takenAlong } from "./sidebar-model.ts";
 
 const t = (key: string, ...args: unknown[]) => A.L.t(key, ...args);
 
@@ -500,6 +500,7 @@ function endDrag(drop: boolean) {
 
 function dropAt(d: Drag, s: Slot) {
   const it = d.it;
+  const ids = takenAlong(it, d.slots.flatMap((x) => x.it ?? []));
   if (it.group || it.proj) return void (it.part === "pinned" && s.key !== d.key && reorder(d, s));
   if (it.sub && it.task && !(s.part.startsWith("group:") || (s.it?.group && onto(d, s)))) {
     // Out of its group, onto the pinned or back among the rest.
@@ -514,24 +515,25 @@ function dropAt(d: Drag, s: Slot) {
     return;
   }
   // D1092: onto a pinned group's row: it joins that group.
-  if (it.task && s.it?.group && onto(d, s)) return void A.send({ t: "task_group", op: "add", groupId: s.it.group.id, taskIds: [it.task.id] });
-  if (s.head && s.part.startsWith("group:") && it.task) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: [it.task.id] });
+  if (it.task && s.it?.group && onto(d, s)) return void A.send({ t: "task_group", op: "add", groupId: s.it.group.id, taskIds: ids });
+  if (s.head && s.part.startsWith("group:") && it.task) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: ids });
   if (s.head && it.todo) return void todoMove(it.todo.id, s.part);
   if (s.head) return; // a part that takes no row by a drag (a project, Auto): it springs back
   if (s.it?.keep || it.keep) return; // an Auto takes no drop
   if (it.task && s.it?.task && onto(d, s) && s.part !== "pinned") {
+    if (ids.includes(s.it.task.id)) return; // onto its own review
     const g = groupOfTask(s.it.task.id);
     if (g) {
-      if (g !== groupOfTask(it.task.id)) A.send({ t: "task_group", op: "add", groupId: g, taskIds: [it.task.id] });
+      if (g !== groupOfTask(it.task.id)) A.send({ t: "task_group", op: "add", groupId: g, taskIds: ids });
       return;
     }
-    return newGroup([s.it.task.id, it.task.id], shortTitle(nameOf(s.it.task)));
+    return newGroup([s.it.task.id, ...ids], shortTitle(nameOf(s.it.task)));
   }
   if (s.part === "inprogress" || s.part === "needs") return; // its order is when each was opened
   if (s.part === it.part) return reorder(d, s);
   if (it.todo) return todoMove(it.todo.id, s.part);
-  if (it.task && s.part.startsWith("group:")) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: [it.task.id] });
-  if (it.task && s.part === "recent" && it.part.startsWith("group:")) A.send({ t: "task_group", op: "remove", groupId: it.part.slice(6), member: it.task.id });
+  if (it.task && s.part.startsWith("group:")) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: ids });
+  if (it.task && s.part === "recent" && it.part.startsWith("group:")) for (const member of ids) A.send({ t: "task_group", op: "remove", groupId: it.part.slice(6), member });
 }
 
 /** The part's new order: the dragged row before the target, or after it past its middle. */

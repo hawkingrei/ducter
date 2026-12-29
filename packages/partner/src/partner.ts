@@ -75,7 +75,7 @@ import type { DeviceResources } from "../../protocol/src/index.ts";
 import type { CoreApi, HarnessEvent, HarnessSession, Partner, Runner, SendImage, ToolHandler, TurnEnded, WebLookPort, WorkingMemoryView } from "../../protocol/src/internal.ts";
 import { createDid } from "../../core/src/did.ts";
 import { cacheTtlMs, harnessAsksOneHour, resolveWindows, WINDOW_MAX, WINDOW_MIN } from "../../protocol/src/harness-facts.ts";
-import { jsonArg, jsonText } from "../../protocol/src/tool-schema.ts";
+import { jsonArg, jsonText, TAKEN_WITHOUT } from "../../protocol/src/tool-schema.ts";
 
 /** D385: the partner's line before a plan-first hand-over, when the model said none. */
 const PLAN_FIRST_LINE = { zh: "好，我先看一遍，出个方案给你，你点头再做。", en: "OK. I'll read them first and show you a plan; nothing starts until you say so." };
@@ -387,7 +387,7 @@ interface EarlyOpen {
   title: string;
   place: Place;
   who: { project?: string; harness?: string; model?: string; needs?: TaskNeeds; workKind?: WorkKind };
-  /** D-PENDING-NAME: the name (or the work it checks) it was opened with; none: it comes with the call. */
+  /** D1226: the name (or the work it checks) it was opened with; none: it comes with the call. */
   named?: { name?: string; checks?: TaskChecks; taken?: string };
   callId?: string; // the streamed call it was opened from
   card: Promise<TaskCard | null>; // null: the early open failed; the call opens it the usual way
@@ -2476,7 +2476,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   }
 
   /**
-   * D-PENDING-NAME: what lists will call a task the partner opens or names: its name as code can keep it, or the
+   * D1226: what lists will call a task the partner opens or names: its name as code can keep it, or the
    * work it reviews or tests, when that task exists. A name another under way has is none (`taken`): core asks once more,
    * with every name in sight (task-names.ts). A number after it would call one thing by another's name.
    */
@@ -4012,6 +4012,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         },
       },
       required: ["title", "name", "earlier", "facts"],
+      [TAKEN_WITHOUT]: ["name"], // core names it then (task-names.ts); a name is no reason to refuse the work
     }),
     async (raw0: { title?: unknown; facts?: unknown; note?: unknown; brief?: unknown; place?: Place; project?: string; harness?: TaskAgentId; model?: string; forMessage?: unknown; needs?: unknown; media?: unknown; group?: unknown; kind?: unknown; asks?: unknown; where?: unknown; replaces?: unknown; effort?: unknown; earlier?: unknown; name?: unknown; checks?: unknown }) => {
       // D462: the same call twice in one turn (Codex, live in the eval: two identical task_opens,

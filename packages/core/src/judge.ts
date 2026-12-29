@@ -130,8 +130,16 @@ export function parseVerdict(text: string, had?: GoalPart[]): Verdict {
   return { met: j.met, reason: typeof j.reason === "string" ? j.reason.slice(0, 120) : "", ...(progress ? { progress } : {}), ...(left !== undefined ? { left } : {}), ...(left !== undefined && done !== undefined ? { done } : {}), ...(parts ? { parts } : {}), ...(j.asks === true ? { asks: true } : {}) };
 }
 
+/** The answer, or a throw when the turn was cut or failed: a limit's own words are no answer. */
+export function wholeAnswer(r: Awaited<ReturnType<HarnessAsk>>): string {
+  if (r.cut) throw new Error("the call ran out of time");
+  if (r.failed) throw new Error(`the call failed: ${r.text.slice(0, 120)}`);
+  return r.text;
+}
+
 export interface HarnessAsk {
-  (prompt: string): Promise<{ text: string; tokens: number }>;
+  /** `cut`: its time ran out; `failed`: the turn ended as a failure (a usage limit, a refused key), and the text says so, not the answer. */
+  (prompt: string): Promise<{ text: string; tokens: number; cut?: true; failed?: true }>;
   /**
    * D1200: somebody may soon wait on the next question: open its session now and keep it, unasked, until
    * the question comes or `KEPT_MS` pass. Each question still has a session of its own.
@@ -193,18 +201,23 @@ export function createHarnessAsk(opts: { harness: () => HarnessPort | undefined;
     return turn(await open(port, w), w, prompt);
   };
 
-  async function turn(session: HarnessSession, { harness, use }: ReturnType<typeof who>, prompt: string): Promise<{ text: string; tokens: number; cut?: true }> {
+  async function turn(session: HarnessSession, { harness, use }: ReturnType<typeof who>, prompt: string): Promise<{ text: string; tokens: number; cut?: true; failed?: true }> {
     let text = "";
     let tokens = 0;
     let used: Usage | undefined;
     let cut = false;
+    let failed = false;
     const timer = setTimeout(() => ((cut = true), void session.interrupt().catch(() => {})), opts.timeoutMs ?? 90_000);
     try {
       const reading = (async () => {
         for await (const ev of session.events()) {
           if (ev.role === "assistant" && ev.text) text += ev.text;
           if (ev.usage) (tokens = weightedTokens(ev.usage)), (used = ev.usage);
-          if (ev.turnEnd) break;
+          if (ev.turnEnd) {
+            const end = (ev.raw as { outcome?: string } | undefined)?.outcome;
+            failed = end === "failed" || end === "aborted";
+            break;
+          }
         }
       })();
       // Handled here too: should send fail first, the reading's own failure is never left unhandled.
@@ -226,7 +239,7 @@ export function createHarnessAsk(opts: { harness: () => HarnessPort | undefined;
       }
     }
     // No count from the harness: a rough one (4 characters a token) so the budget still moves.
-    return { text, tokens: tokens || Math.ceil((prompt.length + text.length) / 4), ...(cut ? { cut: true as const } : {}) };
+    return { text, tokens: tokens || Math.ceil((prompt.length + text.length) / 4), ...(cut ? { cut: true as const } : {}), ...(failed ? { failed: true as const } : {}) };
   }
 
   return Object.assign(ask, {
