@@ -36,3 +36,30 @@ jobs:
         with:
           name: whole-${{ matrix.n }}-${{ matrix.side }}
           path: out.log
+  touched:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: apps/site
+      - run: bun run build:web
+      - run: |
+          files=$(git diff --name-only --diff-filter=AM caa642519 HEAD -- '*.test.ts' '*.test.tsx'; ls packages/core/test/channel*.test.ts)
+          for i in 1 2 3 4 5; do bun test --timeout 20000 --parallel=4 $(echo "$files" | sort -u) >> out.log 2>&1; echo "exit $?" >> out.log; done
+          grep -a "^(fail)\|^exit\|^\[chrome\]" out.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: touched-${{ matrix.n }}
+          path: out.log
