@@ -3,7 +3,7 @@
 *2026-12-08. For the author's question (translated): "Use a decision model only when needed. For
 example, where Slack is connected, the first @ in a thread: judge whether it triggers an Auto, or
 which partner it goes to. Study this carefully and fully, not only the Auto case. A Jev-like
-decision model was just one idea." Read-only: code at `ducter/settings-p3` (`08319d6b6`), the
+decision model was just one idea." Read-only: code at `ducter/settings-p3` (`3fb40abcb`), the
 design notes, decisions D276–D902, Nowledge Mem (search only), vendor docs and papers. No model
 was called, no code changed, no experiment run. Every claim is tagged **VERIFIED** (read in code or
 a test here), **DOCUMENTED** (a design note, a decision or a vendor's or paper's own words), or
@@ -221,7 +221,7 @@ Run with `bun packages/partner/eval/exp-routing.ts --e e1|e2 --repeat 3 --concur
 (`claude-haiku-5-5`) through `claude -p` with no tools, no MCP, no settings and no session kept (no
 `~/.claude/projects` folder made), in a scratch directory. The corpus is synthetic, zh and en in equal
 parts (`packages/partner/eval/exp-routing/corpus.ts`); the E1 prompt is `DOOR_SYSTEM` and `doorPrompt`
-copied verbatim from `channel-door.ts` at `2ec18dd01` (checked by diff), the E2 prompt is a proposed
+copied verbatim from `channel-door.ts` at `e9960af14` (checked by diff), the E2 prompt is a proposed
 `MENTION_SYSTEM` in the same file, written once before the run and not tuned on it. Results and every
 read: `packages/partner/eval/results/2026-12-08-exp-routing-{e1,e2}-haiku.{md,json}`. **Total spend
 $0.15** (claude's own `total_cost_usd`: E1 $0.084, E2 $0.066), 1,170 reads, no read unreadable, no

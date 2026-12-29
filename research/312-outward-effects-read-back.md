@@ -9,7 +9,7 @@ which of Ducter's outward actions say they happened without reading the outcome 
 outside system?
 
 **Method.** Every place in `packages/*/src` that logs an outward effect as done was read on main at
-a95671764 plus #656 (VERIFIED by reading the code):
+23a5429b7 plus #656 (VERIFIED by reading the code):
 
 - the runner's `effect: "outside"`;
 - a `job_status` with `act`;
@@ -24,7 +24,7 @@ For each one, the table records what it reads back, what it logs and what the ta
 
 ## The table
 
-"Before" is main at a95671764. "Now" is this change (D973).
+"Before" is main at 23a5429b7. "Now" is this change (D973).
 
 | # | Action | Path | Reads back (before → now) | Logs | The task / partner hears |
 |---|---|---|---|---|---|
@@ -49,7 +49,7 @@ as described.
 
 **Already read back:** rows 4, 8, 9, 10, 11 and 12.
 
-## What made the bug a two-Go failure (VERIFIED from the code at a95671764)
+## What made the bug a two-Go failure (VERIFIED from the code at 23a5429b7)
 
 - **The claim.** `takeStep` treated any ok result with a `ref` as an opened PR. Nothing upstream
   promised that `ref` was a PR: `ActionResult.ref` means "merge commit or PR URL", and a push puts

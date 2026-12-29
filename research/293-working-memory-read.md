@@ -22,7 +22,7 @@ author's Mem was read or written.
 - **F4 (DOCUMENTED, research/138 F2–F5).** The JSON shape (`parsed.focus_areas`, `briefing`,
   `awaiting_rulings`, `flags`, `date`) and a read's cost (seconds, Cloud). Not re-read on a live Mem.
 
-## 2. What was built (VERIFIED, the code at `b58d25cfa`)
+## 2. What was built (VERIFIED, the code at `73cc7478f`)
 
 - `packages/core/src/working-memory.ts`: read in the background on start and at most every 30 minutes,
   the persona's Space (the same `persona.mem.space` the partner's memory and thread searches use), never

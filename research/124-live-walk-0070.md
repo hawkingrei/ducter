@@ -13,7 +13,7 @@ one run only), **NOT RUN**.
 | | |
 |---|---|
 | Date | 2026-11-17, 21:35–22:00 (Asia/Shanghai) |
-| Build | main at 0.0.70 (`ef4e4e44`), `bun run packages/core/src/main.ts` from the worktree (local Bun 1.3.1) |
+| Build | main at 0.0.70 (`d25d7327`), `bun run packages/core/src/main.ts` from the worktree (local Bun 1.3.1) |
 | Homes | Home A: memory on, records reading on, `DUCTER_LOCALE` unset. Home B: `DUCTER_MEMORY=off`, `DUCTER_LOCALE=zh`. Both `DUCTER_PORT=7998`, a data folder under the session scratchpad, `DUCTER_PUSH_RELAY=off`, `DUCTER_BROWSER=0`, `DUCTER_IMESSAGE=off`; never `~/.ducter` or :7777 |
 | Models | Partner and tasks on Claude Code haiku (`DUCTER_PARTNER_MODEL=haiku`, `DUCTER_TASK_MODEL=haiku`); Codex not used |
 | Mem guard | `NMEM_CLI_PATH` pointed at a shim that logged every call, passed only read-only ones to the real `nmem` 0.10.119 (`--version`, `status`, `--help`, `bridge setup`, `bridge connections list`, `agents show`, `agents context show`) and refused everything else. Nothing was written to the real Mem (the shim's log shows each refused call) |

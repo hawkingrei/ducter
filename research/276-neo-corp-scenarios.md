@@ -14,7 +14,7 @@ is marked **RED**.
 **Status: exploration, not design.** No decision is proposed here. The author asked to explore
 deeply before fixing any design; the primitives and gaps below are hypotheses for that.
 
-**Method (2026-12-05).** Read: `motivation.md`'s new section (commit `a2dd913ff`, on the
+**Method (2026-12-05).** Read: `motivation.md`'s new section (commit `bcc5391d3`, on the
 `rc/0.1.177` branch at the time of writing), the tracker issue mem#12514 (`gh issue view`),
 [`design/auto.md`](../design/auto.md) §1–§6, §9, §11,
 `design/flow-repo/SPEC.md` (removed by D909) and the five example Autos in
@@ -23,7 +23,7 @@ deeply before fixing any design; the primitives and gaps below are hypotheses fo
 [`design/channels.md`](../design/channels.md) §1–§4 and §11,
 [`design/memory.md`](../design/memory.md) (headings and the Mem sections), D61 and D832 in
 [`design/decisions.md`](../design/decisions.md), and research 272 (nmem 0.10.129, read from help;
-on its own branch, commit `87af76b4e`, not yet on main). Prior context came from read-only
+on its own branch, commit `6daa769f0`, not yet on main). Prior context came from read-only
 `nmem --json m search` calls. Nothing was written to Mem, no Bridge mail was sent, nothing was run
 against any service. The team is described by role with invented first names; no real teammate's
 name or account appears.

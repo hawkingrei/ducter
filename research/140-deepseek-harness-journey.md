@@ -1,7 +1,7 @@
 # 139: DeepSeek Harness from install to a running task (D371)
 
 The trigger: the author installed **DeepSeek Harness.app** (0.2.2-rc.3, Electron) on his MacBook and
-signed in, and Ducter's Devices page didn't show it. 47a2e4aa added the app's own command folder to
+signed in, and Ducter's Devices page didn't show it. b493c23f added the app's own command folder to
 the PATH Ducter looks in; this note walks the whole journey after that, for the three users, and records
 what DeepSeek Harness actually ships. Read-only on the author's Mac (2026-11-18): the app bundle (its
 `app.asar` read by a small reader written for this, no code run from it), the shape of `~/.dsh` (names
@@ -34,7 +34,7 @@ install and four tiny live turns, described in §5. Nothing in `~/.dsh` or the a
 
 ## 2. Found by Ducter
 
-- **F6 (VERIFIED).** 47a2e4aa's folder entries (`/Applications`, `~/Applications`) make `whichNow("dsh")`
+- **F6 (VERIFIED).** b493c23f's folder entries (`/Applications`, `~/Applications`) make `whichNow("dsh")`
   find the app's copy on the widened PATH; OAR's own lookup reads the session env's PATH, so the
   runner resolves the same launcher with no `OAR_DSH_BIN` (§5).
 - **F7 (VERIFIED, code).** A worker re-widens its PATH every 5 s before its fingerprint, so an app

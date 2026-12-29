@@ -6,7 +6,7 @@ support windows now"): a heavy multi-agent user whose beefy machine is Windows w
 client off a Mac, and later a native Windows build of `apps/desktop` and 用电脑 / Use the computer
 there through cua-driver.
 
-**Method.** Code read at `3d3394779` (main, 0.1.105) in a scratch worktree. Third-party code read
+**Method.** Code read at `f7f5b4cfa` (main, 0.1.105) in a scratch worktree. Third-party code read
 only from the installed `node_modules` (OAR `@botiverse/oar` 0.138.1, pi-coding-agent 1.7.0;
 installed snapshots, which may trail their repos). Live facts from a real machine: **Windows 11 x64
 10.0.26200** ("thinkpad-amd"; Git for Windows 2.51.2, Node 24.11, WSL 2.6.3 with Ubuntu 24.04),
@@ -61,7 +61,7 @@ folder) and got no further.
 | `bun install` (Bun 1.4.4) in a fresh `git clone --depth 1` | 267 packages in 76 s, exit 0 (only change: `bun.lock` re-records `packages/cli` version 0.1.97 → 0.1.105, a stale lockfile, not a Windows issue) | VERIFIED |
 | `bun packages/cli/src/main.ts version` | `ducter 0.1.105 (dev, bun 1.4.4, win32-x64)` | VERIFIED |
 | `bun build --compile` **on Windows** | `ducter.exe`, 144.9 MB, 9.9 s; `ducter.exe version` runs | VERIFIED |
-| `DUCTER_TARGET=bun-windows-x64 sh packages/cli/build.sh` **on this Mac** (cross-compile; the release can stay on ubuntu) | `PE32+ executable (console) x86-64`, 144.9 MB, 7.7 s (first run downloads the Windows Bun runtime); copied over, it runs: `ducter 0.1.105 (3d3394779, bun 1.4.4, single binary, win32-x64)` | VERIFIED |
+| `DUCTER_TARGET=bun-windows-x64 sh packages/cli/build.sh` **on this Mac** (cross-compile; the release can stay on ubuntu) | `PE32+ executable (console) x86-64`, 144.9 MB, 7.7 s (first run downloads the Windows Bun runtime); copied over, it runs: `ducter 0.1.105 (f7f5b4cfa, bun 1.4.4, single binary, win32-x64)` | VERIFIED |
 | A **home** from source on Windows (`main.ts up --headless --no-desktop --port 7791 --data-dir …\home`, `DUCTER_SCRIPTED_MODEL=1`) | `/health` 200 after 3 s; `ducter pair --json` minted a code | VERIFIED (shallow: nothing beyond start and pair was exercised) |
 | The **cross-compiled** `ducter.exe worker http://127.0.0.1:7791 --code … --name win-probe` | "win-probe joined Ducter", "Connected … as win-probe"; the home's `ducter devices --json`: `{"name":"win-probe","kind":"worker","platform":"win32-x64","computer":"thinkpad-amd","awake":true}`; it wrote `worker.json` and `updates\alive.json` | VERIFIED |
 | `git worktree add` through the runner's own `planPlace` + `provisionPlace` on a scratch repo | worktree at `…\data\ducter\worktrees\my-repo\task-tprobe1` on `ducter/task-tprobe1`, files checked out | VERIFIED |

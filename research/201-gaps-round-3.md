@@ -1,6 +1,6 @@
 # 201 · Gaps, round 3: after 0.1.9 (D447–D459), the references refreshed, the next ten
 
-Date: 2026-11-21, on main at `1b95e589` (0.1.9). Follows research/184 and research/194. Read:
+Date: 2026-11-21, on main at `069d7c7c` (0.1.9). Follows research/184 and research/194. Read:
 `motivation.md`, research/184, research/194 (and their private names), `design/decisions.md`
 D446–D459, `design/todo.md`, research/195–199, and the partner eval results in
 `packages/partner/eval/results/`. Outside: a fresh read-only clone of the open agent app (its docs

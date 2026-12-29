@@ -2,7 +2,7 @@
 
 For D453. The author, 2026-11-21: 「我觉得持续给出主动的不要怕我不回应、寂寞是自然的，毕竟你不能获得全部背景和
 上下文，但是哪怕有 1/20 的消息我回复就是很 aha moment 了其实，这是我的观察，你要第一性原理思考我们整个 proactive
-机制的设计和我们的动机做相应的设计和决策才行」. Read 2026-11-21: Ducter's code on `main` at e707d844
+机制的设计和我们的动机做相应的设计和决策才行」. Read 2026-11-21: Ducter's code on `main` at 959d822c
 (`packages/core/src/proactive/`, `task-sources/pile.ts`, web `finds.tsx` and `store.ts`, Mac `finds.go`,
 `onhand.go`, `store.go`), and the author's home `hel`, read-only (one python script per run, sqlite opened
 `mode=ro`, two JSON state files opened for reading, the script removed after; counts and kinds only, no

@@ -1,6 +1,6 @@
 # 166 · Your own small apps: what others do, what the author already does, and what this codebase allows
 
-Date: 2026-11-20, on main at `22951b22` (0.0.96). Feeds D405 (`design/apps.md`). Closes the research
+Date: 2026-11-20, on main at `eeff866f` (0.0.96). Feeds D405 (`design/apps.md`). Closes the research
 half of research/162 gap #5 ("Nothing he makes with it stays as his own small app").
 
 Tags: **VERIFIED** = read in Ducter's code at this commit, in hel's Log (read only), or run here;

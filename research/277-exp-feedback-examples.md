@@ -149,7 +149,7 @@ removal only), 13 harmless (7 touch an example's subject without going against i
 labelled against all of its Auto's 13–14 examples (338 holding pairs, 22 breaking, a few marked
 unsure and left out). Round 1's five false alarms are kept as judge cases. Three full runs on haiku:
 4,853 calls, about $1.23, 75 minutes. Results: `results/2026-12-05-exp-examples-haiku-round2.md`
-(round 1's file was made by the script as it stood at commit `5db8f6aaa`).
+(round 1's file was made by the script as it stood at commit `667db1216`).
 
 ### Before and after (VERIFIED; round 2 cells are mean (min–max) over 3 runs)
 

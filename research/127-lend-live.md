@@ -12,7 +12,7 @@ one run only), **NOT RUN**.
 | | |
 |---|---|
 | Date | 2026-11-18, 10:35–10:54 (Asia/Shanghai) |
-| Home | main at 0.0.76 (`f530eead`) from a worktree, `ducter up --headless` with `DUCTER_HOST=0.0.0.0`, `DUCTER_PORT=7801`, a data folder under the session scratchpad, `DUCTER_MEMORY=off`, `NMEM_CLI_PATH` at a shim that refused every call, `DUCTER_PUSH_RELAY=off`, `DUCTER_BROWSER=0`, `DUCTER_IMESSAGE=off`; never `~/.ducter`, :7777, hel or the author's machines. Restarted twice from the same folder to pick up the fixes below |
+| Home | main at 0.0.76 (`e46d5daa`) from a worktree, `ducter up --headless` with `DUCTER_HOST=0.0.0.0`, `DUCTER_PORT=7801`, a data folder under the session scratchpad, `DUCTER_MEMORY=off`, `NMEM_CLI_PATH` at a shim that refused every call, `DUCTER_PUSH_RELAY=off`, `DUCTER_BROWSER=0`, `DUCTER_IMESSAGE=off`; never `~/.ducter`, :7777, hel or the author's machines. Restarted twice from the same folder to pick up the fixes below |
 | Network | the Mac on a home LAN (a private 10.x address); the VMs reach it through colima's NAT. No proxy was needed |
 | VMs | colima 0.10.3, `--vm-type vz`, Ubuntu 24.04.4 LTS aarch64, profiles `ducter-lend-check` (normal user, systemd user manager with linger already on in colima's image) and `ducter-lend-check-root` (the line under `sudo -i`). Both deleted afterwards |
 | Client | a 20-line WebSocket client sending the web app's own frames (`hello`, `lend_code`, `rename_device`, `task_new`, `devices`); `ducter say` / `tail` / `status` against the scratch home |

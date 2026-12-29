@@ -1,6 +1,6 @@
 # 185 · One errand to the checkout: what exists, what broke, what the fixture shows
 
-Date: 2026-11-21, on main at `b054bae8`. Feeds D436 (`design/errand.md`). Follows research/184 #1
+Date: 2026-11-21, on main at `4f778eef`. Feeds D436 (`design/errand.md`). Follows research/184 #1
 and research/162 #2. Read: `design/{computer-use,autofill,did,where,system}.md`, the browser code
 (`packages/core/src/browser/`, `packages/core/src/saved/fill.ts`, `packages/runner/src/browser.ts`),
 research/162's evidence from hel (read then, not again), and the private notes on the reference app

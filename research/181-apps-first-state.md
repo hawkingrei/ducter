@@ -1,6 +1,6 @@
 # 181 · An app's first state, its things in its data, and the loop walked
 
-Date: 2026-11-20, on main at `a1e259f8` (D422 and D428 merged). Feeds D431 (`design/apps.md`).
+Date: 2026-11-20, on main at `fcf636e2` (D422 and D428 merged). Feeds D431 (`design/apps.md`).
 Follows research/174 (D422).
 
 Tags: **VERIFIED** = read in Ducter's code or run here; **INFERRED** = judgment. No people rated

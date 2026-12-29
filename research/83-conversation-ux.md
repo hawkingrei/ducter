@@ -7,7 +7,7 @@ Surfaces: the Mac app (`apps/desktop`, Go on MyGo 0.8.3: `views/conversation.go`
 `reply.go`), and the web client (`apps/web`), which is also the iPhone app (WKWebView,
 `apps/ios/Ducter/WebShell.swift`), the Android app (WebView) and any browser, narrow or wide.
 
-Tags: **VERIFIED** read in the code at `0b03d748` or seen in a screenshot (`.shots/conversation-ux/`);
+Tags: **VERIFIED** read in the code at `2e5950ad` or seen in a screenshot (`.shots/conversation-ux/`);
 **DOCUMENTED** from the apps' public behaviour; **INFERRED** reasoning, not measured.
 
 ## 1. First principles

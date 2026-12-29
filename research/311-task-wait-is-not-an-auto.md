@@ -23,7 +23,7 @@ End by default in 23 hours) while #13279 had /lgtm and was still waiting for Tid
 | 169698 07:48:55 | **The stall ask** `d_7d7f18f636` 「…这一轮说做完了。结束它吗？」 (`keep.ask: "stall"`, Go = End at 2026-12-11 07:48). |
 | 169935 07:55:18 | The author works around it: `keep_edit until` 「等 pr 倍 tide 合并」. |
 
-## 2. The cause, in code (VERIFIED, `origin/main` a95671764)
+## 2. The cause, in code (VERIFIED, `origin/main` 23a5429b7)
 
 1. **`loops.ts` reads a re-armed wait as rounds.** In `onEvent` for an armed waiter:
    `if (!s && !firedSeen.has(taskId) && !repeatsIn(brief) && !keepsGoing(taskId)) return; s = start(…, firedSeen ? "rounds" : "brief")`.

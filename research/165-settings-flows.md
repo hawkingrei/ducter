@@ -1,6 +1,6 @@
 # 165 · The fourth Settings pass: the flows, and the phone (D404)
 
-**Date:** 2026-11-20. **Build:** main at `22951b22` (0.0.96) plus this branch. **Brief (the author):**
+**Date:** 2026-11-20. **Build:** main at `eeff866f` (0.0.96) plus this branch. **Brief (the author):**
 "每一个设置页面的打磨和 flow/视觉设计，我们要让人爱不释手，充满情绪价值，无比好用顺滑优雅". The third pass
 (D399, research/163) fixed every pane's static layout at the author's real counts. No pass had walked what
 happens *after a tap*, or the phone. This one walks each pane's flows end to end and the phone's targets.

@@ -21,7 +21,7 @@ proactive 机制和第一性原理思考的应该有的东西了么？"), answer
 
 # Part A. Proactive help, from first principles
 
-## 1. Where we are, honestly (VERIFIED 2026-11-10, this branch at `5ea4537`)
+## 1. Where we are, honestly (VERIFIED 2026-11-10, this branch at `0450367`)
 
 The broker is real and safe. **Nothing proactive exists.** After the author added oo, Ducter
 reads his accounts only when he asks; it never looks on its own, never says anything first, and

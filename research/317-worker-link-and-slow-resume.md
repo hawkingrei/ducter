@@ -10,7 +10,7 @@ a security boundary?
 `lsof -p` on the worker and its Codex app-server (process tables only; nothing under `~/.codex` was
 opened, listed or run), `pmset -g log`, the worker's LaunchAgent plist. On hel: the Log through
 `/tmp/dq.py` (read-only SQLite), `journalctl` for `ducter` and `caddy`, the Caddyfile, `caddy version`.
-Code: this repo at `262c4253b` and `@botiverse/oar` 0.141.3 as installed. Small experiments in a
+Code: this repo at `446894d43` and `@botiverse/oar` 0.141.3 as installed. Small experiments in a
 scratch folder with Bun 1.4.2 (a local `Bun.serve` and `WebSocket`, nothing else). Nothing live was
 restarted or changed.
 

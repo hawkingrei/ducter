@@ -17,7 +17,7 @@
 > This note builds on research/266 and D829 (a Keep's rules in a repository file, `keep/1`, read one
 > way by the keeper home). Facts about `ant apply` (its lockfile, `--dry-run`, `--force`, `--prune`)
 > are cited from research/266 §1 as F8–F10. Ducter facts were read in this tree (`origin/main`
-> a01b6e4, 2026-12-04). Labels: **VERIFIED** (read in code or a design note today), **DOCUMENTED**
+> 7c91adf, 2026-12-04). Labels: **VERIFIED** (read in code or a design note today), **DOCUMENTED**
 > (a vendor page or a design note says so), **INFERRED** (judgment).
 
 ## 0. The answer in one screen

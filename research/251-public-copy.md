@@ -1,7 +1,7 @@
 # 251: The public words: what regressed in the README and on ducter.ai, and the fix
 
 2026-11-29. Research and writing only: nothing in `README.md`, `apps/site` or `docs/` is changed by
-this report. Read on `main` at `3d3394779` (0.1.105) in the worktree `cc-readme`.
+this report. Read on `main` at `f7f5b4cfa` (0.1.105) in the worktree `cc-readme`.
 
 **The author's complaint (2026-11-29):** the README and the website have regressed badly. Their words
 have drifted from Ducter's core value and advantages. The README lost its whole-product screenshot and
@@ -10,9 +10,9 @@ of the website's docs.
 
 **Sources read:** `motivation.md` (twice), `design/positioning.md` (D414, D558), `design/principles.md`,
 `design/site.md`, `design/product-model.md` (glossary rows for Tasks), `README.md` now and at
-`d00e237da` (2026-11-09), `68149c93b` (D558, 2026-11-25) and `fb4f3cf94^`/`fb4f3cf94` (D641,
+`1181bb88e` (2026-11-09), `b24b40c14` (D558, 2026-11-25) and `8e69da97e^`/`8e69da97e` (D641,
 2026-11-27), `apps/site/src/pages/index.astro` and `src/lib/{agents,docs}.ts`, the site diffs of
-`6fc27e540` (D629), `1d5a83808` (0.1.97), `506904b57` (D637) and `c80127ec5` (D639), `docs/README.md`
+`7f69eb84f` (D629), `9d48509f9` (0.1.97), `f6d643b9b` (D637) and `3040da495` (D639), `docs/README.md`
 and the docs pages each claim leans on. The live site was not fetched; what it shows is read from
 the source that builds it (DOCUMENTED, not VERIFIED in a browser).
 
@@ -89,7 +89,7 @@ Each part is marked **CORE** (it says the anchor), **FEATURE** (a true fact that
 **DILUTES** (a roster, a spec, a hedge, a repeat, or a claim any agent tool could make) or **WRONG**
 (stale or inaccurate today).
 
-### 2.1 README.md today (VERIFIED, `main` at `3d3394779`)
+### 2.1 README.md today (VERIFIED, `main` at `f7f5b4cfa`)
 
 | Section / sentence | Verdict | Why; which change introduced it |
 |---|---|---|
@@ -101,7 +101,7 @@ Each part is marked **CORE** (it says the anchor), **FEATURE** (a true fact that
 | **Why it's different** (three bullets) | DILUTES | **D641**. The bullets are "one partner, not a wall of sessions", "uses the agents you already pay for" and "runs where you do". The first is CORE but thin. The second and third are what any self-hosted agent manager says. Missing are the things only Ducter has: the attention design (A1: defaults, silence, How I know), the personal half (A2), memory and identity (A5), and the character (A6). "It doesn't sell you another model" is a defensive hedge. |
 | **Install** (Mac, Linux + `ducter tailscale` / `ducter domain`, iPhone, Android, "With your AI agent", source) | FEATURE, too long here | **D641** moved the whole install walkthrough above the value. The ducter.ai/start page and `/docs/install` already carry it (site.md §/start). |
 | **What runs where** (five-row platform table + remote-access paragraph) | DILUTES | A spec sheet: platforms, processors, Tailscale/Cloudflare paths. It is useful in `/docs/install` and `/download`, not in the README's top half. Came in with D558 ("Where you use it"), moved up by D641. |
-| **The agents it drives** ("Can be your partner: …", "Take any task, but never the partner: …", "Only when you ask for them by name: …") | DILUTES (worst) | **D641** imported the site's three-tier roster (**D629** `6fc27e540`; then Cursor in `1d5a83808`, Dim in **D637** `506904b57`) as its own README section. Ten names in three tiers explain how Ducter sorts agents, not why a reader should care. The value ("signed in as you, on your plan, no second bill, move a task to another agent, your partner and memory stay") is gone. |
+| **The agents it drives** ("Can be your partner: …", "Take any task, but never the partner: …", "Only when you ask for them by name: …") | DILUTES (worst) | **D641** imported the site's three-tier roster (**D629** `7f69eb84f`; then Cursor in `9d48509f9`, Dim in **D637** `f6d643b9b`) as its own README section. Ten names in three tiers explain how Ducter sorts agents, not why a reader should care. The value ("signed in as you, on your plan, no second bill, move a task to another agent, your partner and memory stay") is gone. |
 | **What it can reach** (six bullets with link text) | DILUTES | **D641** turned D558's twelve clay-art cards (a two-column `<table>` with `apps/site/public/art/*` objects) into six text bullets, merging pairs (browser + Mac apps; errands + calls; memory + small apps). This removed the last of the clay identity from the README: it now has **zero** clay art. |
 | "Only what you turn on. Anything that sends, pays … waits for your **Go**." | CORE, but repeated | The same promise appears in *Why*, *What it can reach*, *How it goes*, *Under the hood* and *Privacy*: five times. |
 | **How it goes** (three-row table) | CORE | D558 put it second, right after the hero. **D641** moved it to seventh, after Install, platforms, agents and reach. It is the clearest picture of A1 and A3 in the whole README. |
@@ -111,7 +111,7 @@ Each part is marked **CORE** (it says the anchor), **FEATURE** (a true fact that
 | Design-first sentence with links to `design/` | FEATURE | Fine for builders. |
 | **Privacy and self-hosting** | CORE + FEATURE | Good content; the notification-relay paragraph is honest. Fourth and fifth repeat of the Go promise. |
 | "Ducter is Apache 2.0 … nobody can wind it down for you (why it exists)" | CORE | Keep; it is the motivation's third reason in one line. |
-| **Docs** (links to `docs/*.md`) | WRONG target | Every user-docs link (≈25 in the file) points at repo Markdown, which renders on GitHub without the site's sidebar, search order, Copy buttons or working cross-links. This has been true since the first README (`d00e237da`); D558 put the site links in the header but left the body alone, and **D641** multiplied the repo links (Install, phone, devices, add-a-computer, accounts, calls …). The site serves every `docs/x.md` at `https://ducter.ai/docs/x` (VERIFIED: `docHref` in `apps/site/src/lib/docs.ts`; every page in `docs/` has an `order`, so all are published). |
+| **Docs** (links to `docs/*.md`) | WRONG target | Every user-docs link (≈25 in the file) points at repo Markdown, which renders on GitHub without the site's sidebar, search order, Copy buttons or working cross-links. This has been true since the first README (`1181bb88e`); D558 put the site links in the header but left the body alone, and **D641** multiplied the repo links (Install, phone, devices, add-a-computer, accounts, calls …). The site serves every `docs/x.md` at `https://ducter.ai/docs/x` (VERIFIED: `docHref` in `apps/site/src/lib/docs.ts`; every page in `docs/` has an `order`, so all are published). |
 | **Contributing**, Mem licence offer, **License** | FEATURE | Fine. |
 
 **Shape, in numbers (VERIFIED, by reading):** D558's README reached *How it goes* in its first screen
@@ -132,7 +132,7 @@ The site regressed less than the README: D558's structure is intact. The drift i
 | Ducter is for you if / Before–With | CORE; one WRONG word | "On hand shows every task" → people see **Tasks**. |
 | For the rest of your day, "It looks out for you" | CORE; one WRONG fact | "Each morning it brings you **at most three things**". The default setting is **Whenever useful**: the first three in full, the rest under **A few more**, up to six (DOCUMENTED, `docs/accounts.md:138–141`). "At most three" is true only of **Up to 3 a day**. |
 | On your computers (lede, Isles, stickers) | CORE + FEATURE | Keep. |
-| Everything it can reach → **The AI agents you have** | DILUTES (worst on the site) | **D629** (`6fc27e540`) changed this card from "Claude Code, Codex, pi and DeepSeek Harness, signed in as you, on the plans you already pay for" plus one coin row into ten coins in two sized rows and a three-tier sentence. `1d5a83808` added Cursor and **D637** added Dim. The card now teaches a taxonomy ("can be your partner … take any task … only when you ask for them by name") and no longer says the value. |
+| Everything it can reach → **The AI agents you have** | DILUTES (worst on the site) | **D629** (`7f69eb84f`) changed this card from "Claude Code, Codex, pi and DeepSeek Harness, signed in as you, on the plans you already pay for" plus one coin row into ten coins in two sized rows and a three-tier sentence. `9d48509f9` added Cursor and **D637** added Dim. The card now teaches a taxonomy ("can be your partner … take any task … only when you ask for them by name") and no longer says the value. |
 | Reach → **Your chat apps** | DILUTES | "Feishu and Lark are direct messages only" (D629). **D639** removed that fact from the chat strip precisely because `/docs/chat-apps` says it, but left it in this card. |
 | Reach → **One memory, and your other agents** | Unverified claim | "the agents you open yourself can hand it work" is Bridge, whose live trial is still open (AGENTS.md Build state). |
 | Reach → the other nine cards | CORE/FEATURE | Accurate today (DOCUMENTED in the linked docs). Share is now iPhone and Android (`docs/pictures.md:37`). |
@@ -145,7 +145,7 @@ The site regressed less than the README: D558's structure is intact. The drift i
 
 ### 2.3 The five biggest regressions
 
-1. **The whole-product hero is gone from the README** (D641, `fb4f3cf94`). The image that showed the
+1. **The whole-product hero is gone from the README** (D641, `8e69da97e`). The image that showed the
    conversation, a result with its proof, a question with a default, and the same question on a
    phone became a crop of the Tasks board. `.github/readme/` was deleted. The README no longer shows
    what talking to Ducter is like, or that it is on your phone.

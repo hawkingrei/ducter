@@ -1,6 +1,6 @@
 # 173 · Task-aware: one message, many pieces of work, and the to-dos that come from elsewhere
 
-Date: 2026-11-20, on main at `53c60669` (0.1.1; hel runs the same build). Proposal stage: nothing
+Date: 2026-11-20, on main at `e72dd4b4` (0.1.1; hel runs the same build). Proposal stage: nothing
 here is decided or built, and no `Dn` is recorded. Asked by the author after watching a reference
 product's demo whose pitch is: *you don't create tasks any more; you say what you need, agents split
 it, take it and close it out, each task with its own conversation, all under your one message.*

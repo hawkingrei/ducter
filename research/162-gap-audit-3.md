@@ -1,6 +1,6 @@
 # 162 · Gap audit, third round: the motivation's promises after 0.0.89–0.0.93, read against the author's own week
 
-Date: 2026-11-19, on main at `04249066` (0.0.93). Follows research/100 and research/150. This round
+Date: 2026-11-19, on main at `25458bf3` (0.0.93). Follows research/100 and research/150. This round
 does what research/150 could not: it reads the author's real home (hel) read-only
 (`file:/root/.ducter/ducter.db?mode=ro`, plus file listings and key names of `~/.ducter/*.json`,
 never values), so every gap below starts from something that happened to him in the last three days
@@ -14,7 +14,7 @@ an outside product's own docs; **INFERRED** = judgment.
 
 ## 0. What hel is and what the author did there (VERIFIED, hel's Log)
 
-- hel runs **0.0.92** (`ducter --version`: `0.0.92 (e35b80f, bun 1.4.4, linux-x64)`), auto-update
+- hel runs **0.0.92** (`ducter --version`: `0.0.92 (3220d3a, bun 1.4.4, linux-x64)`), auto-update
   on. So D381–D394 are on hel; **D388, D391, D395, D396 and D398 (0.0.93) are not yet**.
 - The Log: 28,438 events since 2026-11-09. In the three days: 38 messages from the author (20 from
   the Mac app, 16 from the phone, 2 through iMessage), 95 partner messages, 15 tasks opened, 29

@@ -1,6 +1,6 @@
 # 192 · Settings, round two: delight and flow, pane by pane (D445)
 
-**Date:** 2026-11-21. **Build:** main at `e4b243c6` (0.1.6) plus this branch. **Brief (the author):**
+**Date:** 2026-11-21. **Build:** main at `871413f2` (0.1.6) plus this branch. **Brief (the author):**
 每一个设置页面的打磨和 flow/视觉设计，我们要让人爱不释手，充满情绪价值，无比好用顺滑优雅. D432 (research/182)
 fixed shapes and loading; this round is about how each pane feels while a person uses it: friction in the
 flows, and whether a pane *shows* what a setting does for them (D43) rather than saying it.

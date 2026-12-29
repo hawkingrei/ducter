@@ -1,6 +1,6 @@
 # 161 · The third Settings pass: every pane at the author's real counts (D399)
 
-**Date:** 2026-11-19. **Build:** main at `04249066` (0.0.93) plus this branch. **Brief (the author):**
+**Date:** 2026-11-19. **Build:** main at `25458bf3` (0.0.93) plus this branch. **Brief (the author):**
 "每一个设置页面的打磨和 flow/视觉设计，我们要让人爱不释手，充满情绪价值，无比好用顺滑优雅". What slipped
 through before was what tidy fixtures never show: on 0.0.91 Settings › Partner squeezed **用哪个模型**
 to one character a line with Codex's real six models (fixed in 0.0.93, D390), and Devices was a wall of

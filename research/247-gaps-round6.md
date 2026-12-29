@@ -1,6 +1,6 @@
 # 247 · Gap analysis, round 6: what 0.1.99–0.1.102 settled, the aha without a judge, and the lines that still lie
 
-Date: 2026-11-29, on `dsh-gaps6` at `712a9c3ba` (the 0.1.102 release candidate; 0.1.99, 0.1.100 and
+Date: 2026-11-29, on `dsh-gaps6` at `e03655521` (the 0.1.102 release candidate; 0.1.99, 0.1.100 and
 0.1.101 shipped). Follows research/235 (round 4, 0.1.84) and research/243 (round 5, 0.1.98). The
 author's standing ask, in their words: 「参考 cindy 等项目仔细对比我们的 motivation，野心，哪里有高优先级
 还没做的事情」 — compare Ducter against the reference projects and `motivation.md`, and find the
