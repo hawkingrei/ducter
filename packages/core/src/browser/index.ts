@@ -1,6 +1,6 @@
 // Ducter's own browser (D151): installed on one tap, held by the main process, driven by Ducter's
 // browser tools, signed into by the user through a live view, with a Sites list.
-import { unfencedHere } from "./run.ts";
+import { askHere, type BrowserAsk } from "./run.ts";
 import type { DucterBrowserPort, LogStore, TaskRegistry } from "@ducter/protocol/src/internal.ts";
 import type { CoreMcpHub } from "../mcp.ts";
 import { installChrome, setupTrouble, type InstallResult, type InstallStep } from "./chrome.ts";
@@ -24,7 +24,7 @@ export type BrowserSetup =
   | { state: "missing" }
   | { state: "installing"; step?: InstallStep }
   /** The image, on a system that can't fence Chrome in: it waits for the person's second tap (run.ts). */
-  | { state: "unfenced" }
+  | { state: BrowserAsk }
   | { state: "deps"; command: string; why?: "sandbox" | "image" }
   | { state: "failed"; message: string };
 
@@ -53,7 +53,7 @@ export interface DucterBrowserOptions extends HostOptions {
   decisions: LiveDeps["decisions"];
   persona: string;
   /** Test seam: the installer. It is given the install's AbortSignal, so a fake can stop too. */
-  unfenced?: () => boolean;
+  ask?: () => BrowserAsk | undefined;
   installer?: (signal?: AbortSignal) => Promise<InstallResult>;
   /** D157: the paired workers, whose own Ducter browser the main drives over their socket. */
   workers?: () => WorkerLinks | undefined;
@@ -120,7 +120,8 @@ export function createDucterBrowser(o: DucterBrowserOptions): DucterBrowser {
 
   const setup = (): BrowserSetup => {
     if (installing) return { state: "installing", ...(step ? { step } : {}) };
-    if (o.unfenced?.() ?? unfencedHere(o.dataDir)) return { state: "unfenced" };
+    const ask = o.ask ? o.ask() : askHere(o.dataDir);
+    if (ask) return { state: ask };
     const found = host.find();
     if (found) return { state: "ready", version: found.version ?? "system" };
     if (last && !last.ok) return setupTrouble(last);
@@ -158,6 +159,8 @@ export function createDucterBrowser(o: DucterBrowserOptions): DucterBrowser {
       const why =
         s.state === "installing"
           ? "Ducter is installing its browser on this device right now; try again in a minute"
+          : s.state === "experiment"
+            ? "browsing in Ducter's container is an experiment nobody independent has checked, so it stays off until the person reads that on this computer's card in Devices (Browse the web, 上网) and turns it on themselves"
           : s.state === "unfenced"
             ? "this system can't hold Ducter's browser apart from what Ducter keeps in this container, so it stays off until the person reads that on its card in Devices (Browse the web, 上网) and turns it on themselves"
           : s.state === "deps"

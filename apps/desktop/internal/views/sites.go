@@ -47,14 +47,18 @@ func (a *App) ducterBrowserTrouble(c *ui.Context, dv *protocol.DeviceView, ab *p
 	case "browser_deps", "browser_sandbox", "browser_image":
 		a.reasonLine(c, a.L.T("ability.reason."+ab.Reason))
 		a.commandBoxSized(c, ab.Detail, 12)
-	case "browser_unfenced":
+	case "browser_experiment", "browser_unfenced":
 		a.reasonLine(c, a.L.T("ability.reason."+ab.Reason))
 		if dv.State != protocol.DeviceAwake {
 			return
 		}
 		req := protocol.AbilityReq{T: "ability", Device: dv.ID, Ability: protocol.AbilityWeb}
 		ui.Row(c).Gap(t.S2).AlignItems(ui.Center).Children(func() {
-			if a.buttonFor(c, a.L.T("ability.anyway"), a.L.T("ability.web"), btnSecondary, t.ControlMD, t.Surface) {
+			yes := "ability.turnOn"
+			if ab.Reason == "browser_unfenced" {
+				yes = "ability.anyway"
+			}
+			if a.buttonFor(c, a.L.T(yes), a.L.T("ability.web"), btnSecondary, t.ControlMD, t.Surface) {
 				on := req
 				on.On, on.Anyway = true, true
 				a.send(on)

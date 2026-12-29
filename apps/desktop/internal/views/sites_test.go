@@ -51,9 +51,9 @@ func TestServerBrowseTheWeb(t *testing.T) {
 		t.Errorf("Try again sent %#v", *sent)
 	}
 
-	// In a container, waiting for a second yes or a newer image: off (+ 上网), never drawn as failed, also
+	// In a container, waiting for the person's yes or a newer image: off (+ 上网), never drawn as failed, also
 	// after the server's answer to the first tap; the note has the way on, and the way back.
-	for _, reason := range []string{"browser_unfenced", "browser_image"} {
+	for _, reason := range []string{"browser_experiment", "browser_unfenced", "browser_image"} {
 		app, sent, tt := devicesApp(t, i18n.EN, protocol.DeviceAbility{ID: "web", State: "unavailable", Reason: reason, Where: "ducter", Detail: "docker compose pull"})
 		look := func(state string) chipLook {
 			dv := app.S.Devices[0]
@@ -70,13 +70,14 @@ func TestServerBrowseTheWeb(t *testing.T) {
 		if got := look("unavailable"); got != chipAdd {
 			t.Errorf("%s: the chip looks %v, not as when off", reason, got)
 		}
-		if reason != "browser_unfenced" {
+		yes := map[string]string{"browser_experiment": "Turn it on", "browser_unfenced": "Turn it on anyway"}[reason]
+		if yes == "" {
 			continue
 		}
 		if got := look("off"); got != chipAdd {
 			t.Errorf("left off: the chip looks %v", got)
 		}
-		if err := tt.Click("Turn it on anyway"); err != nil {
+		if err := tt.Click(yes); err != nil {
 			t.Fatal(err)
 		}
 		if req, ok := lastSent[protocol.AbilityReq](*sent); !ok || !req.On || !req.Anyway {

@@ -69,8 +69,8 @@ describe("the character sheet (D161)", () => {
     ]);
     expect(chipsFor(dev({ state: "asleep", abilities: [{ id: "web", state: "off" }] }))).toEqual([{ id: "web", look: "off" }]);
     expect(chipsFor(dev({ abilities: [{ id: "web", state: "unavailable", where: "ducter", reason: "browser_deps" }] }))).toEqual([{ id: "web", look: "fail" }]);
-    // In a container, waiting for a second yes or a newer image: off, never the pink of a failure.
-    for (const reason of ["browser_unfenced", "browser_image"] as const) {
+    // In a container, waiting for the person's yes or a newer image: off, never the pink of a failure.
+    for (const reason of ["browser_experiment", "browser_unfenced", "browser_image"] as const) {
       const abilities = [{ id: "web", state: "unavailable", where: "ducter", reason }] as any;
       expect(chipsFor(dev({ abilities }))).toEqual([{ id: "web", look: "add" }]);
       expect(chipsFor(dev({ state: "asleep", abilities }))).toEqual([{ id: "web", look: "off" }]);

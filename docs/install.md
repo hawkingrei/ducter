@@ -416,9 +416,13 @@ For the log in Chinese and your own time zone, add
 `environment: { DUCTER_LOCALE: zh, TZ: Asia/Shanghai }` under `ducter:`. The commands on this page work with
 `docker compose exec ducter` in front, such as `docker compose exec ducter ducter pair`.
 
-**Browsing the web** works here too: tap **+ Browse** on this computer's card in **Your devices**. Ducter
-downloads its own Chrome into your folder once (about 210 MB, 420 MB unpacked), so it is still there after an
-update. The container needs no extra rights for it; [what keeps it apart, and what doesn't](devices.md#browsing-the-web-on-a-server).
+**Browsing the web (experimental)** works here too, and is off until you turn it on. Tap
+**+ Browse (experimental)** on this computer's card in **Your devices**: it asks once, then downloads its own
+Chrome into your folder (about 210 MB, 420 MB unpacked), so it is still there after an update. Ducter keeps
+Chrome apart from the sign-ins, keys and conversation it holds here, but nobody independent has checked that
+protection yet. The sites you sign in to in it and your home network are not covered. On a system before Linux
+5.13 nothing is, and it says so. Tap it again to turn it off.
+[What is protected, and what isn't](devices.md#browsing-in-a-container-experimental).
 
 What a container can't do: use your Mac's apps, your own Chrome or iMessage.
 Over a plain `http://` address, notifications and voice stay off in the browser. Don't open port 7777 to

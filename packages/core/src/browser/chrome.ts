@@ -10,7 +10,7 @@
 //      a normal user it says the one `sudo apt-get install` line to run. The container image
 //      carries them, so there the way to more is a newer image;
 //   4. one headless start that answers CDP, then installed.json records it.
-import { unfencedYes } from "./unfenced-yes.ts";
+import { containerYes, type YesTo } from "./container-yes.ts";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -332,8 +332,8 @@ export interface LaunchOptions {
   platform?: string;
   /** Show a window (debugging on a Mac); default headless. */
   headed?: boolean;
-  /** The person said yes to a Chrome with the container as its only wall (run.ts). */
-  bare?: boolean;
+  /** What the person said yes to in Ducter's container (container-yes.ts); none: Chrome doesn't start there. */
+  yes?: YesTo | undefined;
   /**
    * D840: this computer's Exit, as stored on it: a proxy for every site (`--proxy-server`) or
    * only the listed ones (a `data:` PAC), plus the WebRTC policy. Never a password: a proxy
@@ -422,6 +422,7 @@ export async function quitStale(profileDir: string, exec: Exec = defaultExec, he
 
 /** Start Chrome on a profile and wait for its DevTools endpoint (a fresh DevToolsActivePort). */
 export async function launchChrome(o: LaunchOptions, timeoutMs = 20_000): Promise<Launched> {
+  if (inImage() && !o.yes) throw new Error("Ducter's browser in its container is an experiment and nobody has turned it on: Browse the web (上网) on this computer's card in Devices asks");
   mkdirSync(o.profileDir, { recursive: true, mode: 0o700 });
   await quitStale(o.profileDir);
   const portFile = join(o.profileDir, "DevToolsActivePort");
@@ -430,7 +431,7 @@ export async function launchChrome(o: LaunchOptions, timeoutMs = 20_000): Promis
   // In the image's fence it saves downloads to a folder of its own (downloads.ts).
   const downloads = inImage() && chromeWall({ root: o.root }) === "fence" ? downloadsOf(o.profileDir) : undefined;
   if (downloads) mkdirSync(downloads, { recursive: true, mode: 0o700 });
-  const run = chromeRun(o.chrome, chromeArgs(o), { root: o.root, write: [o.profileDir, ...(downloads ? [downloads] : [])], bare: o.bare });
+  const run = chromeRun(o.chrome, chromeArgs(o), { root: o.root, write: [o.profileDir, ...(downloads ? [downloads] : [])], bare: o.yes === "none" });
   const proc = Bun.spawn(run.argv, { ...(run.env ? { env: run.env } : {}), stdout: "ignore", stderr: Bun.file(`${o.profileDir}.log`), stdin: "ignore" });
   const until = Date.now() + timeoutMs;
   const { parseActivePort } = await import("./cdp.ts");
@@ -454,7 +455,7 @@ export async function checkChrome(chrome: string, dataDir: string, platform: str
   rmSync(profileDir, { recursive: true, force: true });
   let launched: Launched | undefined;
   try {
-    launched = await launchChrome({ chrome, profileDir, platform, root: process.getuid?.() === 0, bare: unfencedYes(dataDir) });
+    launched = await launchChrome({ chrome, profileDir, platform, root: process.getuid?.() === 0, yes: containerYes(dataDir) });
     const { connectCdp } = await import("./cdp.ts");
     const cdp = await connectCdp(launched.wsUrl);
     const v = await cdp?.send("Browser.getVersion").catch(() => undefined);

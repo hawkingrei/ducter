@@ -13,7 +13,7 @@ interface Opts {
   target: Target;
   json: boolean;
   rest: string[];
-  /** ability add browser --anyway: they read what it means and go on. */
+  /** ability add browser --anyway: in Ducter's container, they read what it means and go on. */
   anyway?: boolean;
   /** Test seam. */
   conn?: Conn;
@@ -58,8 +58,8 @@ export async function cmdAbility(o: Opts): Promise<number> {
     c.send({ t: "ability", device: "local", ability: "web", on: verb === "add", ...(o.anyway ? { anyway: true } : {}) });
     const r = await c.next(isFrame("ability_result"), 30_000);
     if (!r?.ok) {
-      if (r?.reason === "browser_unfenced") {
-        console.log(o.t("ability.unfenced"));
+      if (r?.reason === "browser_unfenced" || r?.reason === "browser_experiment") {
+        console.log(o.t(r.reason === "browser_unfenced" ? "ability.unfenced" : "ability.experiment"));
         console.log("  ducter ability add browser --anyway");
         return 1;
       }

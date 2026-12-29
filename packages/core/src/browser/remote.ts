@@ -7,7 +7,7 @@
 //
 // The live view's frames ride the same path: Page.screencastFrame is a CDP event from the
 // worker's Chrome, so it reaches the user's window through the worker socket and the main.
-import { unfencedYes } from "./unfenced-yes.ts";
+import { containerYes } from "./container-yes.ts";
 import { movedDownloads } from "./downloads.ts";
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -106,7 +106,7 @@ export function workerBrowserOps(o: WorkerBrowserOptions): { ops: Record<string,
         const launched = await launch({
           chrome: chrome.path,
           profileDir: join(profileRoot(o.dataDir), profile),
-          bare: unfencedYes(o.dataDir),
+          yes: containerYes(o.dataDir),
           ...(chrome.version ? { version: chrome.version } : {}),
           lang: typeof a.lang === "string" ? a.lang : "en-US",
           root: process.getuid?.() === 0,

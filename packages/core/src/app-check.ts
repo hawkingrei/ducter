@@ -14,6 +14,8 @@ import { join } from "node:path";
 import { appDocument } from "@ducter/protocol";
 import { findChrome } from "./browser/chrome.ts";
 import { chromeRun } from "./browser/run.ts";
+import { containerYes } from "./browser/container-yes.ts";
+import { inImage } from "@ducter/protocol/src/image.ts";
 
 /** What the check found, in words for the partner (each says what to do instead). */
 export type AppCheckFinding = string;
@@ -55,6 +57,8 @@ const CANDIDATES = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 export function appCheckChrome(dataDir: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   // Off by switch, and in the test runner unless a test asks for it (a Chrome per made app is slow there).
   if (env.DUCTER_APP_CHECK === "0" || (env.NODE_ENV === "test" && env.DUCTER_APP_CHECK !== "1")) return undefined;
+  // In Ducter's container no Chrome runs before the person has turned 上网 on (browser/run.ts).
+  if (inImage() && !containerYes(dataDir)) return undefined;
   return findChrome(dataDir, { env })?.path ?? CANDIDATES.find((p) => existsSync(p));
 }
 

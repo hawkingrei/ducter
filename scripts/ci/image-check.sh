@@ -66,7 +66,10 @@ browser() { # <what>
   jq -e '.ok and .title == "Example Domain"' "$work/page" >/dev/null || fail "$1: not the page: $(cat "$work/page")"
 }
 adds() { # <what>
-  docker exec $name ducter ability add browser >"$work/add" 2>&1 || fail "$1: ducter ability add browser: $(cat "$work/add")"
+  # It asks first, and says what isn't checked: nothing is turned on by the plain word.
+  if docker exec $name ducter ability add browser >"$work/add" 2>&1; then fail "$1: the browser was turned on without asking"; fi
+  grep -q experimental "$work/add" && grep -q -- --anyway "$work/add" || fail "$1: what it asks: $(cat "$work/add")"
+  docker exec $name ducter ability add browser --anyway >"$work/add" 2>&1 || fail "$1: ducter ability add browser: $(cat "$work/add")"
   browser "$1"
 }
 adds "user: set"

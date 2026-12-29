@@ -1,14 +1,14 @@
-// How Ducter starts a Chrome (D-PENDING-BOX): its own sandbox stays on an ordinary computer; in the container
+// How Ducter starts a Chrome (D1228): its own sandbox stays on an ordinary computer; in the container
 // image, where Docker allows none, a fence of files stands in. The real thing runs in scripts/ci/image-check.sh.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { quitStale, sandboxBlocked } from "../src/browser/chrome.ts";
 import { downloadName, movedDownloads } from "../src/browser/downloads.ts";
-import { chromeRun, chromeWall, downloadsOf, FENCE, keepFromChrome, unfencedHere, type RunSys } from "../src/browser/run.ts";
+import { chromeRun, chromeWall, downloadsOf, FENCE, keepFromChrome, askHere, type RunSys } from "../src/browser/run.ts";
 import type { CdpConn, CdpEvent } from "../src/browser/cdp.ts";
-import { computerSeen, keepUnfencedYes, unfencedYes } from "../src/browser/unfenced-yes.ts";
-import { NOT_CARRIED, UNFENCED_YES } from "../src/move-state.ts";
+import { computerSeen, containerYes, keepContainerYes } from "../src/browser/container-yes.ts";
+import { NOT_CARRIED, CONTAINER_YES } from "../src/move-state.ts";
 import { tempDir } from "./helpers.ts";
 
 let td: ReturnType<typeof tempDir>;
@@ -57,28 +57,37 @@ describe("the container image", () => {
     const r = chromeRun("/c/chrome", args, { write: ["/p"], bare: true, sys: none });
     expect(r.argv).toEqual(["/c/chrome", "--no-sandbox", "--disable-dev-shm-usage", ...args]);
     expect(r.env).not.toHaveProperty("SOME_API_KEY");
-    expect(unfencedHere(td.dir, none)).toBe(true);
-    keepUnfencedYes(td.dir, true);
-    expect(unfencedHere(td.dir, none)).toBe(false);
-    keepUnfencedYes(td.dir, false);
-    expect(unfencedHere(td.dir, none)).toBe(true);
-    expect(unfencedHere(td.dir, sys({ image: false }))).toBe(false);
+  });
+
+  test("上网 asks once per computer in the image, fence or not, and one question at most", () => {
+    const none = sys();
+    const fence = sys({ works: (argv) => argv[0] === FENCE });
+    const spaces = sys({ works: () => true });
+    expect([fence, spaces, none].map((s) => askHere(td.dir, s))).toEqual(["experiment", "experiment", "unfenced"]);
+    keepContainerYes(td.dir, "fence");
+    expect([fence, spaces].map((s) => askHere(td.dir, s))).toEqual([undefined, undefined]);
+    expect(askHere(td.dir, none)).toBe("unfenced"); // a yes to a fenced Chrome is none to a bare one
+    keepContainerYes(td.dir, "none");
+    expect([fence, spaces, none].map((s) => askHere(td.dir, s))).toEqual([undefined, undefined, undefined]);
+    keepContainerYes(td.dir, undefined);
+    expect(askHere(td.dir, fence)).toBe("experiment");
+    expect(askHere(td.dir, sys({ image: false }))).toBeUndefined(); // an ordinary computer is asked nothing
   });
 
   test("the yes is this computer's: another one, a copied folder or a file put back asks again; a rename here doesn't", () => {
-    keepUnfencedYes(td.dir, true, "nas-a");
-    expect(unfencedYes(td.dir, "nas-a")).toBe(true);
-    expect(unfencedYes(td.dir, "nas-b")).toBe(false);
+    keepContainerYes(td.dir, "none", "nas-a");
+    expect(containerYes(td.dir, "nas-a")).toBe("none");
+    expect(containerYes(td.dir, "nas-b")).toBeUndefined();
     const copy = join(td.dir, "copy");
-    cpSync(join(td.dir, UNFENCED_YES), join(copy, UNFENCED_YES)); // the same model of NAS, the folder copied over
-    expect(unfencedYes(copy, "nas-a")).toBe(false);
+    cpSync(join(td.dir, CONTAINER_YES), join(copy, CONTAINER_YES)); // the same model of NAS, the folder copied over
+    expect(containerYes(copy, "nas-a")).toBeUndefined();
     const moved = join(td.dir, "moved");
     mkdirSync(moved);
-    renameSync(join(td.dir, UNFENCED_YES), join(moved, UNFENCED_YES));
-    expect(unfencedYes(moved, "nas-a")).toBe(true);
-    writeFileSync(join(copy, UNFENCED_YES), "true");
-    expect(unfencedYes(copy, "nas-a")).toBe(false);
-    expect(NOT_CARRIED.has(UNFENCED_YES)).toBe(true); // moves and backups leave it
+    renameSync(join(td.dir, CONTAINER_YES), join(moved, CONTAINER_YES));
+    expect(containerYes(moved, "nas-a")).toBe("none");
+    writeFileSync(join(copy, CONTAINER_YES), "true");
+    expect(containerYes(copy, "nas-a")).toBeUndefined();
+    expect(NOT_CARRIED.has(CONTAINER_YES)).toBe(true); // moves and backups leave it
     const board = (name: string) => computerSeen((p) => (p.endsWith("product_name") ? name : ""));
     expect(board("DS920+")).toBe(board("DS920+"));
     expect(board("DS920+")).not.toBe(board("DS923+"));

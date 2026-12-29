@@ -173,7 +173,7 @@ services:
   something in it keeps its owner and gets the fixing line. pipx is in it for Nowledge Mem's command line.
 - **Its name.** Docker's made-up host name changes with every container, so an unnamed one is called Docker
   until the person renames it or sets `hostname:`.
-- **Ducter's own browser works in it** (D-PENDING-BOX): the image has Chrome's libraries, one list with the line
+- **Ducter's own browser works in it** (D1228): the image has Chrome's libraries, one list with the line
   an ordinary server is told (`CHROME_PACKAGES`; a test holds the Dockerfile to it). They add about 74 MB to the
   download (236 to 310 MB) and 224 MB on disk (505 to 728 MB), most of it LLVM, which Debian's libgbm brings.
   Chrome itself is downloaded into `/data` on the first tap: most containers never browse, it updates apart from
@@ -196,12 +196,18 @@ services:
     tools door, the task previews, Mem's relay, kimi's and OpenCode's servers.
   - Anything of the fence that can't stand ends it before Chrome runs, never half of it. `scripts/ci/escape.py`
     is started the way Chrome is and tries every way above; CI runs it on both CPUs, and a release before it pushes.
-- **No fence, no Chrome without a yes.** Before Linux 5.13, or with Landlock left out of the kernel, the container is
-  the only wall. 上网 then stays off; asked for, its card says a harmful page could reach what Ducter keeps in the
-  container, with 仍然打开 / Turn it on anyway and 先不打开 / Leave it off (`browser_unfenced`; `ducter ability add
-  browser --anyway`). Turned off, it forgets the yes.
-  The yes is that computer's (`browser-unfenced.json`: the computer, and the file's own place on its disk): a folder
-  copied to another machine asks again, and moves and backups leave it out.
+- **It is an experiment, and asks once per computer.** Nobody independent has checked the fence, so in the image
+  the first tap on 上网 always asks, whatever stands (`askHere`): the card says that, what is kept apart and what
+  isn't, with 打开 / Turn it on and 先不打开 / Leave it off (`browser_experiment`). No Chrome starts before the yes,
+  not for a look at a made page either. The chip carries the mark, 上网（实验功能）/ Browse (experimental).
+  `ducter ability add browser` says the same and needs `--anyway`. Turned off, it forgets the yes. The mark goes
+  when an independent review has passed; then, with the fence, the question goes too.
+- **No fence: the same one question, with more in it.** Before Linux 5.13, or with Landlock left out of the kernel,
+  the container is the only wall. The note then says that a harmful page could reach what Ducter keeps there, and
+  its button says 仍然打开 / Turn it on anyway (`browser_unfenced`). Never two questions in a row.
+  The yes is that computer's (`browser-in-container.json`: the computer, the file's own place on its disk, and what
+  it was given to): a folder copied to another machine asks again, moves and backups leave it out, and a yes to a
+  fenced Chrome is none to a bare one.
 - **What is given up**, even with the fence. A page that breaks out of Chrome's own code is held by the fence and
   the container, not by Chrome. It has what that Chrome has: the sites signed in to there. It can reach the home
   network and the internet, as any program in the container can. On the container's own loopback it can reach the

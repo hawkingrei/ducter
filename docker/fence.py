@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IS
-"""Runs a program that can open only what it is given (design/box.md, D-PENDING-BOX).
+"""Runs a program that can open only what it is given (design/box.md, D1228).
 
   fence.py [--read <path>]... [--write <folder>]... [--not-port <n>]... -- <program> [args]
 

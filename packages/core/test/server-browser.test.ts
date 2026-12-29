@@ -1,7 +1,7 @@
 // D151 without a Chrome: the live-view protocol over a fake CDP (blind first, one frame in flight,
 // rate limit, input mapping, only the opener drives it, done = Go), the installer's choices, the
 // Sites grouping, and 上网 on a Linux server in Devices.
-import { unfencedYes } from "../src/browser/unfenced-yes.ts";
+import { containerYes } from "../src/browser/container-yes.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { aptNames, cftPlatform, chromeArgs, CHROME_PACKAGES, debPackages, instal
 import { readSites, rememberSite, siteOf } from "../src/browser/sites.ts";
 import { pageUrl } from "../src/browser/tools.ts";
 import { forwardText } from "../src/decisions.ts";
-import { createDevicesView } from "../src/devices.ts";
+import { createDevicesView, webAbilityOf } from "../src/devices.ts";
 import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
 import type { BrowserSetup } from "../src/browser/index.ts";
 import { tempDir } from "./helpers.ts";
@@ -355,25 +355,36 @@ describe("上网 on a Linux server (D151)", () => {
     s.td.cleanup();
   });
 
-  test("where Chrome can't be fenced in: off, then what it would mean, then only the second tap; off forgets the yes", async () => {
+  test.each([
+    ["experiment", "browser_experiment", "fence"],
+    ["unfenced", "browser_unfenced", "none"],
+  ] as const)("in Ducter's container (%s): off, then the one question, then only the second tap; off forgets the yes", async (state, reason, to) => {
     let yes = false;
-    const s = view(() => (yes || unfencedYes(s.td.dir) ? { state: "missing" } : { state: "unfenced" }));
+    const s = view(() => (yes || containerYes(s.td.dir) ? { state: "missing" } : { state }));
     expect(await web(s.v)).toEqual({ id: "web", state: "off", where: "ducter" });
-    expect(await s.v.setAbility("local", "web", true)).toMatchObject({ ok: false, reason: "browser_unfenced" });
+    expect(await s.v.setAbility("local", "web", true)).toMatchObject({ ok: false, reason });
     expect(s.installs()).toBe(0);
-    expect(await web(s.v)).toMatchObject({ state: "unavailable", reason: "browser_unfenced" });
+    expect(await web(s.v)).toMatchObject({ state: "unavailable", reason });
     expect((await s.v.setAbility("local", "web", false)).ok).toBe(true); // 先不打开 / Leave it off
     expect(await web(s.v)).toMatchObject({ state: "off" });
     expect((await s.v.setAbility("local", "web", true, undefined, true)).ok).toBe(true);
     expect(s.installs()).toBe(1);
     expect(readAbilitySettings(s.td.dir)).toEqual({ web: true });
-    expect(unfencedYes(s.td.dir)).toBe(true);
+    expect(containerYes(s.td.dir)).toBe(to);
     yes = true;
     expect((await s.v.setAbility("local", "web", false)).ok).toBe(true);
     expect(readAbilitySettings(s.td.dir)).toEqual({ web: false });
-    expect(unfencedYes(s.td.dir)).toBe(false);
+    expect(containerYes(s.td.dir)).toBeUndefined();
     s.v.stop();
     s.td.cleanup();
+  });
+
+  test("the chip's experimental mark is the container's only", () => {
+    const td = tempDir();
+    const of = (image: boolean) => webAbilityOf({ env: {}, dataDir: td.dir, cua: { missing: "no" }, native: undefined, platform: "linux", browser: { setup: () => ({ state: "ready", version: "157" }) }, image });
+    expect(of(true)).toMatchObject({ state: "on", experimental: true });
+    expect(of(false)).not.toHaveProperty("experimental");
+    td.cleanup();
   });
 
   // Found by the E2E rig (D172): Ubuntu 24.04 as a normal user, Chrome dies "No usable sandbox!".

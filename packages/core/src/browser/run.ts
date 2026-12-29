@@ -1,4 +1,4 @@
-// How a Chrome of Ducter's is started here (D-PENDING-BOX): the one place that may leave out Chrome's
+// How a Chrome of Ducter's is started here (D1228): the one place that may leave out Chrome's
 // own sandbox, and only as root or in Ducter's container image (known by its mark, never guessed).
 //
 // Chrome's sandbox needs user namespaces, or a root helper that may make them. Docker gives a
@@ -7,11 +7,12 @@
 // refused, Chrome runs inside the image's own fence (docker/fence.py): its program, its profile, its
 // temp folder and its downloads, and nothing else of /data, no other process, and not Ducter's port.
 // A kernel before 5.13 can't hold the fence: there the container alone is the wall, and Chrome starts
-// only after the person has said so on the card (`bare`).
+// only after the person has said yes to exactly that (`bare`). With the fence too, 上网 in the image is an
+// experiment nobody independent has checked: it asks once per computer before the first Chrome (askHere).
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { unfencedYes } from "./unfenced-yes.ts";
+import { containerYes } from "./container-yes.ts";
 import { inImage } from "@ducter/protocol/src/image.ts";
 
 export const FENCE = "/usr/local/lib/ducter/fence.py";
@@ -60,8 +61,15 @@ export function chromeWall(o: { root?: boolean; sys?: RunSys } = {}): Wall {
   return sys.works([FENCE, ...fenceWords(SYSTEM.filter(sys.exists), []), "--", "/usr/bin/true"]) ? "fence" : "none";
 }
 
-/** 上网 waits for the person here: no wall but the container, and they haven't said to go on. */
-export const unfencedHere = (dataDir: string, sys?: RunSys): boolean => chromeWall({ ...(sys ? { sys } : {}) }) === "none" && !unfencedYes(dataDir);
+/** What 上网 asks before it starts here, one question at most: in the image it is an experiment, and where no
+ *  fence stands the container is the only wall. A yes to the first is none to the second. */
+export type BrowserAsk = "experiment" | "unfenced";
+export function askHere(dataDir: string, sys: RunSys = thisSystem()): BrowserAsk | undefined {
+  if (!sys.image) return undefined;
+  const yes = containerYes(dataDir);
+  if (yes === "none") return undefined;
+  return chromeWall({ sys }) === "none" ? "unfenced" : yes ? undefined : "experiment";
+}
 
 const fenceWords = (read: string[], write: string[]) => [...read.flatMap((p) => ["--read", p]), ...write.flatMap((p) => ["--write", p])];
 
