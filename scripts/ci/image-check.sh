@@ -59,6 +59,27 @@ case_of "an empty folder of root's" "$work/root" 1000:1000
 case_of "a folder of user 1234" "$work/other" 1234:1234 --read-only --tmpfs /tmp
 case_of "user: set" "$work/user" 4321:4321 --user 4321:4321
 
+# Ducter's own browser: one tap's worth of setup (it downloads Chrome into /data), then a real page's title.
+# Docker's own defaults: no rights added, its seccomp profile, 64 MB of shared memory.
+browser() { # <what>
+  docker exec $name ducter browser check --json >"$work/page" || fail "$1: Ducter's browser: $(cat "$work/page")"
+  jq -e '.ok and .title == "Example Domain"' "$work/page" >/dev/null || fail "$1: not the page: $(cat "$work/page")"
+}
+adds() { # <what>
+  docker exec $name ducter ability add browser >"$work/add" 2>&1 || fail "$1: ducter ability add browser: $(cat "$work/add")"
+  browser "$1"
+}
+adds "user: set"
+owned "$work/user" 4321:4321
+start "$work/other" --read-only --tmpfs /tmp
+adds "user 1234, read-only"
+# A container killed with Chrome open leaves its lock on the profile; the next one is another computer to Chrome.
+lock="$work/other/.ducter/browser-profiles/default/SingletonLock"
+sudo ln -sfn gone-by-now-7 "$lock" && sudo chown -h 1234:1234 "$lock"
+start "$work/other" --read-only --tmpfs /tmp
+browser "a new container on the same folder"
+ok "Ducter's browser opens a page, with user: set, read-only, and in the next container"
+
 # 2. A folder it can't write: one line with the fix, and nobody's files change hands.
 mkdir "$work/shut" && echo mine >"$work/shut/mine" && sudo chown -R 0:0 "$work/shut" && sudo chmod 755 "$work/shut"
 docker rm -f $name >/dev/null

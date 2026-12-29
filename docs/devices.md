@@ -364,7 +364,7 @@ On a Linux server (a VPS with no screen) your AI agent has no browser of its own
 brings one: **Ducter's own browser**, a real Chrome that runs on the server with no window.
 
 - **Adding it is one tap.** Tap **+ Browse** on the server's card in Devices.
-  Ducter downloads Chrome (about 170 MB, the first time only) and says **Getting ready…** until
+  Ducter downloads Chrome (about 210 MB, the first time only) and says **Getting ready…** until
   it can start. From a terminal, `ducter ability add browser` does the same.
 - **If the server lacks a few system libraries**, and Ducter doesn't run as root, it can't
   install them itself. The card says so under its chips, with the one line to run on the server
@@ -372,6 +372,12 @@ brings one: **Ducter's own browser**, a real Chrome that runs on the server with
 - **On Ubuntu 23.10 and later** (24.04 included), the system doesn't let a normal user's Chrome
   start its security sandbox. The card says so with one line to run on the server once: it
   allows only Ducter's copy of Chrome, and keeps the sandbox on. Run it, then **Try again**.
+- **In a container** ([on a NAS, say](install.md#on-a-nas-or-any-computer-with-docker)) there is nothing to
+  install and no line to run: the image has the libraries. Docker doesn't let Chrome start its own security
+  sandbox, so the container is what keeps web pages away from the rest of your computer. Inside it, Ducter also
+  shuts Chrome out of your sign-ins and conversation where the system allows it (Linux 5.13 and later). Don't
+  give the container `privileged` or extra rights for this. If the card says the image is older than Chrome
+  needs, [update the container](install.md#on-a-nas-or-any-computer-with-docker), then **Try again**.
 - **Its profile is its own**, kept on the server, separate from any Chrome of yours. Sites you
   sign into stay signed in for later tasks.
 - **Files a page downloads** land in the task's own folder.

@@ -162,7 +162,7 @@ services:
   resumes every session by its id, told what was cut off (D1203). `ducter` is PID 1's only child under a tiny
   init; the image carries a `HEALTHCHECK` that asks `/health`; compose waits 30 s at a stop.
 - **What the image holds:** the release's own Linux binary (checksum checked), git, SSH client, certificates,
-  fonts with Chinese, Poppler. Debian slim, amd64 and arm64. AI agents are not in it: they are the person's own
+  fonts with Chinese, Poppler, Chrome's libraries. Debian slim, amd64 and arm64. AI agents are not in it: they are the person's own
   programs, installed into `/data` from the page, so they outlive an image and update on their own.
 - **It knows it is in a container** (a file the image carries, never a guess): `doctor` drops the service and
   `apt` lines, Update shows the image line, the code is in the container's log.
@@ -173,8 +173,23 @@ services:
   something in it keeps its owner and gets the fixing line. pipx is in it for Nowledge Mem's command line.
 - **Its name.** Docker's made-up host name changes with every container, so an unnamed one is called Docker
   until the person renames it or sets `hostname:`.
-- **Not in it yet:** Ducter's own browser (Chrome's libraries, and a sandbox Docker's default profile blocks;
-  INFERRED).
+- **Ducter's own browser works in it** (D-PENDING-BOX): the image has Chrome's libraries, one list with the line
+  an ordinary server is told (`CHROME_PACKAGES`; a test holds the Dockerfile to it). They add about 74 MB to the
+  download (236 to 310 MB) and 224 MB on disk (505 to 728 MB), most of it LLVM, which Debian's libgbm brings.
+  Chrome itself is downloaded into `/data` on the first tap: most containers never browse, it updates apart from
+  Ducter, and it outlives an image. Chrome for Testing has a build for both CPUs.
+- **Chrome's sandbox can't start there** (VERIFIED on Docker 28's defaults: no user namespaces, and the root
+  helper fails too), and nobody is asked for more rights: `privileged` or `SYS_ADMIN` would weaken the one wall
+  that protects the NAS. So where namespaces are really refused, and only in the image, Chrome starts without
+  it, inside a fence of files (`browser/run.ts`): Landlock through the image's `setpriv`, which needs no rights.
+  Chrome opens its program, its profile, its temp folder and the tasks' scratch folders (downloads land
+  there); not the sign-ins, the keys or the conversation, nor another process's memory; and it is started without
+  the environment's keys. **What is given up:** a page that breaks out of Chrome's own code is held by the fence
+  and the container, not by Chrome. It could still reach what the container reaches on the network, Ducter's own
+  port included, which trusts the container's inside. Under Linux 5.13 there is no Landlock and the container is
+  the only wall. An ordinary computer never loses the sandbox: there Ducter still says the line that keeps it.
+- **No line in it says `apt` or `sudo`**: the browser, `ducter domain`, `tailscale`, `service`, `git login` and
+  1Password say the container's own way, or nothing. A missing library means a newer image.
 - **Released** after the GitHub release, from its own tarballs, checked and run once before the push; `latest` and `x.y`
   only when that release is GitHub's latest.
 - **Reaching it.** The home network by its port; from outside, Tailscale or the Cloudflare tunnel, set up from

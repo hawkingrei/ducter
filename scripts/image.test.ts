@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMAGE_DATA, IMAGE_MARK } from "@ducter/protocol/src/image.ts";
+import { CHROME_PACKAGES } from "@ducter/core/src/browser/chrome.ts";
+import { IMAGE_DATA, IMAGE_MARK, IMAGE_UPDATE } from "@ducter/protocol/src/image.ts";
 
 setDefaultTimeout(20_000); // a dozen small programs a start, and a Mac looks at each new one
 
@@ -110,6 +111,19 @@ describe("the files agree", () => {
 
   test("the compose file people copy is this one, in the docs and the design", () => {
     for (const f of ["docs/install.md", "design/box.md"]) expect(read(f)).toContain("```yaml\n" + compose + "```");
+  });
+
+  test("the image has exactly what the program says Ducter's own browser needs", () => {
+    const from = dockerfile.indexOf("(CHROME_PACKAGES in");
+    const run = dockerfile.slice(dockerfile.indexOf("--no-install-recommends", from) + "--no-install-recommends".length, dockerfile.indexOf("&& rm", from));
+    // Debian 13 gave some of them another name, for 64-bit time.
+    const has = run.split(/[\s\\]+/).filter(Boolean).map((p) => p.replace(/t64(?=-|$)/, ""));
+    expect(from).toBeGreaterThan(0);
+    expect(has.sort()).toEqual([...CHROME_PACKAGES].sort());
+  });
+
+  test("the line that gets a newer image is the docs' and both apps'", () => {
+    for (const f of ["docs/install.md", "apps/web/src/update-lines.ts", "apps/desktop/internal/views/devupdate.go", "packages/cli/src/i18n.ts"]) expect(read(f)).toContain(IMAGE_UPDATE);
   });
 
   test("a release's image takes the released tarballs, after the release, and can't fail it", () => {

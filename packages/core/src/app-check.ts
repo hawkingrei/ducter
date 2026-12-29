@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { appDocument } from "@ducter/protocol";
 import { findChrome } from "./browser/chrome.ts";
+import { chromeRun } from "./browser/run.ts";
 
 /** What the check found, in words for the partner (each says what to do instead). */
 export type AppCheckFinding = string;
@@ -89,8 +90,8 @@ async function look(chrome: string, doc: string, width: number, ms: number): Pro
     const file = join(dir, "index.html");
     writeFileSync(file, doc);
     const args = ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--disable-extensions", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", `--user-data-dir=${join(dir, "profile")}`, `--window-size=${width},900`, "--virtual-time-budget=4000", "--dump-dom", `file://${file}`];
-    if (process.platform === "linux" && process.getuid?.() === 0) args.unshift("--no-sandbox");
-    const p = Bun.spawn([chrome, ...args], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+    const run = chromeRun(chrome, args, { root: process.platform === "linux" && process.getuid?.() === 0, write: [dir] });
+    const p = Bun.spawn(run.argv, { ...(run.env ? { env: run.env } : {}), stdout: "pipe", stderr: "ignore", stdin: "ignore" });
     const timer = setTimeout(() => p.kill(), ms);
     const out = await new Response(p.stdout).text();
     await p.exited;

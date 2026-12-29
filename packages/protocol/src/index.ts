@@ -3231,8 +3231,8 @@ export interface BrowserAbout {
 /** D154: one start of Ducter's browser that loads a page and quits. */
 export interface BrowserCheck {
   ok: boolean;
-  /** Why not: not installed, being installed, missing libraries (message: the command), or failed. */
-  reason?: "missing" | "installing" | "deps" | "failed";
+  /** Why not: not installed, being installed, missing libraries (message: the command), a container image that lacks them (the same), or failed. */
+  reason?: "missing" | "installing" | "deps" | "image" | "failed";
   message?: string;
   browser?: BrowserAbout;
   url: string;
@@ -3384,7 +3384,8 @@ export type AbilityState = "on" | "off" | "unavailable" | "later";
  * server: browser_deps = system libraries are missing and Ducter can't install them (not root):
  * detail is the one command to run; browser_sandbox = the system stops Chrome's sandbox for a
  * normal user (Ubuntu 23.10+ AppArmor) and detail is the one command that allows it for Ducter's
- * Chrome only (D172); browser_failed = the install or the first start failed (detail).
+ * Chrome only (D172); browser_image = Ducter's container image lacks a library and detail is the line
+ * that gets a newer one; browser_failed = the install or the first start failed (detail).
  * D157: worker_old = the Ducter on that computer is from before workers browsed (update it there);
  * offline = that computer can't be reached right now to change it.
  * D199: signed_out = 打电话 is on (a calling connection is there) but its sign-in is gone: the
@@ -3395,7 +3396,7 @@ export type AbilityState = "on" | "off" | "unavailable" | "later";
  * D235: computer_permissions = 用电脑 is added but macOS hasn't given cua-driver Accessibility or
  * Screen Recording yet (perms says which); the person turns them on in System Settings.
  */
-export type AbilityReason = "own_address" | "cua_missing" | "cua_old" | "env_off" | "home_only" | "no_address" | "unknown_device" | "failed" | "browser_deps" | "browser_sandbox" | "browser_failed" | "worker_old" | "offline" | "signed_out" | "phone_unsupported" | "phone_failed" | "computer_permissions";
+export type AbilityReason = "own_address" | "cua_missing" | "cua_old" | "env_off" | "home_only" | "no_address" | "unknown_device" | "failed" | "browser_deps" | "browser_sandbox" | "browser_image" | "browser_failed" | "worker_old" | "offline" | "signed_out" | "phone_unsupported" | "phone_failed" | "computer_permissions";
 
 export interface Allowance {
   left: number; // 0..1, as the harness reports it

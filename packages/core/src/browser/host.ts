@@ -209,9 +209,12 @@ export function createBrowserHost(o: HostOptions): BrowserHost {
     }
     const dir = join(root, profile);
     mkdirSync(root, { recursive: true, mode: 0o700 });
+    const scratch = join(o.dataDir, "scratch"); // each task's downloads land in its own folder there
+    if (!o.remote) mkdirSync(scratch, { recursive: true });
     const launched = await launch({
       chrome: chrome.path,
       profileDir: dir,
+      write: [scratch],
       ...(chrome.version ? { version: chrome.version } : {}),
       lang: o.lang?.() ?? "en-US",
       root: o.root ?? process.getuid?.() === 0,

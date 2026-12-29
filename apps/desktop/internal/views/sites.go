@@ -44,7 +44,7 @@ type exitForm struct {
 func (a *App) ducterBrowserTrouble(c *ui.Context, dv *protocol.DeviceView, ab *protocol.DeviceAbility) {
 	t := a.T
 	switch ab.Reason {
-	case "browser_deps", "browser_sandbox":
+	case "browser_deps", "browser_sandbox", "browser_image":
 		a.reasonLine(c, a.L.T("ability.reason."+ab.Reason))
 		a.commandBoxSized(c, ab.Detail, 12)
 	default:

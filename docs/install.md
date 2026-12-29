@@ -416,7 +416,11 @@ For the log in Chinese and your own time zone, add
 `environment: { DUCTER_LOCALE: zh, TZ: Asia/Shanghai }` under `ducter:`. The commands on this page work with
 `docker compose exec ducter` in front, such as `docker compose exec ducter ducter pair`.
 
-What a container can't do: use your Mac's apps, your own Chrome or iMessage, or open Ducter's own browser.
+**Browsing the web** works here too: tap **+ Browse** on this computer's card in **Your devices**. Ducter
+downloads its own Chrome into your folder once (about 210 MB, 420 MB unpacked), so it is still there after an
+update. The container needs no extra rights for it; [what keeps it apart](devices.md#browsing-the-web-on-a-server).
+
+What a container can't do: use your Mac's apps, your own Chrome or iMessage.
 Over a plain `http://` address, notifications and voice stay off in the browser. Don't open port 7777 to
 the internet.
 

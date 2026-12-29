@@ -8,6 +8,7 @@
 // The live view's frames ride the same path: Page.screencastFrame is a CDP event from the
 // worker's Chrome, so it reaches the user's window through the worker socket and the main.
 import { randomBytes } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { WorkerLink, WorkerSessionFrame } from "@ducter/protocol/src/internal.ts";
 import { profileRoot } from "@ducter/protocol/src/browser-profile.ts";
@@ -100,9 +101,12 @@ export function workerBrowserOps(o: WorkerBrowserOptions): { ops: Record<string,
             auth = given;
           }
         }
+        const scratch = join(o.dataDir, "scratch"); // where a task's downloads land here
+        mkdirSync(scratch, { recursive: true });
         const launched = await launch({
           chrome: chrome.path,
           profileDir: join(profileRoot(o.dataDir), profile),
+          write: [scratch],
           ...(chrome.version ? { version: chrome.version } : {}),
           lang: typeof a.lang === "string" ? a.lang : "en-US",
           root: process.getuid?.() === 0,

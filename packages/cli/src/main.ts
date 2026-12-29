@@ -53,6 +53,7 @@ import { openDeviceAuth } from "@ducter/core/src/auth.ts";
 import { probeHarnesses } from "@ducter/core/src/harness-probe.ts";
 import { cmdKey } from "./key-cmd.ts";
 import { harnessName } from "@ducter/protocol";
+import { inImage } from "@ducter/protocol/src/image.ts";
 import { whichNow } from "@ducter/protocol/src/which.ts";
 
 declare const DUCTER_COMMIT: string | undefined; // set by build.sh via --define
@@ -974,6 +975,7 @@ export async function run(argv: string[]): Promise<number | "running"> {
         domain: args.rest?.[0],
         remove: args.remove,
         print: args.print,
+        image: inImage(),
         dnsCheck: args.dnsCheck,
         pair: () => cmdPair({ t, style, dataDir, port, json: false, running: true, wait: Boolean(process.stdout.isTTY) }),
       });
@@ -984,6 +986,7 @@ export async function run(argv: string[]): Promise<number | "running"> {
         t,
         style,
         sys: realTailscaleSys(),
+        image: inImage(),
         dataDir,
         port,
         json: args.json,

@@ -717,8 +717,8 @@ function Chips({ dv, go }: { dv: DeviceView; go: (id: string) => void }) {
       {web?.where === "ducter" && web.setup === "installing" && <div class="dc-note">{t("web.installing")}</div>}
       {web?.where === "ducter" && web.state === "unavailable" && web.reason !== "env_off" && (
         <div class="dc-note">
-          {web.reason === "browser_deps" ? t("web.deps") : web.reason === "browser_sandbox" ? t("web.sandbox") : t("web.failed", web.detail ?? "")}
-          {(web.reason === "browser_deps" || web.reason === "browser_sandbox") && <code class="dev-cmd">{web.detail}</code>}
+          {web.reason === "browser_deps" ? t("web.deps") : web.reason === "browser_sandbox" ? t("web.sandbox") : web.reason === "browser_image" ? t("web.image") : t("web.failed", web.detail ?? "")}
+          {(web.reason === "browser_deps" || web.reason === "browser_sandbox" || web.reason === "browser_image") && <code class="dev-cmd">{web.detail}</code>}
           <div class="acts">
             <Btn kind="secondary" size="sm" label={t("web.retry")} onClick={() => set("web", true)} />
           </div>

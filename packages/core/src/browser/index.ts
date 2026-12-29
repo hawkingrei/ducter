@@ -2,7 +2,7 @@
 // browser tools, signed into by the user through a live view, with a Sites list.
 import type { DucterBrowserPort, LogStore, TaskRegistry } from "@ducter/protocol/src/internal.ts";
 import type { CoreMcpHub } from "../mcp.ts";
-import { installChrome, type InstallResult, type InstallStep } from "./chrome.ts";
+import { installChrome, setupTrouble, type InstallResult, type InstallStep } from "./chrome.ts";
 import { createBrowserHost, type BrowserHost, type HostOptions } from "./host.ts";
 import { createLive, type Live, type LiveDeps } from "./live.ts";
 import { createSites, type Sites } from "./sites.ts";
@@ -22,7 +22,7 @@ export type BrowserSetup =
   | { state: "ready"; version: string }
   | { state: "missing" }
   | { state: "installing"; step?: InstallStep }
-  | { state: "deps"; command: string; why?: "sandbox" }
+  | { state: "deps"; command: string; why?: "sandbox" | "image" }
   | { state: "failed"; message: string };
 
 export interface DucterBrowser {
@@ -118,7 +118,7 @@ export function createDucterBrowser(o: DucterBrowserOptions): DucterBrowser {
     if (installing) return { state: "installing", ...(step ? { step } : {}) };
     const found = host.find();
     if (found) return { state: "ready", version: found.version ?? "system" };
-    if (last && !last.ok) return last.reason === "deps" ? { state: "deps", command: last.command } : last.reason === "sandbox" ? { state: "deps", command: last.command, why: "sandbox" } : { state: "failed", message: last.message };
+    if (last && !last.ok) return setupTrouble(last);
     return { state: "missing" };
   };
 
@@ -140,7 +140,7 @@ export function createDucterBrowser(o: DucterBrowserOptions): DucterBrowser {
       step = undefined;
       changed();
       if (r.ok) console.log(`[ducter] browser: Chrome ${r.version} installed at ${r.path}`);
-      else console.warn(`[ducter] browser: install ${r.reason === "deps" || r.reason === "sandbox" ? `needs: ${r.command}` : `failed: ${r.message}`}`);
+      else console.warn(`[ducter] browser: install ${r.reason === "failed" ? `failed: ${r.message}` : `needs: ${r.command}`}`);
       return r;
     });
     return installing;
@@ -156,7 +156,9 @@ export function createDucterBrowser(o: DucterBrowserOptions): DucterBrowser {
           : s.state === "deps"
             ? s.why === "sandbox"
               ? `This system doesn't let Ducter's browser start its sandbox; run once: ${s.command}`
-              : `Ducter's browser needs system libraries here; run: ${s.command}`
+              : s.why === "image"
+                ? `This container's image is too old for Ducter's browser. A newer image has what it needs; run in the folder with compose.yaml: ${s.command}`
+                : `Ducter's browser needs system libraries here; run: ${s.command}`
             : s.state === "failed"
               ? `Ducter's browser couldn't be set up here: ${s.message}`
               : "Ducter's browser isn't installed on this device: add Browse the web (上网) in Devices, or run `ducter ability add browser`";

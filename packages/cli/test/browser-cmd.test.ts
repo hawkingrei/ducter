@@ -65,6 +65,22 @@ test("missing libraries as a normal user: the one command, in Chinese too", asyn
   expect(out.lines.join("\n")).toContain("sudo apt-get install -y --no-install-recommends libnss3");
 });
 
+test("in the container: the line that gets a newer image, in both languages, and no sudo", async () => {
+  const line = "docker compose pull && docker compose up -d";
+  for (const [lang, says] of [["en", "in the folder with compose.yaml"], ["zh", "在放 compose.yaml 的文件夹里"]] as const) {
+    const c = start(async () => ({ ok: false, reason: "image", command: line, missing: ["libx.so"], version: "157", path: "/x" }));
+    const out = capture();
+    const o = { t: translator(lang), target: { kind: "local" as const, port: c.port }, json: false };
+    expect(await cmdAbility({ ...o, rest: ["add", "browser"] })).toBe(1);
+    expect(await cmdBrowser({ ...o, rest: ["check"] })).toBe(1);
+    out.done();
+    const said = out.lines.join("\n");
+    expect(said.split(says)).toHaveLength(3);
+    expect(said.split(line)).toHaveLength(3);
+    expect(said).not.toMatch(/sudo|apt/);
+  }
+});
+
 test("browser sites with nothing set up, and the usage line", async () => {
   const c = start(async () => ({ ok: false, reason: "failed", message: "x" }));
   const out = capture();
