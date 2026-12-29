@@ -31,6 +31,7 @@ export interface Args {
   base?: string; // task --base <branch>: what it starts from
   timeout?: number; // say --timeout <seconds>
   remove?: boolean; // domain --remove: take Ducter's site out of Caddy; tailscale --remove: stop serving it
+  anyway?: boolean; // ability add browser --anyway: with the container as its only wall
   print?: boolean; // domain <name> --print: only print the Caddy block
   dnsCheck?: boolean; // false with domain --no-dns-check
   local?: boolean; // --local: a home command acts on this machine's Ducter (D147)
@@ -195,6 +196,9 @@ export function parseArgs(argv: string[]): ParseResult {
         continue;
       case "--remove":
         args.remove = true;
+        continue;
+      case "--anyway":
+        args.anyway = true;
         continue;
       case "--print":
         args.print = true;

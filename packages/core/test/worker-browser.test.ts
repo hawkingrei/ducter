@@ -2,6 +2,7 @@
 // seams); the main's browser host drives it over the worker's socket (a fake link that hands
 // requests to the worker's ops and frames back up). The task's tools, the live view a sign-in
 // card opens, and the blind rule are the home's own code on a "@<device>:<profile>" profile.
+import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -148,5 +149,17 @@ test("a worker's 上网: native tools say chrome; on a server, Ducter's browser 
   expect((await srv.abilities())[0]).toMatchObject({ state: "on", where: "ducter", detail: "157.0.8103.38" });
   expect(sent.at(-1)).toMatchObject({ t: "abilities", abilities: [{ state: "on", where: "ducter" }, { id: "computer", state: "later" }] });
   expect(await srv.ducter.status()).toEqual({ ok: true, version: "157.0.8103.38" });
+
+  // A worker in a container that can't fence Chrome in asks the same second tap, and keeps it there.
+  const box = join(td.dir, "box");
+  mkdirSync(box);
+  let installs = 0;
+  const w = createWorkerBrowse({ dataDir: box, send: () => {}, env: {}, platform: "linux", cua: async () => ({ missing: "no" }), native: async () => undefined, find: () => undefined, unfenced: () => readAbilitySettings(box).unfenced !== true, install: async () => (installs++, { ok: true, version: "157", path: "/x/chrome" }) });
+  expect(await w.set("web", true)).toEqual({ ok: false, reason: "browser_unfenced" });
+  expect((await w.abilities())[0]).toMatchObject({ state: "unavailable", reason: "browser_unfenced" });
+  expect(installs).toBe(0);
+  expect(await w.set("web", true, true)).toEqual({ ok: true });
+  expect(installs).toBe(1);
+  expect(readAbilitySettings(box)).toEqual({ web: true, unfenced: true });
   td.cleanup();
 });

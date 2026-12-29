@@ -374,8 +374,12 @@ brings one: **Ducter's own browser**, a real Chrome that runs on the server with
   allows only Ducter's copy of Chrome, and keeps the sandbox on. Run it, then **Try again**.
 - **In a container** ([on a NAS, say](install.md#on-a-nas-or-any-computer-with-docker)) there is nothing to
   install and no line to run: the image has the libraries. Docker doesn't let Chrome start its own security
-  sandbox, so the container is what keeps web pages away from the rest of your computer. Inside it, Ducter also
-  shuts Chrome out of your sign-ins and conversation where the system allows it (Linux 5.13 and later). Don't
+  sandbox, so the container is what keeps web pages away from the rest of your computer. Inside it, Ducter puts
+  up a fence of its own: Chrome can't open your sign-ins, keys, conversation or tasks, or control Ducter. That is
+  less than Chrome's own sandbox. A harmful page that broke out of Chrome could still use the sites signed in to
+  in that Chrome, and reach your home network, a page a task is serving, and another partner's Chrome. The fence
+  needs Linux 5.13 or later. On an older system, common on NAS boxes, the card says so and asks once more before
+  it turns on, because a harmful page could then reach what Ducter keeps in the container. Don't
   give the container `privileged` or extra rights for this. If the card says the image is older than Chrome
   needs, [update the container](install.md#on-a-nas-or-any-computer-with-docker), then **Try again**.
 - **Its profile is its own**, kept on the server, separate from any Chrome of yours. Sites you

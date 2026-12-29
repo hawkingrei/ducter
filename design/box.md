@@ -181,16 +181,35 @@ services:
 - **Chrome's sandbox can't start there** (VERIFIED on Docker 28's defaults: no user namespaces, and the root
   helper fails too), and nobody is asked for more rights: `privileged` or `SYS_ADMIN` would weaken the one wall
   that protects the NAS. So where namespaces are really refused, and only in the image, Chrome starts without
-  it, inside a fence of files (`browser/run.ts`): Landlock through the image's `setpriv`, which needs no rights.
-  Chrome opens its program, its profile, its temp folder and the tasks' scratch folders (downloads land
-  there); not the sign-ins, the keys or the conversation, nor another process's memory; and it is started without
-  the environment's keys. **What is given up:** a page that breaks out of Chrome's own code is held by the fence
-  and the container, not by Chrome. It could still reach what the container reaches on the network, Ducter's own
-  port included, which trusts the container's inside. Under Linux 5.13 there is no Landlock and the container is
-  the only wall. An ordinary computer never loses the sandbox: there Ducter still says the line that keeps it.
+  it, inside the image's own fence (`docker/fence.py`, chosen by `browser/run.ts`), which needs no rights:
+  - *Files:* Landlock. Chrome opens its program, the system's libraries, its profile, its temp folder and one
+    folder for downloads. Not the sign-ins, the keys, the conversation or a task's files. Ducter moves a finished
+    download into the task's folder itself, and only a plain file (`browser/downloads.ts`). It is started without
+    the environment's keys.
+  - *Other programs:* their memory (Landlock), and their command lines and environment: an agent's holds the key
+    to its tools. A small keeper outside the fence answers what Landlock can't tell apart, for Chrome's own
+    processes only: a signal, a limit, a look into `/proc`. It costs about 13 MB.
+  - *Ducter's port:* a lock and a wall. In the image a caller on loopback also shows a secret from
+    `<data>/local-key`, which the fence keeps from Chrome (`local-key.ts`); the command line reads it by itself, and
+    without it the caller is a stranger, as from outside. On Linux 6.7 and later the fence closes the port as well.
+    Everything else of ours that listens there already asks for a key of its own: the sessions' holder and its
+    tools door, the task previews, Mem's relay, kimi's and OpenCode's servers.
+  - Anything of the fence that can't stand ends it before Chrome runs, never half of it. `scripts/ci/escape.py`
+    is started the way Chrome is and tries every way above; CI runs it on both CPUs, and a release before it pushes.
+- **No fence, no Chrome without a yes.** Before Linux 5.13, or with Landlock left out of the kernel, the container is
+  the only wall. 上网 then stays off; asked for, its card says a harmful page could reach what Ducter keeps in the
+  container, with 仍然打开 / Turn it on anyway and 先不打开 / Leave it off (`browser_unfenced`; `ducter ability add
+  browser --anyway`). Turned off, it forgets the yes.
+- **What is given up**, even with the fence. A page that breaks out of Chrome's own code is held by the fence and
+  the container, not by Chrome. It has what that Chrome has: the sites signed in to there. It can reach the home
+  network and the internet, as any program in the container can. On the container's own loopback it can reach the
+  pages a task serves, and the Chrome of a second partner, whose DevTools port asks for no key (`todo.md`). It can
+  tell whether a file it knows the name of exists. Before Linux 6.7 Ducter's port can be knocked at (`/health`,
+  wrong pairing codes), not opened. An ordinary computer never loses the sandbox: there Ducter still says the
+  line that keeps it.
 - **No line in it says `apt` or `sudo`**: the browser, `ducter domain`, `tailscale`, `service`, `git login` and
   1Password say the container's own way, or nothing. A missing library means a newer image.
-- **Released** after the GitHub release, from its own tarballs, checked and run once before the push; `latest` and `x.y`
+- **Released** after the GitHub release, from its own tarballs, checked, and run on a real computer of each CPU before either is pushed; `latest` and `x.y`
   only when that release is GitHub's latest.
 - **Reaching it.** The home network by its port; from outside, Tailscale or the Cloudflare tunnel, set up from
   the page. To check: which of the apps accept a plain home-network address.

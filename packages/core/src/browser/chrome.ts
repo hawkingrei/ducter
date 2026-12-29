@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { IMAGE_UPDATE, inImage } from "@ducter/protocol/src/image.ts";
 import { whichNow } from "@ducter/protocol/src/which.ts";
 import { exitFlags, type ExitProxy } from "@ducter/protocol/src/browser-exit.ts";
-import { chromeRun } from "./run.ts";
+import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
+import { chromeRun, chromeWall, downloadsOf } from "./run.ts";
 
 type Env = Record<string, string | undefined>;
 export type Exec = (argv: string[], opts?: { timeoutMs?: number; env?: Record<string, string>; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
@@ -331,8 +332,8 @@ export interface LaunchOptions {
   platform?: string;
   /** Show a window (debugging on a Mac); default headless. */
   headed?: boolean;
-  /** Folders Chrome saves files in, besides its profile (run.ts: in a container it can change no other). */
-  write?: string[];
+  /** The person said yes to a Chrome with the container as its only wall (run.ts). */
+  bare?: boolean;
   /**
    * D840: this computer's Exit, as stored on it: a proxy for every site (`--proxy-server`) or
    * only the listed ones (a `data:` PAC), plus the WebRTC policy. Never a password: a proxy
@@ -372,6 +373,8 @@ export function chromeArgs(o: LaunchOptions): string[] {
 export interface Launched {
   proc: ReturnType<typeof Bun.spawn>;
   wsUrl: string;
+  /** The one folder this Chrome may save to, when that isn't the task's (downloads.ts). */
+  downloads?: string;
 }
 
 /**
@@ -424,7 +427,10 @@ export async function launchChrome(o: LaunchOptions, timeoutMs = 20_000): Promis
   const portFile = join(o.profileDir, "DevToolsActivePort");
   rmSync(portFile, { force: true });
   // Chrome's own messages go beside the profile (a file, so a full pipe never stalls it).
-  const run = chromeRun(o.chrome, chromeArgs(o), { root: o.root, write: [o.profileDir, ...(o.write ?? []).filter((d) => existsSync(d))] });
+  // In the image's fence it saves downloads to a folder of its own (downloads.ts).
+  const downloads = inImage() && chromeWall({ root: o.root }) === "fence" ? downloadsOf(o.profileDir) : undefined;
+  if (downloads) mkdirSync(downloads, { recursive: true, mode: 0o700 });
+  const run = chromeRun(o.chrome, chromeArgs(o), { root: o.root, write: [o.profileDir, ...(downloads ? [downloads] : [])], bare: o.bare });
   const proc = Bun.spawn(run.argv, { ...(run.env ? { env: run.env } : {}), stdout: "ignore", stderr: Bun.file(`${o.profileDir}.log`), stdin: "ignore" });
   const until = Date.now() + timeoutMs;
   const { parseActivePort } = await import("./cdp.ts");
@@ -434,7 +440,7 @@ export async function launchChrome(o: LaunchOptions, timeoutMs = 20_000): Promis
     }
     if (existsSync(portFile)) {
       const url = parseActivePort(readFileSync(portFile, "utf8"));
-      if (url) return { proc, wsUrl: url };
+      if (url) return { proc, wsUrl: url, ...(downloads ? { downloads } : {}) };
     }
     await Bun.sleep(100);
   }
@@ -448,7 +454,7 @@ export async function checkChrome(chrome: string, dataDir: string, platform: str
   rmSync(profileDir, { recursive: true, force: true });
   let launched: Launched | undefined;
   try {
-    launched = await launchChrome({ chrome, profileDir, platform, root: process.getuid?.() === 0 });
+    launched = await launchChrome({ chrome, profileDir, platform, root: process.getuid?.() === 0, bare: readAbilitySettings(dataDir).unfenced === true });
     const { connectCdp } = await import("./cdp.ts");
     const cdp = await connectCdp(launched.wsUrl);
     const v = await cdp?.send("Browser.getVersion").catch(() => undefined);

@@ -997,7 +997,7 @@ export async function run(argv: string[]): Promise<number | "running"> {
       if (ctx.target.kind === "remote") return cmdDevicesAt({ t, style, target: ctx.target, json: args.json, rest: args.rest ?? [] });
       return cmdDevices({ t, style, dataDir, json: args.json, rest: args.rest ?? [], port });
     case "ability":
-      return cmdAbility({ t, target: ctx.target, json: args.json, rest: args.rest ?? [] });
+      return cmdAbility({ t, target: ctx.target, json: args.json, rest: args.rest ?? [], ...(args.anyway ? { anyway: true } : {}) });
     case "browser":
       return cmdBrowser({ t, target: ctx.target, json: args.json, rest: args.rest ?? [] });
     case "proactive":

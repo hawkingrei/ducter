@@ -13,6 +13,7 @@ import { readSites, rememberSite, siteOf } from "../src/browser/sites.ts";
 import { pageUrl } from "../src/browser/tools.ts";
 import { forwardText } from "../src/decisions.ts";
 import { createDevicesView } from "../src/devices.ts";
+import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
 import type { BrowserSetup } from "../src/browser/index.ts";
 import { tempDir } from "./helpers.ts";
 
@@ -349,6 +350,25 @@ describe("上网 on a Linux server (D151)", () => {
     expect(await web(s.v)).toMatchObject({ state: "unavailable", reason: "browser_image", detail: "docker compose pull && docker compose up -d" });
     expect((await s.v.setAbility("local", "web", true)).ok).toBe(true); // Try again looks again
     expect(s.installs()).toBe(1);
+    s.v.stop();
+    s.td.cleanup();
+  });
+
+  test("where Chrome can't be fenced in: off, then what it would mean, then only the second tap; off forgets the yes", async () => {
+    let yes = false;
+    const s = view(() => (yes || readAbilitySettings(s.td.dir).unfenced ? { state: "missing" } : { state: "unfenced" }));
+    expect(await web(s.v)).toEqual({ id: "web", state: "off", where: "ducter" });
+    expect(await s.v.setAbility("local", "web", true)).toMatchObject({ ok: false, reason: "browser_unfenced" });
+    expect(s.installs()).toBe(0);
+    expect(await web(s.v)).toMatchObject({ state: "unavailable", reason: "browser_unfenced" });
+    expect((await s.v.setAbility("local", "web", false)).ok).toBe(true); // 先不打开 / Leave it off
+    expect(await web(s.v)).toMatchObject({ state: "off" });
+    expect((await s.v.setAbility("local", "web", true, undefined, true)).ok).toBe(true);
+    expect(s.installs()).toBe(1);
+    expect(readAbilitySettings(s.td.dir)).toEqual({ web: true, unfenced: true });
+    yes = true;
+    expect((await s.v.setAbility("local", "web", false)).ok).toBe(true);
+    expect(readAbilitySettings(s.td.dir)).toEqual({ web: false });
     s.v.stop();
     s.td.cleanup();
   });

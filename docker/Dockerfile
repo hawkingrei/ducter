@@ -36,6 +36,8 @@ RUN awk -F: '{ print; seen[$3] = 1 } END { \
 
 COPY --from=bundle --chmod=755 ${TARGETARCH}/ducter /usr/local/lib/ducter/ducter
 COPY --chmod=755 ducter.sh /usr/local/bin/ducter
+# What Ducter's Chrome runs inside of (packages/core/src/browser/run.ts). python3 is pipx's.
+COPY --chmod=755 fence.py /usr/local/lib/ducter/fence.py
 
 ENV HOME=/data USER=ducter SHELL=/bin/bash LANG=C.UTF-8 \
     PATH=/data/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \

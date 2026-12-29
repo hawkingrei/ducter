@@ -2276,6 +2276,8 @@ type AbilityReq struct {
 	// Named: a tunnel the person made in Cloudflare's dashboard, for
 	// 从外面连 (D228).
 	Named *NamedTunnel `json:"named,omitempty"`
+	// Anyway: the second tap a browser_unfenced card asks for.
+	Anyway bool `json:"anyway,omitempty"`
 }
 
 // NamedTunnel is a Cloudflare tunnel of the person's own: its token and the

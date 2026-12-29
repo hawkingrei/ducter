@@ -945,6 +945,10 @@ var zh = Table{
 	"bridge.mem.closed.there":                    "在 %s 上打开 Nowledge Mem 应用就好。",
 	"bridge.mem.open":                            "打开 Nowledge Mem",
 	"bridge.mem.local":                           "%s 上的这份只记它自己的；更新它，或者用云端工作区登录，再点「再试一次」。",
+
+	"ability.reason.browser_unfenced": "这台的系统没法把 Chrome 和这个容器里的其他东西隔开。碰上恶意网页，它可能拿到 Ducter 存在这里的东西，比如你的登录和密钥。",
+	"ability.anyway":                  "仍然打开",
+	"ability.leaveOff":                "先不打开",
 }
 
 var en = Table{
@@ -1857,6 +1861,10 @@ var en = Table{
 	"bridge.mem.closed.there":                    "Open the Nowledge Mem app on %s.",
 	"bridge.mem.open":                            "Open Nowledge Mem",
 	"bridge.mem.local":                           "The copy on %s keeps its own memory only. Update it, or sign in to a cloud workspace, then tap Try again.",
+
+	"ability.reason.browser_unfenced": "This system can't keep Chrome apart from the rest of this container. A harmful page could then reach what Ducter keeps here, such as your sign-ins and keys.",
+	"ability.anyway":                  "Turn it on anyway",
+	"ability.leaveOff":                "Leave it off",
 }
 
 // Tables returns the tables by language, for tests.

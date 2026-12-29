@@ -108,6 +108,7 @@ const en = {
   "open.none": "The desktop app isn't installed. Run scripts/install.sh with Go present, or set DUCTER_DESKTOP.",
 
   "status.notRunning": "Ducter isn't running on port {port}. Start it with: {up}",
+  "status.notOurs": "Ducter is running on port {port}, but in this container it answers only its own command line, and this one can't read Ducter's folder. Run it as: docker compose exec ducter ducter …",
   "status.noAnswer": "Ducter is running on port {port} but didn't answer in time. Try again in a moment.",
   "status.header": "{name} · running at {url}",
   "status.needsYou": "Needs you",
@@ -1151,6 +1152,7 @@ const en = {
   "ability.deps": "Chrome needs a few system libraries this user can't install. Run this once, then ducter ability add browser again:",
   "ability.sandbox": "This system doesn't let Chrome start its security sandbox. Run this once (it allows only Ducter's Chrome), then ducter ability add browser again:",
   "ability.image": "This container's image is older than Chrome needs; a newer one has the system libraries. Run this in the folder with compose.yaml, then ducter ability add browser again:",
+  "ability.unfenced": "This system can't keep Chrome apart from the rest of this container. A harmful page could then reach what Ducter keeps here, such as your sign-ins and keys. To turn it on anyway:",
   "ability.failed": "That didn't work: {reason}",
   "ability.waiting": "Still installing; it carries on in the background. Check later with: ducter ability add browser",
   "browser.none": "No sites signed in to in Ducter's browser yet. When a task needs one, it asks you to sign in.",
@@ -1483,6 +1485,7 @@ const zh: Record<MsgKey, string> = {
   "open.none": "桌面端未安装。在装有 Go 的机器上运行 scripts/install.sh，或设置 DUCTER_DESKTOP。",
 
   "status.notRunning": "端口 {port} 上没有运行 Ducter。启动：{up}",
+  "status.notOurs": "端口 {port} 上的 Ducter 在运行，但在这个容器里它只回应自己的命令行，这一个读不到 Ducter 的文件夹。请这样运行：docker compose exec ducter ducter …",
   "status.noAnswer": "端口 {port} 上的 Ducter 在运行，但没及时回应。稍等再试一次。",
   "status.header": "{name} · 在 {url} 运行",
   "status.needsYou": "待你处理",
@@ -2526,6 +2529,7 @@ const zh: Record<MsgKey, string> = {
   "ability.deps": "Chrome 还缺几个系统库，这个用户装不了。运行一次下面这行，再运行 ducter ability add browser：",
   "ability.sandbox": "这台的系统不让 Chrome 开它的安全沙盒。运行一次下面这行（只给 Ducter 的 Chrome 放行），再运行 ducter ability add browser：",
   "ability.image": "这个容器的镜像旧了，缺 Chrome 要用的系统库，新镜像里有。在放 compose.yaml 的文件夹里运行下面这行，再运行 ducter ability add browser：",
+  "ability.unfenced": "这台的系统没法把 Chrome 和这个容器里的其他东西隔开。碰上恶意网页，它可能拿到 Ducter 存在这里的东西，比如你的登录和密钥。仍然要打开，就运行：",
   "ability.failed": "没装上：{reason}",
   "ability.waiting": "还在装，会在后台接着装完。稍后再看：ducter ability add browser",
   "browser.none": "还没有在 Ducter 的浏览器里登录过网站。任务需要的时候会请你登录。",

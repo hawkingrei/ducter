@@ -14,6 +14,7 @@ export type CheckSetup =
   | { state: "ready" }
   | { state: "missing" }
   | { state: "installing" }
+  | { state: "unfenced" }
   | { state: "deps"; command: string; why?: "sandbox" | "image" }
   | { state: "failed"; message: string };
 
@@ -27,6 +28,7 @@ export async function checkBrowser(host: BrowserHost, setup: CheckSetup, profile
   }
   if (setup.state !== "ready") {
     const message = setup.state === "deps" ? setup.command : setup.state === "failed" ? setup.message : undefined;
+    if (setup.state === "unfenced") return { ok: false, reason: "failed", message: "this system can't hold the browser apart from what Ducter keeps in this container; it stays off until the person turns it on, knowing that, on this computer's card in Devices", url: target, ms: 0 };
     return { ok: false, reason: setup.state === "deps" && setup.why === "image" ? "image" : setup.state, ...(message ? { message } : {}), url: target, ms: 0 };
   }
   const wasRunning = !!host.running(profile);

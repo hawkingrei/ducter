@@ -47,6 +47,23 @@ func (a *App) ducterBrowserTrouble(c *ui.Context, dv *protocol.DeviceView, ab *p
 	case "browser_deps", "browser_sandbox", "browser_image":
 		a.reasonLine(c, a.L.T("ability.reason."+ab.Reason))
 		a.commandBoxSized(c, ab.Detail, 12)
+	case "browser_unfenced":
+		a.reasonLine(c, a.L.T("ability.reason."+ab.Reason))
+		if dv.State != protocol.DeviceAwake {
+			return
+		}
+		req := protocol.AbilityReq{T: "ability", Device: dv.ID, Ability: protocol.AbilityWeb}
+		ui.Row(c).Gap(t.S2).AlignItems(ui.Center).Children(func() {
+			if a.buttonFor(c, a.L.T("ability.anyway"), a.L.T("ability.web"), btnSecondary, t.ControlMD, t.Surface) {
+				on := req
+				on.On, on.Anyway = true, true
+				a.send(on)
+			}
+			if a.buttonFor(c, a.L.T("ability.leaveOff"), a.L.T("ability.web"), btnText, t.ControlMD, t.Surface) {
+				a.send(req)
+			}
+		})
+		return
 	default:
 		a.reasonLine(c, a.L.T("ability.reason.browser_failed", ab.Detail))
 	}

@@ -4,22 +4,18 @@
 // Chrome's sandbox needs user namespaces, or a root helper that may make them. Docker gives a
 // container neither unless the person hands out more rights (VERIFIED, Docker 28, its default
 // profiles: "No usable sandbox!" with the helper too). So in the image, where namespaces really are
-// refused, Chrome runs without it, and inside a fence of files instead: Landlock, which needs no
-// rights, through the image's own setpriv. Chrome then opens its program, its profile, its temp
-// folder and the folder downloads land in. Not the rest of /data (sign-ins, keys, the conversation),
-// not another program's memory or environment. What the fence can't do: stop a page that has broken
-// out of Chrome from talking to this container's own ports. A kernel before 5.13 has no Landlock:
-// there the container alone is the wall.
+// refused, Chrome runs inside the image's own fence (docker/fence.py): its program, its profile, its
+// temp folder and its downloads, and nothing else of /data, no other process, and not Ducter's port.
+// A kernel before 5.13 can't hold the fence: there the container alone is the wall, and Chrome starts
+// only after the person has said so on the card (`bare`).
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
 import { inImage } from "@ducter/protocol/src/image.ts";
 
-const READ = ["read-file", "read-dir", "execute"];
-const CHANGE = ["write-file", "remove-dir", "remove-file", "make-dir", "make-reg", "make-sock", "make-fifo", "make-sym"];
-/** What Landlock knows, newest first: `truncate` came with Linux 6.2, `refer` with 5.19. A kernel refuses a word it lacks. */
-const LATER = [["refer", "truncate"], ["refer"], []];
-const SYSTEM = ["/usr", "/lib", "/lib64", "/bin", "/etc", "/proc", "/sys", "/var/cache/fontconfig"];
+export const FENCE = "/usr/local/lib/ducter/fence.py";
+const SYSTEM = ["/usr", "/lib", "/lib64", "/bin", "/etc", "/sys", "/var/cache/fontconfig"];
 /** What Chrome is told of Ducter's environment inside the fence: never a key someone put in the compose file. */
 const ENV = /^(PATH|LANG|LC_\w+|TZ|LD_LIBRARY_PATH|DBUS_SESSION_BUS_ADDRESS|(https?|all|no)_proxy|SSL_CERT_\w+)$/i;
 
@@ -41,7 +37,7 @@ const thisSystem = (): RunSys => ({
     let yes = known.get(key);
     if (yes === undefined) {
       try {
-        yes = Bun.spawnSync(argv, { stdout: "ignore", stderr: "ignore", stdin: "ignore", timeout: 5_000 }).exitCode === 0;
+        yes = Bun.spawnSync(argv, { stdout: "ignore", stderr: "ignore", stdin: "ignore", timeout: 10_000 }).exitCode === 0;
       } catch {
         yes = false;
       }
@@ -55,20 +51,26 @@ const thisSystem = (): RunSys => ({
   env: process.env,
 });
 
-/** setpriv's words for the fence: `read` can be opened and run, `write` changed too, all else refused. */
-export function fence(read: string[], write: string[], later: string[]): string[] {
-  const all = [...READ, ...CHANGE, ...later, "make-char", "make-block"];
-  const rule = (words: string[], path: string) => ["--landlock-rule", `path-beneath:${words.join(",")}:${path}`];
-  return [
-    "setpriv",
-    "--no-new-privs",
-    "--landlock-access",
-    `fs:${all.join(",")}`,
-    ...read.flatMap((p) => rule(READ, p)),
-    ...rule(["read-file", "read-dir", "write-file"], "/dev"),
-    ...write.flatMap((p) => rule([...READ, ...CHANGE, ...later], p)),
-  ];
+/** What stands between a harmful page and this machine: Chrome's sandbox, the image's fence, or the container alone. */
+export type Wall = "sandbox" | "fence" | "none";
+export function chromeWall(o: { root?: boolean; sys?: RunSys } = {}): Wall {
+  const sys = o.sys ?? thisSystem();
+  if (!sys.image) return "sandbox";
+  if (!o.root && sys.works(["unshare", "--user", "--map-root-user", "--pid", "--net", "--fork", "true"])) return "sandbox";
+  return sys.works([FENCE, ...fenceWords(SYSTEM.filter(sys.exists), []), "--", "/usr/bin/true"]) ? "fence" : "none";
 }
+
+/** 上网 waits for the person here: no wall but the container, and they haven't said to go on. */
+export const unfencedHere = (dataDir: string, sys?: RunSys): boolean => chromeWall({ ...(sys ? { sys } : {}) }) === "none" && readAbilitySettings(dataDir).unfenced !== true;
+
+const fenceWords = (read: string[], write: string[]) => [...read.flatMap((p) => ["--read", p]), ...write.flatMap((p) => ["--write", p])];
+
+const shut = new Set<number>();
+/** The port Ducter itself listens on: closed to a fenced Chrome too (it also wants a key: local-key.ts). */
+export const keepFromChrome = (port: number): void => void shut.add(port);
+
+/** Where a fenced Chrome puts downloads (downloads.ts moves them on): its parent isn't Chrome's to change. */
+export const downloadsOf = (profileDir: string): string => join(dirname(dirname(profileDir)), "browser", "downloads", basename(profileDir));
 
 export interface ChromeRun {
   argv: string[];
@@ -76,22 +78,22 @@ export interface ChromeRun {
   env?: Record<string, string>;
 }
 
-/** The command that starts `chrome` with these flags here. `write`: the folders it may change (they exist). */
-export function chromeRun(chrome: string, args: string[], o: { root?: boolean; write: string[]; sys?: RunSys }): ChromeRun {
+/** The command that starts `chrome` with these flags here. `write`: the folders it may change (they exist).
+ *  `bare`: the person said yes to a Chrome with the container as its only wall. */
+export function chromeRun(chrome: string, args: string[], o: { root?: boolean; write: string[]; bare?: boolean; sys?: RunSys }): ChromeRun {
   const sys = o.sys ?? thisSystem();
   const root = o.root ? ["--no-sandbox"] : [];
   if (!sys.image) return { argv: [chrome, ...root, ...args] };
   // Docker gives 64 MB of shared memory, less than one heavy page wants: Chrome uses its temp folder.
   const shm = "--disable-dev-shm-usage";
-  if (!o.root && sys.works(["unshare", "--user", "--map-root-user", "--pid", "--net", "--fork", "true"])) return { argv: [chrome, shm, ...args] };
+  const wall = chromeWall({ ...(o.root ? { root: true } : {}), sys });
+  if (wall === "sandbox") return { argv: [chrome, shm, ...args] };
+  if (wall === "none" && !o.bare) throw new Error("this system can't hold Ducter's browser apart from the rest of the container, and nobody has said to go on without that: Browse the web (上网) on its card in Devices asks");
   const tmp = join(sys.tmp, "ducter-browser");
   mkdirSync(tmp, { recursive: true, mode: 0o700 });
   const env = Object.fromEntries(Object.entries(sys.env).filter((e): e is [string, string] => e[1] !== undefined && ENV.test(e[0])));
   const run = [chrome, "--no-sandbox", shm, ...args];
   const read = [...SYSTEM, dirname(sys.real(chrome))].filter((p) => sys.exists(p));
-  for (const later of LATER) {
-    const walls = fence(read, [...o.write, tmp], later);
-    if (sys.works([...fence(read, [tmp], later), "true"])) return { argv: [...walls, ...run], env: { ...env, HOME: tmp, TMPDIR: tmp } };
-  }
-  return { argv: run, env: { ...env, HOME: tmp, TMPDIR: tmp } };
+  const fence = wall === "fence" ? [FENCE, ...fenceWords(read, [...o.write, tmp]), ...[...shut].flatMap((p) => ["--not-port", String(p)]), "--"] : [];
+  return { argv: [...fence, ...run], env: { ...env, HOME: tmp, TMPDIR: tmp } };
 }

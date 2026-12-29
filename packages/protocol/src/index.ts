@@ -2393,7 +2393,7 @@ export type ClientFrame =
   // the address; the tunnel stays in the person's Cloudflare account). On with named: a tunnel the
   // person made in Cloudflare's dashboard (its token and the hostname it serves). On without it is
   // the guided setup, anywhere_setup below.
-  | { t: "ability"; device: string; ability: AbilityId; on: boolean; named?: { token: string; hostname: string } }
+  | { t: "ability"; device: string; ability: AbilityId; on: boolean; named?: { token: string; hostname: string }; /** 仍然打开 / Turn it on anyway: the second tap a browser_unfenced card asks for. */ anyway?: boolean }
   // D692 (issue #278): 装 cua-driver on the home, from the 用电脑 / Use the computer card and
   // the web's same card: install runs Cua's official installer behind the person's Go; cancel stops
   // it. Progress arrives in devices frames (`cua`), and the abilities re-probe when it ends.
@@ -3385,7 +3385,8 @@ export type AbilityState = "on" | "off" | "unavailable" | "later";
  * detail is the one command to run; browser_sandbox = the system stops Chrome's sandbox for a
  * normal user (Ubuntu 23.10+ AppArmor) and detail is the one command that allows it for Ducter's
  * Chrome only (D172); browser_image = Ducter's container image lacks a library and detail is the line
- * that gets a newer one; browser_failed = the install or the first start failed (detail).
+ * that gets a newer one; browser_unfenced = in that image, on a system that can't hold Chrome apart from
+ * what Ducter keeps there: it starts only after a second, informed tap (ability with anyway: true); browser_failed = the install or the first start failed (detail).
  * D157: worker_old = the Ducter on that computer is from before workers browsed (update it there);
  * offline = that computer can't be reached right now to change it.
  * D199: signed_out = 打电话 is on (a calling connection is there) but its sign-in is gone: the
@@ -3396,7 +3397,7 @@ export type AbilityState = "on" | "off" | "unavailable" | "later";
  * D235: computer_permissions = 用电脑 is added but macOS hasn't given cua-driver Accessibility or
  * Screen Recording yet (perms says which); the person turns them on in System Settings.
  */
-export type AbilityReason = "own_address" | "cua_missing" | "cua_old" | "env_off" | "home_only" | "no_address" | "unknown_device" | "failed" | "browser_deps" | "browser_sandbox" | "browser_image" | "browser_failed" | "worker_old" | "offline" | "signed_out" | "phone_unsupported" | "phone_failed" | "computer_permissions";
+export type AbilityReason = "own_address" | "cua_missing" | "cua_old" | "env_off" | "home_only" | "no_address" | "unknown_device" | "failed" | "browser_deps" | "browser_sandbox" | "browser_image" | "browser_unfenced" | "browser_failed" | "worker_old" | "offline" | "signed_out" | "phone_unsupported" | "phone_failed" | "computer_permissions";
 
 export interface Allowance {
   left: number; // 0..1, as the harness reports it

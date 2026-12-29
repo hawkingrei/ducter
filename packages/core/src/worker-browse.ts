@@ -3,6 +3,7 @@
 // on a server). This is the worker's side: what it says 上网 is (in its hello and after a change),
 // adding or removing 上网 from its card on the home, installing Ducter's browser here, and the
 // ops through which the home drives that browser (browser/remote.ts). Sign-ins stay here.
+import { unfencedHere } from "./browser/run.ts";
 import { platform as osPlatform } from "node:os";
 import type { DeviceAbility, DeviceKind } from "@ducter/protocol";
 import type { DucterBrowserPort } from "@ducter/protocol/src/internal.ts";
@@ -34,7 +35,7 @@ export interface WorkerBrowse {
   /** The worker host's extra ops (driving Ducter's browser here from the home). */
   ops: Record<string, (a: any) => Promise<unknown>>;
   /** 上网 (or D235's 用电脑) added or removed on this computer's card. */
-  set(id: "web" | "computer", on: boolean): Promise<{ ok: boolean; reason?: string; detail?: string }>;
+  set(id: "web" | "computer", on: boolean, anyway?: boolean): Promise<{ ok: boolean; reason?: string; detail?: string }>;
   stopAll(): Promise<void>;
 }
 
@@ -49,6 +50,7 @@ export function createWorkerBrowse(o: {
   native?: NativeBrowserProbe;
   install?: () => Promise<InstallResult>;
   find?: () => { path: string; version?: string } | undefined;
+  unfenced?: () => boolean;
   /** D234: Ducter's phone on this Mac (absent: none here). */
   phone?: PhoneHost;
   /** D235 seams: cua-driver's tool calls and macOS's two switches here. */
@@ -65,6 +67,7 @@ export function createWorkerBrowse(o: {
   let last: InstallResult | undefined;
   const setup = (): BrowserSetup => {
     if (installing) return { state: "installing" };
+    if (o.unfenced?.() ?? unfencedHere(o.dataDir)) return { state: "unfenced" };
     const c = find();
     if (c) return { state: "ready", version: c.version ?? "system" };
     if (last && !last.ok) return setupTrouble(last);
@@ -145,7 +148,7 @@ export function createWorkerBrowse(o: {
         return (o.grant ?? (() => openGrantGuide(env)))();
       },
     },
-    async set(id, on) {
+    async set(id, on, anyway = false) {
       if (id === "computer") {
         const now = (await abilities()).find((x) => x.id === "computer")!;
         if (now.state === "later") return { ok: false, reason: "failed" };
@@ -155,9 +158,15 @@ export function createWorkerBrowse(o: {
         return { ok: true };
       }
       if (webPinned(env)) return { ok: false, reason: "env_off" };
+      if (setup().state === "unfenced" && !(on && anyway)) {
+        writeAbilitySettings(o.dataDir, { web: on });
+        await tell();
+        return on ? { ok: false, reason: "browser_unfenced" } : { ok: true };
+      }
+      if (on && anyway && setup().state === "unfenced") writeAbilitySettings(o.dataDir, { web: true, unfenced: true });
       const now = (await abilities())[0]!;
       if (now.state === "unavailable" && !(on && now.where === "ducter" && (now.reason === "browser_deps" || now.reason === "browser_sandbox" || now.reason === "browser_image" || now.reason === "browser_failed"))) return { ok: false, reason: now.reason ?? "failed", ...(now.detail ? { detail: now.detail } : {}) };
-      writeAbilitySettings(o.dataDir, { web: on });
+      writeAbilitySettings(o.dataDir, { web: on, ...(on ? {} : { unfenced: false }) });
       // Ducter's own browser isn't here yet: install it (the card says 正在准备 meanwhile).
       if (on && now.where === "ducter" && setup().state !== "ready" && !installing) {
         installing = (o.install ?? (() => installChrome({ dataDir: o.dataDir, root: process.getuid?.() === 0 })))()

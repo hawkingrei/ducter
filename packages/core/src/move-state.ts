@@ -201,6 +201,7 @@ export const NOT_CARRIED = new Set([
   "kept-keys",
   "key-grants.json",
   "link.db",
+  "local-key", // made again there
   "login-path", // this computer's own folders of programs (agent-path.ts)
   ...MOVE_FILES,
   "own-phone.json",

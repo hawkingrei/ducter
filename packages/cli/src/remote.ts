@@ -1,6 +1,7 @@
 // Ducter on a server: `ducter pair`, `ducter devices`, `ducter service`, and the headless
 // banner. Pairing state lives in <dataDir>/devices.db (core/src/auth.ts), shared with the
 // running service, so these commands work whether or not it is up.
+import { localHeaders } from "@ducter/protocol/src/local-key.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { sameComputer } from "@ducter/protocol";
@@ -278,7 +279,7 @@ export function formatDevices(list: Device[], t: T, style: Style, now = Date.now
 /** Workers connected to the running Ducter right now (empty when it isn't running). */
 async function awakeWorkers(port: number): Promise<Set<string>> {
   try {
-    const r = await fetch(`http://127.0.0.1:${port}/devices/online`, { signal: AbortSignal.timeout(1500) });
+    const r = await fetch(`http://127.0.0.1:${port}/devices/online`, { headers: localHeaders(), signal: AbortSignal.timeout(1500) });
     const j: any = await r.json();
     return new Set((j.workers ?? []).map((w: any) => w.deviceId));
   } catch {

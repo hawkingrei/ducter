@@ -128,11 +128,20 @@ describe("the files agree", () => {
 
   test("a release's image takes the released tarballs, after the release, and can't fail it", () => {
     const release = read(".github/workflows/release.yml");
-    const job = release.slice(release.indexOf("\n  image:\n"));
-    expect(job).toContain("needs: [meta, release]");
-    expect(job).toContain("continue-on-error: true");
-    expect(job).toContain('name="ducter-$VERSION-linux-$arch"');
-    expect(job).toContain("sha256sum -c -");
+    const at = release.indexOf("\n  image:\n");
+    const arm = release.slice(release.indexOf("\n  image-arm64:\n"), at);
+    const job = release.slice(at);
+    // Both CPUs open a page for real before either is pushed.
+    expect(job).toContain("needs: [meta, release, image-arm64]");
+    expect(job).toContain("if: needs.image-arm64.outputs.ok == 'true'");
+    expect(arm).toContain("runs-on: ubuntu-24.04-arm");
+    expect(arm.indexOf("image-check.sh")).toBeLessThan(arm.indexOf("ok=true"));
+    for (const j of [arm, job]) {
+      expect(j).toContain("continue-on-error: true");
+      expect(j).toContain("sh scripts/ci/released-linux.sh ");
+      expect(j.replace(/bash scripts\/ci\/image-check\.sh/g, "")).not.toContain("image-check.sh"); // it is bash's (dash has no pipefail)
+    }
+    expect(read("scripts/ci/released-linux.sh")).toContain("sha256sum -c -");
     expect(release.match(/packages: write/g)).toHaveLength(1);
     expect(release.indexOf("packages: write")).toBeGreaterThan(release.indexOf("\n  image:\n"));
     for (const f of ["scripts/ci/image.sh", "scripts/ci/image-check.sh"]) expect(existsSync(join(root, f))).toBe(true);

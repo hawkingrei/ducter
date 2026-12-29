@@ -13,6 +13,8 @@ interface Opts {
   target: Target;
   json: boolean;
   rest: string[];
+  /** ability add browser --anyway: they read what it means and go on. */
+  anyway?: boolean;
   /** Test seam. */
   conn?: Conn;
   /** How long `ability add` waits for the install before leaving it in the background. */
@@ -53,9 +55,14 @@ export async function cmdAbility(o: Opts): Promise<number> {
     const first = await c.next(isFrame("devices"), 15_000);
     if (!first) return 1;
     const { name } = webOf(first);
-    c.send({ t: "ability", device: "local", ability: "web", on: verb === "add" });
+    c.send({ t: "ability", device: "local", ability: "web", on: verb === "add", ...(o.anyway ? { anyway: true } : {}) });
     const r = await c.next(isFrame("ability_result"), 30_000);
     if (!r?.ok) {
+      if (r?.reason === "browser_unfenced") {
+        console.log(o.t("ability.unfenced"));
+        console.log("  ducter ability add browser --anyway");
+        return 1;
+      }
       if (r?.reason && r.reason in NEEDS && r.detail) {
         console.log(o.t(NEEDS[r.reason]!));
         console.log(`  ${r.detail}`);

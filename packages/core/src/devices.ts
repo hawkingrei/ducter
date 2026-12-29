@@ -136,7 +136,7 @@ export function callAbility(calling: { connectionId: string } | undefined, conne
 
 export interface DevicesView {
   frame(): Promise<DevicesFrame>;
-  setAbility(device: string, ability: AbilityId, on: boolean, named?: { token: string; hostname: string }): Promise<AbilityResult>;
+  setAbility(device: string, ability: AbilityId, on: boolean, named?: { token: string; hostname: string }, anyway?: boolean): Promise<AbilityResult>;
   pairCode(): Promise<PairCodeFrame>;
   /** 改名字 / Rename any device (D84); the home's is a display name beside its host name (D155). */
   rename(device: string, name: string): RenameResult;
@@ -298,6 +298,9 @@ export function webAbilityOf(p: {
         return { id: "web", state: "unavailable", reason: "browser_failed", detail: s.message, where: "ducter" };
       case "missing":
         return { id: "web", state: "off", where: "ducter" };
+      case "unfenced":
+        // Off like any other until they ask for it; asked for, it says what it would mean and waits.
+        return pinned === "on" || readAbilitySettings(p.dataDir).web === true ? { id: "web", state: "unavailable", reason: "browser_unfenced", detail: UNFENCED, where: "ducter" } : { id: "web", state: "off", where: "ducter" };
     }
   }
   if ("missing" in p.cua) {
@@ -307,6 +310,9 @@ export function webAbilityOf(p: {
   if (pinned === "on") return { id: "web", state: "on", detail: p.cua.version, where: "ducter" };
   return { id: "web", state: savedOff() ? "off" : "on", detail: p.cua.version, where: "ducter" };
 }
+
+/** For an app from before browser_unfenced, which shows a reason it doesn't know with this. */
+const UNFENCED = "a harmful page could reach what Ducter keeps in this container; a newer Ducter app asks you about it on this card";
 
 /**
  * D157: a computer that doesn't sleep keeps long work going. A server or a desktop Mac does; a
@@ -564,7 +570,7 @@ export function createDevicesView(o: DevicesOptions): DevicesView {
   const offAnywhere = o.anywhere?.onChange(changed);
   const offHandsets = o.handsets?.onChange(changed);
 
-  async function setAbility(device: string, ability: AbilityId, on: boolean, named?: { token: string; hostname: string }): Promise<AbilityResult> {
+  async function setAbility(device: string, ability: AbilityId, on: boolean, named?: { token: string; hostname: string }, anyway = false): Promise<AbilityResult> {
     const res = (ok: boolean, reason?: AbilityReason, detail?: string): AbilityResult => ({
       t: "ability_result",
       device,
@@ -615,12 +621,24 @@ export function createDevicesView(o: DevicesOptions): DevicesView {
       if (!link?.online()) return res(false, "offline");
       if (a.reason === "worker_old") return res(false, "worker_old");
       try {
-        const r = await link.call<{ ok: boolean; reason?: AbilityReason; detail?: string }>("ability", { id: "web", on }, 30_000);
+        const r = await link.call<{ ok: boolean; reason?: AbilityReason; detail?: string }>("ability", { id: "web", on, ...(anyway ? { anyway: true } : {}) }, 30_000);
         changed();
         return res(!!r?.ok, r?.ok ? undefined : (r?.reason ?? "failed"), r?.detail);
       } catch (e) {
         return res(false, "failed", (e as Error).message);
       }
+    }
+    if (ability === "web" && d.home && o.browser?.setup().state === "unfenced") {
+      if (envPinned() === "off") return res(false, "env_off");
+      if (!on || !anyway) {
+        writeAbilitySettings(o.dataDir, { web: on });
+        changed();
+        return on ? res(false, "browser_unfenced", UNFENCED) : res(true);
+      }
+      writeAbilitySettings(o.dataDir, { web: true, unfenced: true });
+      if (o.browser.setup().state !== "ready") void o.browser.install();
+      changed();
+      return res(true);
     }
     // D151: adding Browse the web on a server installs Ducter's browser (again, after a failure or
     // once the missing libraries are there). The choice is saved at once; the frame says
@@ -636,7 +654,7 @@ export function createDevicesView(o: DevicesOptions): DevicesView {
     switch (ability) {
       case "web":
         if (envPinned()) return res(false, "env_off");
-        writeAbilitySettings(o.dataDir, { web: on });
+        writeAbilitySettings(o.dataDir, { web: on, ...(on ? {} : { unfenced: false }) }); // off, and the next on asks again
         changed();
         return res(true);
       case "call":

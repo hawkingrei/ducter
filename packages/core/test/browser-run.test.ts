@@ -1,10 +1,13 @@
 // How Ducter starts a Chrome (D-PENDING-BOX): its own sandbox stays on an ordinary computer; in the container
 // image, where Docker allows none, a fence of files stands in. The real thing runs in scripts/ci/image-check.sh.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { quitStale, sandboxBlocked } from "../src/browser/chrome.ts";
-import { chromeRun, type RunSys } from "../src/browser/run.ts";
+import { downloadName, movedDownloads } from "../src/browser/downloads.ts";
+import { chromeRun, chromeWall, downloadsOf, FENCE, keepFromChrome, unfencedHere, type RunSys } from "../src/browser/run.ts";
+import type { CdpConn, CdpEvent } from "../src/browser/cdp.ts";
+import { writeAbilitySettings } from "@ducter/protocol/src/abilities.ts";
 import { tempDir } from "./helpers.ts";
 
 let td: ReturnType<typeof tempDir>;
@@ -13,7 +16,7 @@ afterEach(() => td.cleanup());
 
 const sys = (o: Partial<RunSys> = {}): RunSys => ({ image: true, works: () => false, exists: () => true, real: (p) => p, tmp: td.dir, env: { PATH: "/usr/bin", TZ: "Asia/Shanghai", SOME_API_KEY: "not-a-key" }, ...o });
 const args = ["--mute-audio", "about:blank"];
-const isFence = (argv: string[]) => argv[0] === "setpriv";
+const isFence = (argv: string[]) => argv[0] === FENCE;
 
 describe("an ordinary computer", () => {
   test("keeps Chrome's sandbox, whatever would work; root goes without, as before", () => {
@@ -30,26 +33,35 @@ describe("the container image", () => {
   });
 
   test("Docker's default: no sandbox, inside the fence, with none of Ducter's own keys", () => {
-    const r = chromeRun("/data/.ducter/browser/1/chrome-linux64/chrome", args, { write: ["/data/.ducter/browser-profiles/default"], sys: sys({ works: isFence }) });
-    expect(r.argv[0]).toBe("setpriv");
-    expect(r.argv.slice(r.argv.indexOf("/data/.ducter/browser/1/chrome-linux64/chrome"))).toEqual(["/data/.ducter/browser/1/chrome-linux64/chrome", "--no-sandbox", "--disable-dev-shm-usage", ...args]);
-    const rules = r.argv.filter((a) => a.startsWith("path-beneath:")).map((a) => a.split(":"));
-    const mine = rules.filter((x) => x[2]!.startsWith("/data"));
-    expect(mine.map((x) => x[2])).toEqual(["/data/.ducter/browser/1/chrome-linux64", "/data/.ducter/browser-profiles/default"]);
-    expect(mine[0]![1]).not.toContain("write-file"); // Chrome can't change its own program
-    expect(rules.some((x) => x[2] === "/tmp" || x[2] === "/")).toBe(false);
+    keepFromChrome(7777);
+    const profile = "/data/.ducter/browser-profiles/default";
+    const r = chromeRun("/data/.ducter/browser/1/chrome-linux64/chrome", args, { write: [profile, downloadsOf(profile)], sys: sys({ works: isFence }) });
     const tmp = join(td.dir, "ducter-browser");
+    const cut = r.argv.indexOf("--");
+    expect(r.argv[0]).toBe(FENCE);
+    expect(r.argv.slice(cut + 1)).toEqual(["/data/.ducter/browser/1/chrome-linux64/chrome", "--no-sandbox", "--disable-dev-shm-usage", ...args]);
+    const words = (w: string) => r.argv.slice(1, cut).filter((_, i, all) => all[i - 1] === w);
+    expect(words("--read").filter((p) => p.startsWith("/data"))).toEqual(["/data/.ducter/browser/1/chrome-linux64"]);
+    expect(words("--write")).toEqual([profile, "/data/.ducter/browser/downloads/default", tmp]);
+    expect(words("--read")).not.toContain("/proc"); // other programs' command lines
+    expect(words("--not-port")).toEqual(["7777"]);
     expect(r.env).toEqual({ PATH: "/usr/bin", TZ: "Asia/Shanghai", HOME: tmp, TMPDIR: tmp });
     expect(existsSync(tmp)).toBe(true);
   });
 
-  test("an older kernel gets the fence it knows; one with none, the container alone", () => {
-    const old = chromeRun("/c/chrome", args, { write: ["/p"], sys: sys({ works: (a) => isFence(a) && !a.join(" ").includes("truncate") }) });
-    expect(old.argv.join(" ")).toContain("refer");
-    expect(old.argv.join(" ")).not.toContain("truncate");
-    const none = chromeRun("/c/chrome", args, { write: ["/p"], sys: sys() });
-    expect(none.argv).toEqual(["/c/chrome", "--no-sandbox", "--disable-dev-shm-usage", ...args]);
-    expect(none.env).not.toHaveProperty("SOME_API_KEY");
+  test("where no fence can stand, no Chrome starts until the person has said so", () => {
+    const none = sys();
+    expect(chromeWall({ sys: none })).toBe("none");
+    expect(() => chromeRun("/c/chrome", args, { write: ["/p"], sys: none })).toThrow("nobody has said");
+    const r = chromeRun("/c/chrome", args, { write: ["/p"], bare: true, sys: none });
+    expect(r.argv).toEqual(["/c/chrome", "--no-sandbox", "--disable-dev-shm-usage", ...args]);
+    expect(r.env).not.toHaveProperty("SOME_API_KEY");
+    expect(unfencedHere(td.dir, none)).toBe(true);
+    writeAbilitySettings(td.dir, { web: true, unfenced: true });
+    expect(unfencedHere(td.dir, none)).toBe(false);
+    writeAbilitySettings(td.dir, { web: false, unfenced: false });
+    expect(unfencedHere(td.dir, none)).toBe(true);
+    expect(unfencedHere(td.dir, sys({ image: false }))).toBe(false);
   });
 
   test("never the line for Ubuntu's AppArmor: there is no sudo", () => {
@@ -73,5 +85,40 @@ describe("the container image", () => {
     symlinkSync("other-mac-41", join(td.dir, "SingletonLock"));
     await quitStale(td.dir, async () => ({ code: 1, out: "" }), { image: false, host: "this-mac" });
     expect(lstatSync(join(td.dir, "SingletonLock")).isSymbolicLink()).toBe(true);
+  });
+});
+
+describe("a fenced Chrome's downloads", () => {
+  const conn = () => {
+    const sent: { method: string; params: any }[] = [];
+    const fns = new Set<(e: CdpEvent) => void>();
+    const cdp: CdpConn = { send: async (method, params = {}) => (sent.push({ method, params }), {}), on: (fn) => (fns.add(fn), () => fns.delete(fn)), onClose: () => () => {}, closed: () => false, close() {} };
+    return { cdp, sent, say: (method: string, params: object) => fns.forEach((f) => f({ method, params })) };
+  };
+
+  test("land in the task's folder by Ducter's hand; a link, or a path for a name, gets nowhere", async () => {
+    const mine = join(td.dir, "mine");
+    const task = join(td.dir, "scratch", "t1");
+    writeFileSync(join(td.dir, "secret"), "not a key");
+    const c = conn();
+    const cdp = movedDownloads(c.cdp, mine);
+    const got: any[] = [];
+    cdp.on((e) => got.push(e.params));
+    await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: task, eventsEnabled: true });
+    expect(c.sent[0]!.params).toEqual({ behavior: "allowAndName", downloadPath: mine, eventsEnabled: true });
+    const land = (guid: string, name: string, make: () => void) => {
+      c.say("Browser.downloadWillBegin", { guid, suggestedFilename: name });
+      make();
+      c.say("Browser.downloadProgress", { guid, state: "completed", filePath: join(mine, guid) });
+      return got.at(-1);
+    };
+    expect(land("a-1", "report.pdf", () => writeFileSync(join(mine, "a-1"), "one"))).toMatchObject({ state: "completed", filePath: join(task, "report.pdf") });
+    expect(land("a-2", "../../.bashrc", () => writeFileSync(join(mine, "a-2"), "two"))).toMatchObject({ filePath: join(task, "bashrc") });
+    expect(land("a-3", "report.pdf", () => writeFileSync(join(mine, "a-3"), "three"))).toMatchObject({ filePath: join(task, "report (1).pdf") });
+    expect(land("a-4", "x.txt", () => symlinkSync(join(td.dir, "secret"), join(mine, "a-4"))).state).toBe("canceled");
+    expect(land("../secret", "y.txt", () => {}).state).toBe("canceled");
+    expect(readFileSync(join(td.dir, "secret"), "utf8")).toBe("not a key");
+    expect(readdirSync(task).sort()).toEqual(["bashrc", "report (1).pdf", "report.pdf"]);
+    expect(downloadName("..")).toBe("download");
   });
 });

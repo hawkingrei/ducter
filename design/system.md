@@ -1668,7 +1668,7 @@ so the main process holds one.
   `<dataDir>/browser/*/chrome-linux*/chrome` only, a glob so Chrome's next version needs nothing)
   and loads it; the card words it as "this system doesn't let Chrome start its security sandbox".
   The sandbox stays on; on a computer Ducter never falls back to `--no-sandbox` for a normal user.
-  Only in its container image, where Docker lets no sandbox start, a fence of files stands in
+  Only in its container image, where Docker lets no sandbox start, a fence stands in
   (D-PENDING-BOX, `box.md`). Then one
   headless start that must answer CDP. Devices drives it (`setAbility web on`), and so does `ducter ability add browser`.
 - **Tools (`tools.ts`):** `browser_open, _read, _click, _type, _press, _scroll, _do, _back, _tabs,
