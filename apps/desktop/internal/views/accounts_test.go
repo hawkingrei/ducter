@@ -365,8 +365,8 @@ func TestShortAccount(t *testing.T) {
 		sibs []string
 		want string
 	}{
-		{"a@our-labs.example", []string{"a@our-labs.example", "ada.l@example.com"}, "nowledge-labs"},
-		{"ada.l@example.com", []string{"a@our-labs.example", "ada.l@example.com"}, "weyl.gu"},
+		{"a@our-labs.example", []string{"a@our-labs.example", "ada.l@example.com"}, "our-labs"},
+		{"someone@gmail.com", []string{"a@our-labs.example", "someone@gmail.com"}, "someone"},
 		{"wey@work.example.com", []string{"wey@work.example.com", "wey@home.example.com"}, "work"},
 		{"wey@acme.com", []string{"wey@acme.com", "lab@acme.com"}, "wey"},
 		{"someone@gmail.com", []string{"someone@gmail.com", "someone@googlemail.com"}, "someone@gmail.com"},
