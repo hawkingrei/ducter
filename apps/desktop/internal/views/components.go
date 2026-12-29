@@ -1117,6 +1117,9 @@ func (a *App) decideRowIn(c *ui.Context, d *store.DecisionState, about string, h
 			} else if a.buttonFor(c, a.holdLabel(d), about, holdKind, height, bg) {
 				a.Decide(id, "hold", "")
 			}
+			if d.Deploys != nil {
+				ui.Box(c).Width(t.S2).Shrink(0)
+			}
 			// D650: the stall ask's third choice: change when it ends, on its page.
 			if d.Keep != nil && d.Keep.Ask == "stall" {
 				if a.buttonFor(c, a.L.T("keep.ask.changeEnd"), about, btnText, height, bg) {
