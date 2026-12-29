@@ -121,11 +121,12 @@ test("a number is read however it is written, and only as itself", () => {
   expect(means(`${"x".repeat(400_000)} 41`)).toBe(true); // a pasted picture as text: read once through, not once for each letter
   for (const t of ["#410", "v1.41.2", "41%", "0.41"]) expect([t, means(t)]).toEqual([t, false]);
   // Another repository's only when Ducter knows that one.
-  for (const [t, known, other] of [["acme/site#41", "acme/site", "acme/board"], ["https://github.com/acme/site/pull/41", "acme/site", "acme/board"], ["site#41", "acme/site", "acme/desk"]] as const) {
+  for (const [t, known, other] of [["acme/site#41", "acme/site", "acme/board"], ["https://github.com/acme/site/pull/41", "acme/site", "acme/board"]] as const) {
     expect(means(t)).toBe(true);
     expect([known, other].map((k) => mayMean({ pr: PR, others: new Set([k]) })(t))).toEqual([false, true]);
   }
-  expect(mayMean({ pr: PR, others: new Set(["other/board", "acme/board"]) })("board#41 must wait")).toBe(true);
+  // A name without its owner may be this one's folder: read, whatever else has that name.
+  for (const [t, k] of [["board#41 must wait", "other/board"], ["acme-board#41 must wait", "other/acme-board"], ["site#41 must wait", "acme/site"]] as const) expect(mayMean({ pr: PR, others: new Set([k, "acme/board"]) })(t)).toBe(true);
 });
 test("a number in Chinese numerals", () => {
   for (const [n, ...ts] of [[7, "七号先别合", "PR 七"], [10, "十号先别合"], [12, "十二号"], [20, "二十号"], [101, "一百零一号", "一〇一"], [241, "两百四十一号", "二四一号"], [1010, "一千零一十号"], [16244, "一万六千二百四十四", "一六二四四"], [10204, "一万零二百零四"]] as const)

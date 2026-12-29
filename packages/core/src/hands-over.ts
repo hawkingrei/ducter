@@ -28,14 +28,14 @@ function inChinese(n: string): RegExp | undefined {
 /**
  * Whether a text may be about it: its number however it is written ("PR 41", "PR 40,41", "41 号", "＃41", "四十一号"), one of its
  * commits, its branch or its title. It chooses what is read, so in doubt it says yes: a number is left out only as part of a
- * longer one, a decimal or a percentage, or behind the name of another repository that Ducter knows.
+ * longer one, a decimal or a percentage, or behind another repository's full name (owner/name)
+ * that Ducter knows: a bare name can be this one's folder.
  */
 export function mayMean(x: PrNames): (text: string) => boolean {
   const [repo, n] = x.pr.toLowerCase().split("#") as [string, string];
-  const name = repo.split("/")[1]!;
   const number = new RegExp(`(?<![1-9]0{0,6}|\\d\\.0{0,6})${n}(?!\\d|\\.\\d|%)`);
   const spelled = inChinese(n);
-  const known = new Set([...(x.others ?? [])].flatMap((r) => (r === repo ? [] : r.endsWith(`/${name}`) ? [r] : [r, r.split("/").pop()!])));
+  const known = new Set([...(x.others ?? [])].filter((r) => r !== repo));
   const named = /(?<![\w.-])([\w.-]+\/)?([\w.-]+)(?:#|\/pull\/)\d+/g;
   const parts = [x.branch, x.title, ...(x.commits ?? []).map((c) => c.slice(0, 7))].flatMap((s) => (s?.trim() ? [s.trim().normalize("NFKC").toLowerCase()] : []));
   return (text) => {

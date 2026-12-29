@@ -5660,6 +5660,10 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
   such card after all the person's computers are up to date, or commits made outside a task's own copies.
 - **A check skipped by its path while the pull request was a draft** (D1227) counts as still to come, so that one is asked after two
   hours: GitHub doesn't say why a check was skipped. *Trigger:* it is among the first ten cards that still asked.
+- **Small gaps the last check of D1227 left.** A range ("PRs 40-45 must wait") isn't read as naming the ones between, when a task with no part
+  in the pull request says it. A force-push GitHub names only after the `/lgtm` isn't looked at again. A version in an underlined title or a
+  JSON note under `changelog/` passes the file rule (a real release also changes a manifest, which asks). *Trigger:* one is seen, or the next
+  change to `pr-finish.ts`.
 - **What its asker says can't be undone, though it can.** 15 of the 298 questions replayed are asked only because the
   task marked them so (D1222). *Trigger:* the same share in that week; then the tool's words say better what "can't be undone" means.
 - **One week on the author's server, counted:** questions that reach them a day, `ask_read` by what came of it, and
