@@ -64,6 +64,12 @@ jobs:
           # A renamed file counts under both its names.
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)') || files=
           bash scripts/ci/what-runs.sh <<<"$files" | tee -a "$GITHUB_OUTPUT"
+      # The history was rewritten on 2026-12-29. A branch from before it would bring every old commit back.
+      - name: On today's history
+        if: ${{ github.event.pull_request.commits > 300 }}
+        run: |
+          echo "::error::This branch starts from the history before 2026-12-29. Carry your commits over: git fetch origin && git rebase --onto origin/main <the commit you branched from> <your branch>"
+          exit 1
 
   ts:
     name: bun test + tsc + web bundle

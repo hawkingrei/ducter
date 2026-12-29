@@ -3,10 +3,12 @@
 // only where there is a choice, the reassurance only then), who does the tasks (one row per signed-in
 // AI agent, how Ducter picks, the override in a task), and one place to add another AI (an agent to
 // sign in, or a pasted key) with what it would give. Coins at the tile size; the tray is on Devices.
-import { accountKey, FREE_TIERS, HARNESSES, isHarnessId, moreAccounts, switchedOn, tasksDevice, tasksOn, tasksWhere, type TaskAccounts, type DeviceHarness, type DeviceView, type FreeBudget, type OutsideAgent, type PeersSettings, type StandingView } from "@ducter/protocol";
+import { accountKey, FREE_TIERS, HARNESSES, isHarnessId, moreAccounts, switchedOn, tasksDevice, tasksOn, tasksWhere, troubleWay, type AiTrouble, type TaskAccounts, type DeviceHarness, type DeviceView, type FreeBudget, type OutsideAgent, type PeersSettings, type StandingView } from "@ducter/protocol";
 import { PARTNER_RESERVE, type RuleView } from "@ducter/protocol/src/loadout.ts";
+import { words } from "@ducter/protocol/src/lang.ts";
 import { useState } from "preact/hooks";
 import { A } from "./app.ts";
+import { landOn } from "./set-land.ts";
 import { Coin } from "./coin.tsx";
 import { DecideRows, decideState } from "./quick-calls.tsx";
 import { AddRow, Btn, DangerButton, OpenRow, Seg, Switch, Toggle } from "./controls.tsx";
@@ -97,8 +99,30 @@ export function heldAt(h: NonNullable<ReturnType<typeof brainHeld>>): string {
   return h.resetKnown ? stamp(A.L, h.until) : "";
 }
 
+/**
+ * D1224 (#980): under a line that says why the AI couldn't answer: the way to mend it, and 看看为什么 /
+ * See why, the provider's own short reason a tap away (the same fold as a task that couldn't start).
+ * `here`: on Settings › Partner, where what it thinks with is the row above.
+ */
+export function TroubleWhy({ t: x, here }: { t: AiTrouble; here?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const way = troubleWay(x);
+  const go = way === "devices" ? { label: t("nav.devices.label"), to: () => A.openSettings("devices") } : way && !here ? { label: t("ai.trouble.go"), to: () => landOn("partner", [t("loadout.brain.title"), t("loadout.brain.title.default")]) } : undefined;
+  if (!go && !x.detail) return null;
+  return (
+    <div class="ai-why">
+      <div class="btns">
+        {go && <Btn kind="text" size="sm" flush chev label={go.label} onClick={go.to} />}
+        {x.detail && <Btn kind="text" size="sm" flush expanded={open} label={t(open ? "cant.why.close" : "cant.why")} onClick={() => setOpen(!open)} />}
+      </div>
+      {open && <p>{x.detail}</p>}
+    </div>
+  );
+}
+
 /** D435: the one line under what it thinks with while its own agent is held. */
 export function heldLine(h: NonNullable<ReturnType<typeof brainHeld>>): string {
+  if (h.say) return words(h.say, A.L.lang);
   const at = heldAt(h);
   // D449: a free key's cap: the provider by name, its own reset and the paid way.
   if (h.free && at && h.why !== "error") {
@@ -220,6 +244,8 @@ export function ThinksSection() {
       {many && <p class="g-note">{t("loadout.brain.default.note")}</p>}
       <Group label={title}>
         <OpenRow tile={<AgentTile harness={b.harness} />} title={state} line={open ? undefined : joined(notes)} end open={open} onClick={() => setOpen(!open)} />
+        {/* D1224 (#980): the provider's own reason, one tap away. */}
+        {held?.trouble && !open && <GBlock><TroubleWhy here t={held.trouble} /></GBlock>}
         {open && (
           <>
             <GRow tile={<AgentTile harness={b.harness} />} title={state} line={joined(notes) || undefined}>
@@ -229,6 +255,7 @@ export function ThinksSection() {
                 others.length > 0 && <Btn kind="secondary" size="sm" label={t("loadout.switch")} about={title} onClick={() => setChoosing(true)} />
               )}
             </GRow>
+            {held?.trouble && <GBlock><TroubleWhy here t={held.trouble} /></GBlock>}
             {choosing &&
               others.map((o) => (
                 <GRow key={o.harness} tile={<AgentTile harness={o.harness} />} title={harnessName(o.harness)} line={o.harness === "pi" && A.brainNow?.budget ? t("loadout.acct.free.short") : o.billing === "usage" ? t("loadout.acct.paid.short") : undefined}>

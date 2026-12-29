@@ -148,7 +148,7 @@ export const KEPT_MS = 15 * 60_000;
  * harness's smallest capable model (triage, D165 stage 2); else the model the partner thinks with
  * (the bar, stage 3).
  */
-export function createHarnessAsk(opts: { harness: () => HarnessPort | undefined; pick: () => { harness: HarnessId; model?: string }; dataDir: string; cheap: boolean; dir?: string; timeoutMs?: number; system?: string; onUsed?: LookUsed }): HarnessAsk {
+export function createHarnessAsk(opts: { harness: () => HarnessPort | undefined; pick: () => { harness: HarnessId; model?: string }; dataDir: string; cheap: boolean; dir?: string; timeoutMs?: number; system?: string; /** How hard it thinks (a level the model has; one it lacks is dropped at the start). */ effort?: string; onUsed?: LookUsed }): HarnessAsk {
   const cwd = join(opts.dataDir, opts.dir ?? "judge");
   const who = () => {
     const { harness, model } = opts.pick();
@@ -159,6 +159,7 @@ export function createHarnessAsk(opts: { harness: () => HarnessPort | undefined;
     return port.start({
       harness,
       ...(use ? { model: use } : {}),
+      ...(opts.effort ? { effort: opts.effort } : {}),
       cwd,
       systemPrompt: opts.system ?? "You answer with JSON and nothing else. You never use tools.",
       mcp: [],

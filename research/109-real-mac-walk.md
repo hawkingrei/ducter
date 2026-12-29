@@ -1,6 +1,6 @@
 # 109 · The real Mac app, walked (v0.0.64)
 
-**Date:** 2026-11-17. **Build:** v0.0.64 (`f3bdc311`) from source with `scripts/make-app.sh`,
+**Date:** 2026-11-17. **Build:** v0.0.64 (`e4d0daf2`) from source with `scripts/make-app.sh`,
 ad-hoc signed, bundle id `co.nowledge.ducter.livewalk` (so its dev.env, logs, LaunchAgent label
 and microphone permission are its own), into the session scratchpad. Never installed into
 /Applications; the person's installed Ducter (and its `:7777` core) kept running untouched.

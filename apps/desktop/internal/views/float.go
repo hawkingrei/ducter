@@ -167,7 +167,7 @@ func (a *App) floatLineNow(c *ui.Context) floatLine {
 		if at := a.heldAt(h); at != "" {
 			return floatLine{kind: "held", words: a.L.T("header.held", at)}
 		}
-		return floatLine{kind: "held", words: a.L.T("header.held.soon")}
+		return floatLine{kind: "held", words: a.L.T(heldSoon(h))}
 	}
 	if a.thinking() {
 		step, el, line, sub := a.presenceNow(c)

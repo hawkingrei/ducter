@@ -1,6 +1,6 @@
 # 187 · The partner beside your work: a mini window on the Mac
 
-Date: 2026-11-21, on main at `14878b82` (D435 merged). Follows research/184 #9 ("the partner beside
+Date: 2026-11-21, on main at `0e5af811` (D435 merged). Follows research/184 #9 ("the partner beside
 the workbench"). Read: `motivation.md` ("someone who wants more of a workbench can keep the partner
 in a floating window"), `design/ui.md` (the waiting line, the menu bar extra), `design/workbench.md`,
 `design/quiet-conversation.md`, `design/voice.md`, D306, D425, D305; the Mac app's windows

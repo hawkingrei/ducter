@@ -9,7 +9,7 @@ against the North star (好用 easy · 顺滑 smooth · 赏心悦目 delightful 
 surprisingly pleasant). Each moment says what is built (code) and what is owed (`design/todo.md`),
 so the ranking at the end is grounded, not vibes.
 
-Tags: **VERIFIED** = read in the code at `f5bc80283` (2026-11-30) or seen in a real surface;
+Tags: **VERIFIED** = read in the code at `66d4682fe` (2026-11-30) or seen in a real surface;
 **DOCUMENTED** = in the design notes and their cited research; **INFERRED** = read from code but
 not run. Read-only against the author's real Mem: `nmem --version` 0.10.125, `nmem --json status`
 `{mode: remote, backend: cloud, api_url: https://cloud.nowledge.co/remote-api}`; `nmem --help`,
@@ -135,7 +135,7 @@ Mac `mem_list_test.go`); evals `mem-source-*`, `mem-about-me-*`, `mem-list-*`, `
 
 **Weak spot (VERIFIED at the walk's commit, before this pass's build) — sees the ranking.**
 The card's actions are **忘掉** (asks; for another tool's memory, "...，{tool} 那边也一样") and
-**在 Nowledge Mem 里打开**. There is **no 改 / Fix**. At `f5bc80283`,
+**在 Nowledge Mem 里打开**. There is **no 改 / Fix**. At `66d4682fe`,
 `apps/web/src/recall.tsx:98-116` renders only Forget and Open; `apps/desktop/internal/views/recall.go`
 does the same. (D708, built after this walk, adds 改 there.) The person is told, in effect, "this is what I leaned on — you may forget it or
 go look at it elsewhere", but not "you may fix it right here". Fixing means leaving the

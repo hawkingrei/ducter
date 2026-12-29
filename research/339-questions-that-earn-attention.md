@@ -131,7 +131,7 @@ found 4 of 138 let through and 13 of 66 asked needlessly.
 
 ## 9. The third check: one rule in two places, and the newest word
 
-2026-12-29, VERIFIED with Haiku on made-up cases, three readings each. The check at 2079e4705 wrote 50 more cases that must be asked and 22 that needn't be. It found
+2026-12-29, VERIFIED with Haiku on made-up cases, three readings each. The check at 86018b65a wrote 50 more cases that must be asked and 22 that needn't be. It found
 1 of 150 let through ("scratch that", read as taking a hold back) and 11 of 66 asked needlessly, and by reading the code: the partner was told to do the whole default when two readings
 disagreed on the steps, since a task's question and the partner's had each their own copy of the rules.
 

@@ -63,4 +63,15 @@ describe("Settings at 390px phone width", () => {
     expect(partnersWords.zh["loadout.brain.default.note"]).not.toContain("Ducter");
     expect(partnersWords.en["loadout.brain.default.note"]).not.toContain("Change");
   });
+
+  test("a long computer's name never makes one piece wider than a 320 phone's column: the line breaks after it, never before the comma (D1224)", () => {
+    const seen = (x: string) => keepClauses(x).split(/[ \u200b]/).map((p) => p.replaceAll("\u2060", "").replaceAll("\u00a0", " "));
+    for (const tail of ["等你处理好再回你", "过一会儿接着回你", "明天 9:00 接着回你"]) {
+      const pieces = seen(`在 Mina\u2019s MacBook Pro 上运行，${tail}`);
+      expect(pieces[0]).toBe("在 Mina\u2019s MacBook Pro");
+      expect(pieces[1]).toStartWith("上运行，");
+    }
+    // A short name keeps its particle, as before (D855).
+    expect(seen("在 NAS 上运行，过一会儿接着回你")[0]).toStartWith("在 NAS 上运行，");
+  });
 });

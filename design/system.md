@@ -137,6 +137,15 @@ One table (`packages/protocol/src/harnesses.ts`), one adapter (`packages/runner/
   them) and runs them in order when the hold's time comes; a turn on the held agent that goes
   through ends it. The person hears one line by code (`words.ts` held*/wait*) when a time out
   starts and when nobody can answer any more; the eval's own harness (`opts.harness`) is never held.
+- **Why it failed (D1224, #980).** `protocol/src/ai-trouble.ts` reads a failed turn's status and error
+  type into one `trouble` (auth, balance, model, refused, unreachable, silent), kept on the hold, in the Log
+  and on the line said; the sentence is shown behind See why, never matched. The type comes first, then OAR's
+  class, then the status. How a turn ended is judged once, in `runTurn` (`Unanswered`), and acted on in
+  `heldTurn`; `raw.kind: "alive"` (runner/oar.ts, the partner's session only, at most every 5 s) is what a
+  turn still thinking or writing shows, from OAR's events and from raw frames it reads none from (`lifeFrame`).
+  An event stream that ends before its turn did is a failed turn (`failure: "gone"`), unless Ducter is stopping (`Partner.stop`, called by `goingAway`): then `inflight` stays in the state for the next start, which keeps it (`cut`) until a turn takes those messages up, so a second kill loses nothing; the lines code said meanwhile are named in it, never taken for the start of an answer. `carriedFrom` tells that next turn what this one did, from the Log (`doneSince`, which reads outward acts through core's `did.ts`, not from a list of tools).
+  A turn that did anything, ran out of time or lost its agent runs once more at most (`ranOnce` in state.json, per message or wake); one refused before that is the hold's to retry. A hold stays owed (`brainHold.owed()`, in the Log) until `tellHeld` says it or an answer gets through; the person's first waiting message hears it either way (`toldWaiting`). Anything else meant for the person says it at once when it has to wait (`meant`); a timer is said to be due (`tellDue`, once, `toldWaiting`) and keeps waiting, and the turn it later wakes is told so (`dueNote`). `giveUp` names everything a turn leaves behind, and only then marks it handled. `turn-ends.test.ts` holds the whole table. `brainBy` in settings.json and partners.json says who picked the model. `brainNow.held.say` is the line
+  for Settings, written by the home for every client.
 - **A free key's day (D449, research/195).** The key check keeps whether a key is on a free tier
   (OpenRouter's `is_free_tier`; a Gemini key always) in `<dataDir>/free-budget.json`
   (`core/src/free-budget.ts`; no key, no words) with the day's count: one request per turn plus

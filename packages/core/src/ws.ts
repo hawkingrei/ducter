@@ -37,7 +37,7 @@ import type { ConnectionsStore } from "./connections.ts";
 import { firstScreen, partnerScreen, starters, type FirstScreenInput } from "./first-screen.ts";
 import { firstWords, forgetFirstWordsIn, lookWords } from "./first-words.ts";
 import { addKey } from "./api-key.ts";
-import { keyWords, normalizeTag } from "@ducter/protocol";
+import { KEY_PROVIDER_INFO, keyProviderOf, keyWords, normalizeTag } from "@ducter/protocol";
 import type { FirstFolder } from "./first-words.ts";
 import type { FirstScreen, OnHand } from "@ducter/protocol";
 import type { DucterBrowser } from "./browser/index.ts";
@@ -1398,6 +1398,7 @@ export function createWsHandler(deps: WsDeps) {
         if (!k) throw new Error("Keys can't be added here");
         const lang = ws.data.locale ?? "en";
         const wasBlind = noBrain();
+        let stays: { zh: string; en: string } | undefined; // D1224: what the partner goes on thinking with, when not this key
         // D440: a good key that needs pi here: the person hears it works at once, then pi is put in the home's tools folder.
         const result = await addKey(typeof f.key === "string" ? f.key : "", {
           dataDir: k.dataDir,
@@ -1411,9 +1412,25 @@ export function createWsHandler(deps: WsDeps) {
         if (result.ok && result.harness && !result.needs) {
           // The person's own choice stays; with nothing chosen and nothing signed in, think with this.
           if (wasBlind) deps.settings?.brainFromKey(result.harness, result.model);
+          else {
+            // D1224 (#980): it takes over only for a pasted key that stopped working with nobody else
+            // answering; for the same provider or agent it is simply tried now, with what was chosen.
+            const held = deps.core.brainHold?.now();
+            const t = held?.trouble;
+            const same = !!t?.provider && t.provider === result.provider;
+            // Kimi's two sites share one name in the key file: the old site's key is gone, whoever answers now.
+            const moved = !!result.provider && !!deps.settings?.brainToSite(result.provider);
+            if (result.provider) deps.partners?.brainToSite(result.provider);
+            const instead = !same && !moved && !!t?.provider && (t.kind === "auth" || t.kind === "balance") && !!held?.waits;
+            if (instead) deps.settings?.brainToKey(result.harness, result.model);
+            if (held && (same || instead || (!t?.provider && held.from === result.harness))) deps.core.brainHold?.again?.(held.from);
+            const brain = deps.settings?.get().brain;
+            const own = brain?.harness === "pi" ? keyProviderOf(brain.model) : undefined;
+            if (brain && (own ? own !== result.provider : brain.harness !== result.harness)) stays = own ? KEY_PROVIDER_INFO[own].name : { zh: harnessName(brain.harness), en: harnessName(brain.harness) };
+          }
           devicesView()?.refresh();
         }
-        send(ws, { t: "key_add_result", clientId, result: { ...result, say: keyWords(result) } });
+        send(ws, { t: "key_add_result", clientId, result: { ...result, say: keyWords(result, stays) } });
         if (result.ok) {
           void devicesView()
             ?.frame()

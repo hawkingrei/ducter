@@ -68,9 +68,9 @@ test("no balance, a wrong key, and Model Studio's look-alike key", async () => {
 
 test("a Kimi key from the China console, and one from the international console", async () => {
   let { f } = fake({ "api.moonshot.cn": () => json(200, { data: { available_balance: 12.5 } }), "api.moonshot.ai": () => json(401, {}) });
-  expect(await addKey(KIMI, { dataDir: t.dir, lang: "zh", fetch: f, canRun: piOnly })).toMatchObject({ ok: true, provider: "moonshot-cn", model: "moonshotai-cn/kimi-k2.6" });
+  expect(await addKey(KIMI, { dataDir: t.dir, lang: "zh", fetch: f, canRun: piOnly })).toMatchObject({ ok: true, provider: "moonshot-cn", model: "moonshotai-cn/kimi-k3.1-pro" });
   ({ f } = fake({ "api.moonshot.cn": () => json(401, {}), "api.moonshot.ai": () => json(200, { data: { available_balance: 3 } }) }));
-  expect(await addKey(KIMI, { dataDir: t.dir, lang: "zh", fetch: f, canRun: piOnly })).toMatchObject({ ok: true, provider: "moonshot", model: "moonshotai/kimi-k2.6" });
+  expect(await addKey(KIMI, { dataDir: t.dir, lang: "zh", fetch: f, canRun: piOnly })).toMatchObject({ ok: true, provider: "moonshot", model: "moonshotai/kimi-k3.1-pro" });
   expect(keys()).toContain(`MOONSHOT_API_KEY=${KIMI}`);
 });
 

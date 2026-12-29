@@ -344,7 +344,7 @@ patched the gate and wrote the real `~/.config/neo-corp`, since removed.
 
 ## Rerun after the fixes (2026-12-05, late)
 
-VERIFIED, on branch `exp/neo-corp-live-2` from `main` at `2bbdebe30` (D852: the fixed skill, the gate with 94
+VERIFIED, on branch `exp/neo-corp-live-2` from `main` at `10cc89c40` (D852: the fixed skill, the gate with 94
 tests, the scratch-home harness with its real-home guard). Same rules as above: throwaway identities only,
 haiku only, the person's "Only me" place, everything ledgered and removed, no credential files, no home
 config changed. **L1 ran without `--sender-hint`**, so the skill's own `inbox.md` had to carry what the hint

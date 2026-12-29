@@ -9,7 +9,7 @@ ranks the gaps and proposes six buildable items. It does not repeat research/254
 the memory moments (Noted, Remembered, Fix, Working Memory) and rated them. Here those moments are
 cited, and the new ground is the Bridge and "one place, one memory" seams.
 
-Tags: **VERIFIED** = read in the code or design at `origin/main` `643eb7651` (2026-12-01), or seen
+Tags: **VERIFIED** = read in the code or design at `origin/main` `ff0eff81a` (2026-12-01), or seen
 in `nmem` help output on this Mac. **DOCUMENTED** = stated in Ducter's design notes, decisions or
 cited research, or in Mem's PRs or help, and not re-run here. **INFERRED** = reasoned, not seen.
 Read-only: `nmem --version`, `nmem --help`, `nmem bridge --help` and its subcommands' `--help`,

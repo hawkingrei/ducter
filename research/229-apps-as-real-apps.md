@@ -1,6 +1,6 @@
 # 229 · Small apps as real apps: Anthropic's "install as app", and the apps walked end to end
 
-Date: 2026-11-25, on main at `ab97fd40` (0.1.61). Feeds D562 (`design/apps.md`). Follows research/166,
+Date: 2026-11-25, on main at `20c28293` (0.1.61). Feeds D562 (`design/apps.md`). Follows research/166,
 169, 174 and 181 (D405, D410, D422, D431).
 
 Tags: **VERIFIED** = read in Ducter's code or run here; **DOCUMENTED** = stated by the source named;

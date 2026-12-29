@@ -1,6 +1,6 @@
 # 235 · Gap analysis, 2026-11: the open agent app, Raft's onboarding agent, and our own motivation
 
-Date: 2026-11-26, on main at `89feb927` (0.1.84). Follows research/218 (round 4, 0.1.27) and the
+Date: 2026-11-26, on main at `91281d1b` (0.1.84). Follows research/218 (round 4, 0.1.27) and the
 author's standing ask: compare Ducter against the reference projects and against `motivation.md`,
 find the high-priority things not yet built, and push the first one forward.
 

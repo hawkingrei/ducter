@@ -186,11 +186,27 @@ export function keepClauses(s: string): string {
   // Settings 3: a clause that opens with a short word before a name or a number (「？在 Hetzner
   // Server 上」, 「。还有 1 套外观」) keeps that word with it: a line never ends on a lone 在 or 还有.
   out = out.replace(/(?<=(?:^|[，。；：？！、」）])(?:\p{Script=Han}[​⁠]?){1,3})[ ](?=[A-Za-z0-9])/gu, " ");
+  out = loosen(out);
   // D855: a short quoted phrase (「今天有什么安排」, at most ten characters) is said whole: its
   // word breaks are kept shut, so a line breaks before the quote, never inside it (Accounts at 390).
   // D857: a space inside it is a no-break one too, as the Mac's keepQuotes.
   out = out.replace(/「[^」]{1,24}」/g, (q) => ([...q.replace(/[\u200b\u2060]/g, "")].length <= 12 ? q.replace(/\u200b/g, "\u2060").replace(/ /g, "\u00a0") : q));
   return out;
+}
+
+/** What one unbreakable piece may measure, a Chinese character counted as two: more than this is wider than a phone's narrowest column (320). */
+const PIECE = 28;
+/**
+ * D1224: a long name with its particle and its clause (「在 Mina's MacBook Pro 上运行，」) held in one
+ * piece is wider than that column, and the browser then cuts it anywhere, even before the comma. Such
+ * a piece may break after the name: 「在 Mina's MacBook Pro / 上运行，等你处理好再回你」.
+ */
+function loosen(s: string): string {
+  return s.replace(/[^ \u200b，。；：？！、]+[，。；：？！、]?/gu, (piece) => {
+    let w = 0;
+    for (const c of piece) w += c === "\u2060" ? 0 : /[\p{Script=Han}，。；：？！、（）「」]/u.test(c) ? 2 : 1;
+    return w > PIECE ? piece.replace(/\u00a0(?=\p{Script=Han}[^\u00a0]*$)/u, " ") : piece;
+  });
 }
 
 /** D720 (setpolish-web): in a Chinese line, a name of two or three capitalised Latin words

@@ -7,6 +7,7 @@ import { UnclosedError, isGone, isNotNow, isUnanswered, SessionGoneError, Unansw
 import { empties, Memory } from "./told.ts";
 import { ADOPTED, carriedOn, overloadedNote, APPS_HEADING, handedNote, outsideOver, NUDGE, failedNote, backgroundEnded, type BackgroundEnd, PRECOMPACT_NOTE, REOPENED, RESUME_AFTER_RESTART, resumeAfterExit, resumeAfterRestart, ON_ANOTHER_ACCOUNT, SAVE_BEFORE_COMPACT, afterClear, afterCompaction, briefTurn, knownTurn, recalledFacts, othersTurn, OTHERS_MAX, handedBack, handedOver, kickoff, movedOver, noCopyAnswer, seedThen, startedAfresh, freshRound, freshRoundAfter, freshBaseNote, taskBrief, type CarryOver } from "./brief.ts";
 import { HARNESS_FACTS, resolveModel, resolveWindows, saveBeforeAt } from "@ducter/protocol/src/harness-facts.ts";
+import { inPlaceOfRetired } from "./pi-default.ts";
 import { createOarHarnessPort, INVENTORY_MS, toolsDown } from "./oar.ts";
 import { compositeHarnessPort, type AcpAgentsPort } from "./acp-harness.ts";
 import type { AcpPermission } from "@ducter/protocol/src/acp.ts";
@@ -4787,8 +4788,10 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
 
     // The partner's, a rule's or the person's choice wins; else DUCTER_TASK_MODEL; else the
     // ranking's model; else the harness default.
+    // D1224 (#980): a pi task with no model named runs on pi's own default, which for a Kimi key is a retired
+    // model (kimi-k2.7-code, pi 1.5.1 and 1.12.0): only then, on the model the partner thinks with there.
     const fixed = h === "claude-code" ? (opts.defaultModel ?? opts.taskModel ?? process.env.DUCTER_TASK_MODEL) || undefined : undefined;
-    const model = (ranked && fixed) || input.model || fixed;
+    const model = (ranked && fixed) || input.model || fixed || (h === "pi" && !ops.device ? inPlaceOfRetired(core.settings?.get().brain, resolved.cwd, core.dataDir) : undefined);
     const later = typeof briefIn !== "string";
     // D654 (private research, 2026-11-27 §3.2): the project's identity is core's, stamped once at open. A
     // caller that already knows it (New task, a routine) passes it; otherwise core reads the

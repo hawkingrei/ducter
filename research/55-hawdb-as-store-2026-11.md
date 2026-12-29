@@ -10,7 +10,7 @@ Sources and tags:
 - HawDB: fresh clone `git clone --depth 50 https://github.com/nowledge-co/hawdb`, HEAD
   `1141d6a` (2026-11-11), version 0.30.0 (`Cargo.toml:3`), read only, nothing built or run.
   Paths below are relative to that root. Issues and PRs read with `gh` on 2026-11-11.
-- Ducter: this repo at `82c764b5`.
+- Ducter: this repo at `706a8f2e`.
 - **VERIFIED**: read in source or tests (path:line), or counted read-only. **DOCUMENTED**: a doc,
   README, issue or PR says so and the code wasn't checked. **INFERRED**: my judgment.
 

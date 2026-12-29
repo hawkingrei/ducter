@@ -1,6 +1,6 @@
 # 134 · The Settings pass: every pane scored, the weakest fixed (D365)
 
-**Date:** 2026-11-18. **Build:** main at `441bdf70` (0.0.79) plus this branch. **Brief (the author):**
+**Date:** 2026-11-18. **Build:** main at `79b1c589` (0.0.79) plus this branch. **Brief (the author):**
 "每一个设置页面的打磨和 flow/视觉设计，我们要让人爱不释手，充满情绪价值，无比好用顺滑优雅". Every pane
 against the north star (D36: 好用 easy · 顺滑 smooth · 赏心悦目 delightful to look at · 放心 trustworthy ·
 惊喜 pleasantly surprising) and the clay Pebble bar, then the weakest fixed. Settings › Memory and
@@ -46,7 +46,7 @@ of the pane's main job, delight. The total is out of 35.
 | Updates and about (Mac) | 4 | 3 | 5 | 4 | 4 | 4 | 4 | 28 | The server home's versions row stacks version, status and 检查更新 in a narrow right column; no hairline between it and 自动更新 (the update work's slot, D148) |
 | Your devices (web) | 4 | 3 | 5 | 4 | 4 | 4 | 4 | 28 | The night-update note a stray line under the card instead of the switch's own line |
 
-## Defects found (file:line at `441bdf70`)
+## Defects found (file:line at `79b1c589`)
 
 | # | Pane | Defect | Where | Done |
 |---|---|---|---|---|

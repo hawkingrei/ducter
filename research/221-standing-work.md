@@ -1,6 +1,6 @@
 # 221 · Standing work: one object for helpers, routines, loops and babysits (D511)
 
-Date: 2026-11-24, on main at `47b9874f` (0.1.31). The author on hel saw **你的帮手** (the babysitter, whose tap
+Date: 2026-11-24, on main at `cec0ec42` (0.1.31). The author on hel saw **你的帮手** (the babysitter, whose tap
 opened Settings › Agent 通信) and **一直在跑的** (the 45-minute review loop) as two sections, and asked: 「这种
 babysitter 或者其他等待某一个语义条件，routine 类型的 loop engineering（event driven 也可能）的，值得有专门的抽象设计
 和完备优雅的视觉设计和 flow，跳转到 mailbox/bridge 不太对」. Design: `design/standing-work.md`.

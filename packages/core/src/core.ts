@@ -236,7 +236,7 @@ import { foldedUnder, holderIndexOf } from "./holdings.ts";
 import { PLAN_SCHEMA } from "./task-sources/handover.ts";
 import { createReleaseWatch, type Fetch as ReleaseFetch, type ReleaseWatch } from "./release.ts";
 import { createUpdates, type Updates, type UpdatesDeps } from "./updates.ts";
-import { createAgentLatest, createAgentUpdates, type AgentUpdates, type AgentUpdatesDeps } from "./agents.ts";
+import { createAgentLatest, createAgentUpdates, inVerified, type AgentUpdates, type AgentUpdatesDeps } from "./agents.ts";
 import { createUpdateAll, type UpdateAll } from "./update-all.ts";
 import { bundledPiVersion, detectAgent, dimRuntimeAvailable, probeHarnesses, signedInNow } from "./harness-probe.ts";
 import { createMemPlugins, type MemPlugins } from "./mem-plugins.ts";
@@ -2666,13 +2666,28 @@ export function startCore(opts: CoreOptions = {}): Core {
   // D478: each agent's limit per computer, a fact in the partner's world line (agent-limits.ts).
   const agentLimits = createAgentLimits({ log, tasks, waiters: () => work.waiters.views(), usage: accountUsage, home: () => devicesView?.harnessesNow(), clock });
   // D435: the partner's own agent, held after a turn failed on it; another signed-in agent answers meanwhile.
-  const brainHold = createBrainHold({ log, clock, base: () => effectiveBrain(settings.get().brain, settings.brainChosen(), devicesView?.harnessesNow()).harness as HarnessId, home: () => devicesView?.harnessesNow(), rules: () => rules.list(), usage: accountUsage,
+  const brainHold = createBrainHold({ log, clock, say: (line) => console.log(line), base: () => effectiveBrain(settings.get().brain, settings.brainChosen(), devicesView?.harnessesNow()).harness as HarnessId, home: () => devicesView?.harnessesNow(), rules: () => rules.list(), usage: accountUsage,
     // D446: tasks on the home waiting for their agent's reset share the partner's account there.
     waits: () =>
       work.waiters
         .views()
         .filter((w) => w.state === "armed" && w.limit && w.taskId && ((tasks.get(w.taskId)?.place as { device?: string } | undefined)?.device ?? "local") === "local")
         .map((w) => ({ harness: w.limit!.harness, ...(w.at ? { at: w.at } : {}), resetKnown: w.limit!.resetKnown })),
+  });
+  // D1224 (#980): another model or agent chosen (Settings, a card, by talk) while turns fail: what waited
+  // is tried with it now, not at the hold's next try.
+  let thinksWith = JSON.stringify(settings.get().brain);
+  settings.onChange(() => {
+    const brain = settings.get().brain, was = thinksWith;
+    if ((thinksWith = JSON.stringify(brain)) === was) return;
+    for (const h of new Set([(JSON.parse(was ?? "{}") as { harness?: string }).harness, brain?.harness])) if (h) brainHold.again(h);
+  });
+  // The same for another partner's own agent or model.
+  let theirs = new Map(partners.list().map((p) => [p.id, p.brain]));
+  const offPartners = partners.onChange(() => {
+    const was = theirs;
+    theirs = new Map(partners.list().map((p) => [p.id, p.brain]));
+    for (const [id, brain] of theirs) if (JSON.stringify(brain) !== JSON.stringify(was.get(id))) for (const b of [was.get(id), brain]) if (b) brainHold.again(b.harness);
   });
   const workFrames: typeof work.frames = {
     ...work.frames,
@@ -2857,6 +2872,7 @@ export function startCore(opts: CoreOptions = {}): Core {
         setTaskMemory: (p) => (p ? taskMemOf.set(id, p) : taskMemOf.delete(id)),
         // D536: what it thinks with, when the person gave it its own.
         brain: () => partners.get(id)?.brain,
+        modelGone: (h, m) => partners.modelGone(id, h, m),
       });
       views.set(id, v);
     }
@@ -4330,6 +4346,15 @@ export function startCore(opts: CoreOptions = {}): Core {
     name: () => thisComputer(u.homeName),
     detect: a.detect ?? ((h) => detectAgent(h, agentProbe)),
     loggedIn: a.loggedIn ?? (async (h) => (await probeHarnesses({ ...agentProbe, only: [h] }))[0]?.loggedIn ?? false),
+    // D1224 (#980): an update to a version Ducter hasn't verified never strands the partner.
+    answers: (h, to) => {
+      const brain = brainInUse();
+      if (agentTesting || h !== brain.harness || inVerified(h, to)) return undefined;
+      // The lowest level its own list gives this model (none listed: the model's default).
+      const effort = modelCatalog.peek?.("local", h)?.find((m) => m.id === brain.model || (!brain.model && m.default))?.efforts?.[0];
+      const ask = createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: () => brain, dataDir, cheap: false, dir: "judge", timeoutMs: 60_000, ...(effort ? { effort } : {}), system: "You answer with one word and nothing else. You never use tools." });
+      return async () => !!(await ask("Answer with the word OK.")).text.trim();
+    },
     busy: (device, h) => agentBusy(device, h),
     hold: (h, on) => runner?.holdHarness?.(h, on),
     recycle: recycleHarness,
@@ -5732,6 +5757,9 @@ export function startCore(opts: CoreOptions = {}): Core {
     /** D1057: every client hears the home is stopping on purpose, before it stops. */
     goingAway() {
       ws.broadcast({ t: "going_away", why: "restart" });
+      // D1224: before their agents end with the home, each partner knows a cut-off turn isn't done with.
+      partner?.stop?.();
+      for (const p of sessions.values()) p.stop?.();
     },
     async stop() {
       moveDoor?.stop();
@@ -5791,6 +5819,7 @@ export function startCore(opts: CoreOptions = {}): Core {
       work.stop();
       prMerges.stop();
       limitWaits.stop();
+      offPartners();
       brainHold.stop();
       freeBudget.stop();
       freshLook.stop();

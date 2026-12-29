@@ -1,6 +1,6 @@
 # 243 · Gap analysis, round 5: Nowledge Mem and Bridge after 0.10.125, memory as felt, and Settings
 
-Date: 2026-11-27, on `dsh-handgo` at `ddb2cf238` (0.1.98). Follows research/235 (round 4, 0.1.84) and the
+Date: 2026-11-27, on `dsh-handgo` at `dea163cd1` (0.1.98). Follows research/235 (round 4, 0.1.84) and the
 author's standing ask: compare Ducter against the reference projects and `motivation.md`, and find the
 high-priority things not yet built. This round the author named three areas: Nowledge Bridge's new progress,
 the depth of the Nowledge Mem integration and how it feels, and the Settings panes' flow and look.

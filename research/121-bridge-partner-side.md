@@ -1,6 +1,6 @@
 # 121 · Bridge from the partner's side: its own tools only, 查看来信, and which Ducter gets the mail
 
-**Date:** 2026-11-17. **For:** D333. **Builds:** Ducter at `efd2a24d` (0.0.67 + D328/D330), codex-cli
+**Date:** 2026-11-17. **For:** D333. **Builds:** Ducter at `2ed2d07b` (0.0.67 + D328/D330), codex-cli
 0.169.0 and nmem 0.10.119 on the author's Mac (read-only: `--help`, `codex mcp list --json`), OAR
 0.95.1's Codex runtime source (read). Nothing was written to the author's Mem, hel or `~/.ducter`.
 

@@ -230,6 +230,8 @@ type AIMsg struct {
 	Picks *PicksView `json:"picks,omitempty"`
 	// Settled (D633): the one quiet summary of outside things that just ended.
 	Settled *SettledNote `json:"settled,omitempty"`
+	// Trouble (#980): the AI this line says couldn't answer.
+	Trouble *AiTrouble `json:"trouble,omitempty"`
 	// CanThink (D824, research/264 finding 5): the partner's line the
 	// first time the home can think; said once, ever.
 	CanThink bool `json:"canThink,omitempty"`
@@ -3515,6 +3517,40 @@ type BrainHeld struct {
 	// Free is D449: the cap is a free tier's ("openrouter", "google"),
 	// said with the provider's name and its own reset.
 	Free string `json:"free,omitempty"`
+	// Trouble is what went wrong when the provider's answer said (#980), and
+	// Say the home's own line about it, by language.
+	Trouble *AiTrouble        `json:"trouble,omitempty"`
+	Say     map[string]string `json:"say,omitempty"`
+	// Yours: only the person can mend it (a key, a balance, a model).
+	Yours bool `json:"yours,omitempty"`
+}
+
+// AiTrouble is why an AI couldn't answer (#980): Kind "auth", "balance",
+// "model", "refused", "unreachable" or "silent"; Detail the provider's own
+// short words, shown behind See why; Status its HTTP status, never shown.
+type AiTrouble struct {
+	Kind     string `json:"kind"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Status   int    `json:"status,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+	// Next is the model Ducter moved to by itself: nothing left to do.
+	Next string `json:"next,omitempty"`
+}
+
+// Way is where the person mends it: "thinks" (Settings › Partner, what the
+// partner thinks with), "devices" (an agent's own sign-in), or nowhere in
+// Ducter (ai-trouble.ts troubleWay).
+func (t AiTrouble) Way() string {
+	switch {
+	case t.Next != "":
+		return ""
+	case t.Kind == "auth" && t.Provider == "":
+		return "devices"
+	case t.Kind == "auth", t.Kind == "model", t.Kind == "refused", t.Kind == "silent":
+		return "thinks"
+	}
+	return ""
 }
 
 // BrainModel is one model the partner may think with: Kind smart or fast

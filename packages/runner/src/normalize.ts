@@ -1,8 +1,10 @@
 // Pure projection: OAR Event -> Ducter HarnessEvent. Only structural OAR shapes are used here
 // (type imports are free; values stay in oar.ts), so no OAR type leaks out of this package.
-import type { HarnessEvent } from "@ducter/protocol/src/internal.ts";
+import type { TurnOutcome as OarTurnOutcome } from "@botiverse/oar/browser";
+import type { HarnessEvent, TurnEnded } from "@ducter/protocol/src/internal.ts";
 import type { NativeCompact, NativeUsage } from "./native-usage.ts";
 import { readFreeLimit } from "@ducter/protocol/src/free-budget.ts";
+import { keepReason } from "@ducter/protocol/src/ai-trouble.ts";
 
 export const PREVIEW_MAX = 2048;
 
@@ -143,6 +145,8 @@ export class Normalizer {
   private turnBase: { input: number; output: number; cached: number; written: number } | undefined;
   /** D288: what the native frame said about a compaction about to be read (before / after). */
   private compactNative: NativeCompact | undefined;
+  /** D1224: Claude Code's own name for the error its turn is about to end on (`model_not_found`). */
+  private errorNative: string | undefined;
 
   /** D521: canStop: the session can stop one task by its id (OAR stopTask); a start says so for the ones it can (never a Codex background terminal: OAR has no stop for a tool call). */
   constructor(
@@ -158,6 +162,7 @@ export class Normalizer {
   native(n: NativeUsage | undefined): HarnessEvent[] {
     if (!n) return [];
     if (n.compact) this.compactNative = n.compact;
+    if (n.error) this.errorNative = n.error;
     return n.limits ? [{ role: "system", limits: n.limits, raw: { kind: "limits" } }] : [];
   }
 
@@ -316,7 +321,7 @@ export class Normalizer {
       case "turn_ended": {
         // A task still running when the turn that started it ended runs in the background, flagged or not.
         for (const [id, task] of this.tasks) if (!task.ended && !task.shown) this.show(id, task, out);
-        const o = ev.outcome ?? {};
+        const o = (ev.outcome ?? {}) as OarTurnOutcome;
         // D515 (research/222): a tool call still running when its turn completed goes on beside the
         // session: Codex 0.172 keeps a command past its yield as a background terminal and says its
         // end (tool_call_ended, its output) after the turn, with no turn of its own. Counted and shown
@@ -333,8 +338,11 @@ export class Normalizer {
         const text = o.kind === "completed" ? "turn completed" : o.kind === "aborted" ? "turn aborted" : `turn failed (${o.failure ?? "unknown"}): ${o.reason ?? ""}`;
         // D297: a usage limit's reset, when the agent named it (OAR's quota resetsAt), and its own words.
         // D449: or the provider's own words on a free tier's cap (pi on a free key), whatever OAR called it; kept long enough to hold its X-RateLimit-* headers.
+        // D1224 (#980): every failure keeps its reason and status: without them a refused key, an empty account
+        // and a model that is gone were all just "unknown" (ai-trouble.ts reads them).
         const limit = o.kind === "failed" && (o.failure === "quota" || o.failure === "rate_limited" || !!readFreeLimit(String(o.reason ?? ""), Date.now()));
-        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, failure: o.failure, ...(limit && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(limit && o.reason ? { reason: String(o.reason).slice(0, 800) } : {}) } });
+        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, ...(o.kind === "failed" ? { failure: o.failure } : {}), ...(limit && "resetsAt" in o && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: keepReason(String(o.reason)) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}), ...(o.kind === "failed" && this.errorNative ? { type: this.errorNative } : {}) } satisfies TurnEnded });
+        this.errorNative = undefined;
         break;
       }
       case "exited":
@@ -347,7 +355,7 @@ export class Normalizer {
         out.push({ role: "system", text: `input dropped (${ev.reason})`, raw: { kind: "input_dropped", reason: ev.reason, ...(typeof ev.message === "string" ? { message: ev.message } : {}), ...(typeof ev.inputId === "string" && ev.inputId ? { inputId: ev.inputId } : {}) } });
         break;
       case "retry":
-        out.push({ role: "system", text: `retry ${ev.attempt}${ev.reason ? `: ${ev.reason}` : ""}`, raw: { kind: "retry" } });
+        out.push({ role: "system", text: `retry ${ev.attempt}${ev.reason ? `: ${ev.reason}` : ""}`, raw: { kind: "retry", ...(ev.reason ? { reason: keepReason(String(ev.reason)) } : {}) } });
         break;
       case "compaction_started":
         out.push({ role: "system", text: "compaction started", raw: { kind: "compaction_started", trigger: ev.trigger } });

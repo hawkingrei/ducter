@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-20. **Decision:** D427. **Sources:** hel's Log (`/root/.ducter/ducter.db`, opened
 read-only over ssh with a Python script that was deleted afterwards; no secret printed), Ducter's
-code at `53c60669`/`deda4808` (0.1.1 plus D418–D425), the author's words in the conversation.
+code at `e72dd4b4`/`ac30d2d8` (0.1.1 plus D418–D425), the author's words in the conversation.
 
 ## 1. What the author saw (REPORTED)
 

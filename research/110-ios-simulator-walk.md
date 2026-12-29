@@ -1,6 +1,6 @@
 # 110: The phone app walked in the iOS Simulator (v0.0.64)
 
-The iPhone app (`apps/ios`, Debug, unsigned simulator build of `main` at `f3bdc311`) paired to a demo
+The iPhone app (`apps/ios`, Debug, unsigned simulator build of `main` at `e4d0daf2`) paired to a demo
 core and walked screen by screen in the real iOS 26.3 Simulator, because desktop WebKit and
 Chromium shots miss what only iOS does (emoji rendering, safe areas, the system's own prompts).
 Screens are in `.shots/live-ios/` (not in git, D75); names are cited below.

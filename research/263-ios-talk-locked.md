@@ -5,7 +5,7 @@ on the Lock Screen"): the person starts 放手说 / Talk hands-free in the iPhon
 phone or puts it in a pocket ("我那几个任务怎么样了", walking or driving). What happens to the talk
 today, and what is the smallest change that keeps it going?
 
-Method: the app's code (`apps/ios`, `apps/web/src/talk.tsx`, `voice-engine.ts`) at `f261bf555`;
+Method: the app's code (`apps/ios`, `apps/web/src/talk.tsx`, `voice-engine.ts`) at `62665d1a2`;
 WebKit's source, a fresh shallow sparse clone of `github.com/WebKit/WebKit` at `fd0e235e0a63`
 (2026-12-03), read only; Apple's documentation as known (cited by page, not re-read today); and
 runs of the real app in an iOS 27.2 Simulator (iPhone 17 Pro, headless through `simctl`, Debug

@@ -89,7 +89,7 @@ mounted store. Nothing in it waits on an outside fact.
 | GitHub Actions workflow files | A YAML file on the default branch is the definition; scheduled runs read the default branch's copy; `concurrency` groups give one run at a time | "Merged to the default branch" is the apply. No separate apply command | INFERRED from long use; not re-read this session |
 | GitHub commit statuses vs check runs | Check runs: "Write permission … is only available to GitHub Apps"; "OAuth apps and authenticated users are not able to create them". Commit statuses: "Users with push access … can create commit statuses for a given SHA", `context` label, ≤ 1000 per SHA and context | A Ducter home signed in with the person's `gh` can write a **commit status** on a held PR, not a check run, without a GitHub App | VERIFIED (page read), `docs.github.com/en/rest/checks/runs`, `…/rest/commits/statuses` |
 
-## 2. Ducter today (VERIFIED in code at `origin/main` 9023dce, 2026-12-04)
+## 2. Ducter today (VERIFIED in code at `origin/main` d863a00, 2026-12-04)
 
 ### 2.1 Where a Keep's definition lives
 

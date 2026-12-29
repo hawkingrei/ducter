@@ -1,7 +1,7 @@
 # 206 · The partner's world: context and harness instead of heuristics (D477)
 
 > 2026-11-22. Phase 1 of D477 (research, design, an outcome-graded eval suite) and the first slice
-> of phase 2, on main after the revert of D476 (`3d138647`, `150f5428`). The author:
+> of phase 2, on main after the revert of D476 (`5674fc39`, `e789fee1`). The author:
 > 「我总觉得我们的上下文应该足以让它推断出来，现在还是太笨了，第一性原理去好好反思我们的整体的设计」, then
 > 「不要搞固定句式，我们再做 harness 让他们合理设计之后能开放式的自然走通」 and
 > 「我们所有的体验问题，都应该仔细分析变成长期合理设计反思我们系统上下文工程和 ai 设计的打磨才对，千万不能做短视的启发式实现」.

@@ -9,7 +9,7 @@ installed or kept: a container, a fresh VM per task, a harness's own cloud sandb
 network only, possibly only to Ducter. And not a thinner substitute: Mem's whole plugin (its hooks,
 skills, commands, Bridge, the agent's own identity and Space).
 
-Sources: Ducter's code at a8fe3347 (`runner/src/runner.ts` specFor and memoryMode,
+Sources: Ducter's code at f233b350 (`runner/src/runner.ts` specFor and memoryMode,
 `partner/src/partner.ts` task memory, `core/src/mcp.ts`, `runner/src/worker-host.ts`,
 `core/src/worker-mem.ts`); Mem's Claude Code plugin 0.7.37 as installed on the author's Mac (read
 only: `hooks/hooks.json`, `scripts/*`, `skills/*/SKILL.md`, README); `nmem 0.10.121 --help` and

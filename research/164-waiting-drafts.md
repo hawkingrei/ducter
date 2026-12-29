@@ -1,6 +1,6 @@
 # 164 · Waiting for your reply: worth a tap, with the reply already written
 
-Date: 2026-11-19, on main at `04249066` (0.0.93). Follows (private research, 2026-11-19) (D388) and research/162 gap #3
+Date: 2026-11-19, on main at `25458bf3` (0.0.93). Follows (private research, 2026-11-19) (D388) and research/162 gap #3
 ("the finds aren't worth a tap yet", score 24). Decision: D403.
 
 Tags: **VERIFIED** = read in hel's Log or files (read only) or measured on this branch; **DOCUMENTED**

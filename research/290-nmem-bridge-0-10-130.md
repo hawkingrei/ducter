@@ -1,7 +1,7 @@
 # 290: Nowledge Bridge at nmem 0.10.130, and what Ducter still leaves unused
 
 What `nmem` 0.10.130 offers for Bridge, read only from its own help, against what Ducter runs today
-(`origin/main` `016f72abf`). The question: which of Bridge's newer verbs and flags (`follow`,
+(`origin/main` `765f4e4f0`). The question: which of Bridge's newer verbs and flags (`follow`,
 `--return-host`, `connections list/revoke`, `notices`) should Ducter adopt next, and which on purpose
 not.
 
@@ -13,7 +13,7 @@ verb, no inbox or contacts read, nothing sent, opened, prepared, subscribed, fol
 `~/.nowledge-mem` and `~/.ducter` were not opened. Ducter's side was read in
 `packages/partner/src/{bridge,bridge-out,partner}.ts` and `packages/core/src/bridge-link.ts`.
 
-Tags: **VERIFIED** = seen in 0.10.130's help on this Mac, or in Ducter's code at `016f72abf`.
+Tags: **VERIFIED** = seen in 0.10.130's help on this Mac, or in Ducter's code at `765f4e4f0`.
 **DOCUMENTED** = stated in earlier research (237, 243, 272) or in Ducter's design notes.
 **INFERRED** = reasoned, not seen.
 

@@ -5,7 +5,7 @@ generous, but where do good offers come from besides mail, calendars, notificati
 pile? Which other places hold what a good partner would offer, how is each found cheaply and
 grounded, and how often does the cheapest model pick the right ones?
 
-## 1. Where offers came from before (VERIFIED, `packages/core/src/proactive/`, main 3a4b715d)
+## 1. Where offers came from before (VERIFIED, `packages/core/src/proactive/`, main 163c5286)
 
 - Every candidate the morning note can offer comes from `detect.ts` over the facts ledger, which is
   filled only from the accounts (mail, calendar, GitHub and chat notifications) and the

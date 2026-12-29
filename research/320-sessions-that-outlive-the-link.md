@@ -4,7 +4,7 @@
 enough". What does our link lose today, how often is it cut, and what does pi's Roam do that we don't?
 
 **Method.** Read-only. Roam: `earendil-works/pi` at `9e875e6`, cloned and read, nothing run
-(`apps/roam/docs`, `packages/env/docs`). Ours: the code at `1a037a898`; hel's journal and Log for the 7
+(`apps/roam/docs`, `packages/env/docs`). Ours: the code at `b8f1d5276`; hel's journal and Log for the 7
 days to 2026-12-23, two workers.
 
 Tags: **VERIFIED** = seen in code or logs; **DOCUMENTED** = the project's own docs, not run;
