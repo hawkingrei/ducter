@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.336 - 2026-12-29
+
+<!-- whats-new
+zh: 伙伴用的 AI 答不上来时，会说清楚原因和怎么办
+en: When your partner's AI can't answer, it says why and what to do
+-->
+
+**When your partner can't answer, it says why**
+- A refused key, an empty account, a model that is no longer offered, no connection: your partner says which one it is and
+  the one thing to do, with a button to the right settings when that is where the fix is. **See why** shows the provider's own
+  words. Before, it only said that the AI "isn't working right now". (#980)
+- Kimi retired the model Ducter used to pick. If you never chose a model yourself, your partner moves to Kimi K3.1 Pro, says
+  so once and answers the same message. Kimi charges two to two and a half times as much for it. A model you picked stays yours: you
+  are told, and you decide.
+- A key pasted or a model picked to fix it answers what was waiting right away.
+- When no answer comes in time, it tries once more and then tells you, instead of trying all night on your account.
+- If work stops partway, you hear that it did and why. When a task's result couldn't be told, one line points to the task.
+
+**Updates that check themselves**
+- After an AI agent is updated to a version Ducter hasn't tried, it is asked for one short answer. If it stopped answering, the
+  version from before comes back.
+- Two workers started with the same identity no longer push each other off in turns. The one replaced waits.
+
 ## 0.1.335 - 2026-12-29
 
 <!-- whats-new
