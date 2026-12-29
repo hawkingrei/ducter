@@ -13,22 +13,36 @@ export function mayNamePr(text: string, repo: string, n: string): boolean {
   return namesPr(text, repo, n) || [...text.matchAll(new RegExp(`([\\w./-]*)#${n}(?!\\d)`, "g"))].some((m) => /^(pr|pull|mr|issue)?$/i.test(m[1]!));
 }
 
-/** What one pull request may be called by. */
-export interface PrNames { pr: string; branch?: string; title?: string; commits?: readonly string[] }
+/** What one pull request may be called by. `others`: the other repositories Ducter knows ("owner/name", small letters). */
+export interface PrNames { pr: string; branch?: string; title?: string; commits?: readonly string[]; others?: ReadonlySet<string> }
+
+/** 41 as 四十一 and 四一; a small one alone is any word ("一下"), so it needs 号 or PR beside it. */
+function inChinese(n: string): RegExp | undefined {
+  if (n.length > 8) return undefined;
+  const four = (s: string) => [...s].map((c, i) => (c === "0" ? "零" : `${"零一二三四五六七八九"[Number(c)]}${["", "十", "百", "千"][s.length - 1 - i]}`)).join("").replace(/零+/g, "零").replace(/零$/, "");
+  const [high, low] = [n.slice(0, -4), n.slice(-4)];
+  const whole = `${high ? `${four(high)}万` : ""}${four(low)}`.replace(/^一十/, "十");
+  const digits = [...n].map((c) => "零一二三四五六七八九"[Number(c)]).join("");
+  return new RegExp(Number(n) > 10 ? `${whole}|${digits}` : `(pr|第|#)\\s*${whole}|${whole}\\s*[号號]`);
+}
 /**
- * Whether a text may be about it: its number however it is written ("PR 41", "41 号", "＃41"), one of its commits, its branch or its
- * title. It chooses what is read, so it only errs towards more: the one number left out is one written as another repository's.
+ * Whether a text may be about it: its number however it is written ("PR 41", "PR 40,41", "41 号", "＃41", "四十一号"), one of its
+ * commits, its branch or its title. It chooses what is read, so in doubt it says yes: a number is left out only as part of a
+ * longer one, a decimal or a percentage, or behind the name of another repository that Ducter knows.
  */
 export function mayMean(x: PrNames): (text: string) => boolean {
   const [repo, n] = x.pr.toLowerCase().split("#") as [string, string];
-  const [owner, name] = repo.split("/") as [string, string];
-  const number = new RegExp(`(?<!\\d|\\d[.:,])${n}(?!\\d|[.:,]\\d|%|[a-z])`);
-  const others = /(?<![\w.-])([\w.-]+\/)?([\w.-]+)(?:#|\/pull\/)\d+/g;
+  const name = repo.split("/")[1]!;
+  const number = new RegExp(`(?<![1-9]0{0,6}|\\d\\.0{0,6})${n}(?!\\d|\\.\\d|%)`);
+  const spelled = inChinese(n);
+  const known = new Set([...(x.others ?? [])].flatMap((r) => (r === repo ? [] : r.endsWith(`/${name}`) ? [r] : [r, r.split("/").pop()!])));
+  const named = /(?<![\w.-])([\w.-]+\/)?([\w.-]+)(?:#|\/pull\/)\d+/g;
   const parts = [x.branch, x.title, ...(x.commits ?? []).map((c) => c.slice(0, 7))].flatMap((s) => (s?.trim() ? [s.trim().normalize("NFKC").toLowerCase()] : []));
   return (text) => {
     const t = (/[^\x00-\x7f]/.test(text) ? text.normalize("NFKC") : text).toLowerCase();
     if (parts.some((p) => t.includes(p))) return true;
-    return t.includes(n) && number.test(t.replace(others, (m, o: string | undefined, r: string) => (/^(pr|pull|mr|issue)$/.test(r) || (r === name && (!o || o === `${owner}/`)) ? m : " ")));
+    if (spelled && /[一二三四五六七八九十]/.test(t) && spelled.test(t.replace(/〇/g, "零").replace(/两/g, "二"))) return true;
+    return t.includes(n) && number.test(known.size ? t.replace(named, (m, o: string | undefined, r: string) => (known.has(`${o ?? ""}${r}`) ? " " : m)) : t);
   };
 }
 

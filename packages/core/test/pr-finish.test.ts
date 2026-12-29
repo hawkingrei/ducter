@@ -3,14 +3,14 @@
 // The table: every fact on its own false, missing or cut off is a no; all of them true act once. Then the
 // approval that can't name a commit, a stop at every step, and what is taken back meanwhile.
 import { afterEach, expect, test } from "bun:test";
-import { isHold, wayOf, type FinishWhy, type PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
+import { isHold, isRelease, wayOf, type FinishWhy, type PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
 import { mergePr } from "@ducter/protocol/src/pr-merge.ts";
 import { holdingWords } from "../src/ask-gate.ts";
 import { ACCEPT_MS, BLIND_MS, PASS_MAX_MS, QUIET_MS, type FinishQuestion } from "../src/pr-finish.ts";
 import { independentReview } from "../src/pr-reviewed.ts";
 import { boot as boot0, cleanups, rep, T0, type Opts, type Say } from "./pr-finish-boot.ts";
 import { shapes, type Shape } from "./pr-finish-shapes.ts";
-import { bot, botWorld, byBot, file, gh, HEAD, merged, NEXT, note, PR, roll, run1, some, tide, URL_, world, type J, type World } from "./pr-finish-world.ts";
+import { bot, botWorld, byBot, file, gh, HEAD, merged, NEXT, note, PR, pushedOver, roll, run1, some, tide, URL_, world, type J, type World } from "./pr-finish-world.ts";
 
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 
@@ -539,7 +539,7 @@ const more: [string, FinishWhy, (w: World) => void][] = [
   ["opened a moment ago", "pushed", P({ createdAt: "2026-05-04T11:58:00Z" })],
   ["pushed a moment ago: just written", "pushed", (w) => void (w.commit.committedDate = "2026-05-04T11:58:00Z")],
   ["pushed a moment ago: written long before, its first check began now", "pushed", C("SUCCESS", run1("test", { startedAt: "2026-05-04T11:58:00Z" }))],
-  ["force-pushed a moment ago", "pushed", turn("HeadRefForcePushedEvent")],
+  ["force-pushed a moment ago", "pushed", (w) => (pushedOver(w, HEAD), void (w.pull.turns.nodes[0].createdAt = "2026-05-04T11:58:00Z"))],
   ["left draft a moment ago", "pushed", turn("ReadyForReviewEvent")],
   ["its title changed a moment ago", "pushed", turn("RenamedTitleEvent")],
   ["its base changed a moment ago", "pushed", turn("BaseRefChangedEvent")],
@@ -573,6 +573,19 @@ for (const [what, text, path = "CHANGELOG.md"] of lines)
     patch(path, L1 + text)(w);
     expect(await boot({ world: w }).take()).toEqual({ why: "paths" });
   });
+test("a new note file in a changelog folder is a line in a changelog: no release, unless its name or a heading holds a version", () => {
+  const added = (...lines: string[]) => `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join("\n")}`;
+  const yes: [string, string | undefined][] = [
+    ["changelog/1.5.0.md", added("- One fix.")], ["changelogs/v2.md", added("- One fix.")], ["changelog/2026-05-04.md", added("- One fix.")], ["changelog/release-12.md", added("- One fix.")], ["changelog/v1.5/41.md", added("- One fix.")],
+    ["changelog/41.md", added("## 1.5.0", "- One fix.")], ["changelog/41.md", added("# Version 5")], ["changelog/41.yml", added("version: 1.5.0", "type: fixed")], ["changelog/41.rst", added("1.5.0", "=====")],
+    ["changelog/41.md", undefined], ["changelog/41.md", "@@ -1 +1 @@\n-One.\n+Two."], ["changelog/publish.sh", added("npm publish")], ["releases/41.md", added("- One fix.")], [".changeset/red-cat.md", added("One fix.")],
+  ];
+  const no: [string, string][] = [
+    ["app/changelog/16244.md", added("type: fixed", "", "The export no longer stops.")], ["changelog/unreleased/41-export.yaml", added("type: fixed")], ["changelog.d/x/changelogs/export-guard.md", added("---", "type: fixed", "---", "### Export", "- It supports TLS 1.3 now.")],
+  ];
+  for (const [p, x] of yes) expect([p, x, isRelease(p, x)]).toEqual([p, x, true]);
+  for (const [p, x] of no) expect([p, x, isRelease(p, x)]).toEqual([p, x, false]);
+});
 test("a changelog whose lines weren't given asks", async () => {
   for (const x of [{}, { patch: "" }]) {
     const w = world();

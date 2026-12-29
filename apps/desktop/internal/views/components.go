@@ -1063,8 +1063,13 @@ func (a *App) decideRowIn(c *ui.Context, d *store.DecisionState, about string, h
 	// D967: an answer the stand-in has ready is this card's own choice: its words above, 好，就这样 the
 	// primary, 改一下 opening the reply with them, 晚点再问我 kept (one set of actions, as the web).
 	var sr *protocol.StandInPrepared
-	if lead == nil && d.Key == nil && d.Asker == nil {
+	if lead == nil && d.Key == nil && d.Asker == nil && d.Deploys == nil {
 		sr = a.standInReady(id)
+	}
+	// D-PENDING-FIN: a question of fact has two equal answers, neither suggested.
+	goKind, holdKind := btnPrimary, btnText
+	if d.Deploys != nil {
+		goKind, holdKind = btnSecondary, btnSecondary
 	}
 	if a.replyOpen[id] {
 		a.replyField(c, d, about, height, bg)
@@ -1090,7 +1095,7 @@ func (a *App) decideRowIn(c *ui.Context, d *store.DecisionState, about string, h
 			} else if d.Key == nil {
 				// D233: a key card's Go is its own, carrying the key; a plain Go
 				// here could only be refused by the home and hide the card.
-				if a.buttonFor(c, a.goLabel(d), about, btnPrimary, height, bg) {
+				if a.buttonFor(c, a.goLabel(d), about, goKind, height, bg) {
 					a.Decide(id, "go", "")
 				}
 				ui.Box(c).Width(t.S2).Shrink(0)
@@ -1109,7 +1114,7 @@ func (a *App) decideRowIn(c *ui.Context, d *store.DecisionState, about string, h
 				if a.buttonFor(c, d.Asker.Other, about, btnText, height, bg) {
 					a.Decide(id, "reply", d.Asker.Other)
 				}
-			} else if a.buttonFor(c, a.holdLabel(d), about, btnText, height, bg) {
+			} else if a.buttonFor(c, a.holdLabel(d), about, holdKind, height, bg) {
 				a.Decide(id, "hold", "")
 			}
 			// D650: the stall ask's third choice: change when it ends, on its page.
@@ -1344,6 +1349,9 @@ func (a *App) defaultLine(c *ui.Context, d *store.DecisionState) string {
 			}
 		}
 		return a.L.T("standin.default.foot")
+	}
+	if d.Deploys != nil {
+		return a.L.T("decision.deploys.open") // D-PENDING-FIN: a question of fact, with nothing to do or not do
 	}
 	if !d.Reversible {
 		return a.L.T("decision.no_default") // never claim it can be undone

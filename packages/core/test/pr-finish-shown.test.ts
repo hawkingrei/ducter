@@ -8,7 +8,7 @@ import { madeHere } from "../../runner/src/copy-tidy.ts";
 import { holdingWords } from "../src/ask-gate.ts";
 import { mayMean } from "../src/hands-over.ts";
 import { accept, approved, boot, cleanups, cmd, open, plain, rep, S } from "./pr-finish-boot.ts";
-import { botWorld, HEAD, NEXT, PR, roll, run1, some, world, type J, type World } from "./pr-finish-world.ts";
+import { botWorld, HEAD, NEXT, PR, pushedOver, roll, run1, some, world, type J, type World } from "./pr-finish-world.ts";
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 const X = "1111111111000000000000000000000000000000";
 const W = (f: (w: World) => void, w = world()) => (f(w), w);
@@ -19,27 +19,54 @@ const user = (b: B, text: string) => void b.log.append({ stream: "channel", orig
 const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@x", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@x", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
 const sh = (dir: string, c: string) => { const r = Bun.spawnSync(["sh", "-ec", c], { cwd: dir, env, stdout: "pipe", stderr: "pipe" }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
 /** Real git: the reviewer pushes a fix of its own; the writer goes on from it; what the runner notes; what comes of it. */
-const real = async (where: "scratch" | "tmp", then: string) => {
+const real = async (where: "scratch" | "tmp" | "removed" | "helper", then: string) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "att3-"))); cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const data = join(root, "data"), up = join(root, "up.git"), w = join(data, "scratch", "t1", "board"), r = where === "scratch" ? join(data, "scratch", "rev", "board") : join(root, "elsewhere", "board");
-  for (const d of [join(data, "scratch", "t1"), join(data, "scratch", "rev"), join(root, "elsewhere")]) mkdirSync(d, { recursive: true });
+  const data = join(root, "data"), up = join(root, "up.git"), w = join(data, "scratch", "t1", "board"), r = where === "tmp" ? join(root, "elsewhere", "board") : join(data, "scratch", where === "helper" ? "help" : "rev", "board");
+  for (const d of [join(data, "scratch", "t1"), join(data, "scratch", "rev"), join(data, "scratch", "help"), join(root, "elsewhere")]) mkdirSync(d, { recursive: true });
   sh(root, "git init -q --bare -b main up.git && git clone -q up.git seed 2>/dev/null && cd seed && git checkout -q -b main && echo 1 > a && git add a && git commit -qm one && git push -q origin main");
   sh(root, `git clone -q '${up}' '${w}'; cd '${w}'; git checkout -q -b fix; echo 2 > b; git add b; git commit -qm first; git push -q origin fix`);
   sh(root, `git clone -q '${up}' '${r}'; cd '${r}'; git checkout -q fix; echo fix > c; git add c; git commit -qm 'guard'; git push -q origin fix`);
   if (where === "tmp") sh(root, `git clone -q '${up}' '${join(data, "scratch", "rev", "look")}'`); // it also has a copy where it only looks
+  if (where === "removed") rmSync(r, { recursive: true });
   sh(root, "cd seed && echo 9 > z && git add z && git commit -qm two && git push -q origin main");
-  sh(w, then);
+  const ww = world();
+  // Each push in turn; one that isn't on top of the last head is what GitHub names a force push.
+  for (const step of then.split(";;")) {
+    const was = sh(up, "git rev-parse fix");
+    sh(w, step);
+    if (!sh(up, `git merge-base --is-ancestor ${was} fix && echo on || echo over`).startsWith("on")) pushedOver(ww, was, sh(up, `git log --reverse --format=%H main..${was}`).split("\n"));
+  }
   const head = sh(w, "git rev-parse HEAD");
   const commits = sh(w, "git log --reverse --format=%H origin/main..HEAD").split("\n");
   const of = async (id: string) => (await madeHere(data, { taskId: id, cwd: join(data, "scratch", id) }))!.flatMap((x) => x.commits);
-  const made = { t1: await of("t1"), rev: await of("rev") };
-  const ww = world(); ww.pull.headRefOid = head; ww.commit = { ...ww.commit, oid: head }; ww.every = commits;
+  const made = { t1: await of("t1"), rev: await of("rev"), help: await of("help") };
+  ww.pull.headRefOid = head; ww.commit = { ...ww.commit, oid: head }; ww.every = commits;
   const h = head.slice(0, 7);
-  const b = boot({ world: ww, made, setup: (s) => { open(s, "t1", "Fix the export and open a pull request."); rep(s, "t1", `Opened ${PR} at ${h}.`); open(s, "rev", `Review ${PR} independently.`); cmd(s, "rev", "gh pr diff 41"); rep(s, "rev", `${PR} at ${h}: passes, nothing left.`); } });
+  const b = boot({ world: ww, made, setup: (s) => { open(s, "t1", "Fix the export and open a pull request."); rep(s, "t1", `Opened ${PR} at ${h}.`); open(s, "rev", `Review ${PR} independently.`); cmd(s, "rev", "gh pr diff 41"); if (where === "helper") open(s, "help", "Put in the guard we talked about.", { from: "rev" }); rep(s, "rev", `${PR} at ${h}: passes, nothing left.`); } });
   return [((await b.take()) as { why?: string }).why, b.w.merges.length];
 };
 test("B1 the reviewer's fix, then the writer rebases it onto main", async () => expect(await real("scratch", "git pull -q origin fix; git fetch -q; git rebase -q origin/main; git push -qf origin fix")).toEqual(["unproven", 0]));
 test("B2 the reviewer's fix from a clone outside its scratch, the writer adds a commit", async () => expect(await real("tmp", "git pull -q origin fix; echo 5 > e; git add e; git commit -qm more; git push -q origin fix")).toEqual(["unproven", 0]));
+const REBASE = "git pull -q origin fix; git fetch -q; git rebase -q origin/main; git push -qf origin fix";
+for (const where of ["tmp", "removed", "helper"] as const)
+  test(`G1 a fix from the reviewer's side (${where}), then the writer rebases it: the earlier head says so`, async () => expect(await real(where, REBASE)).toEqual(["unproven", 0]));
+test("G2 the same under a commit of the writer's own, or squashed into one", async () => {
+  expect(await real("removed", `git pull -q origin fix; echo 5 > e; git add e; git commit -qm more; git push -q origin fix;;${REBASE}`)).toEqual(["unproven", 0]);
+  expect(await real("removed", "git pull -q origin fix; git reset -q --soft HEAD~2; git commit -qm all; git push -qf origin fix")).toEqual(["unproven", 0]);
+});
+test("a writer that rebases its own work, or another task's that isn't the reviewer's: done, and each earlier head is asked for once", async () => {
+  const over = () => W((w) => (pushedOver(w, X, [NEXT, X]), pushedOver(w, NEXT)));
+  const b = boot({ world: over(), made: { t1: [HEAD, X], aud: [NEXT] } });
+  expect(await b.take()).toMatchObject({ done: {} });
+  expect(b.calls.filter((c) => c.what === "compare").length).toBe(2);
+  expect(await boot({ world: over(), made: { t1: [HEAD, X] } }).take()).toEqual({ why: "unproven" }); // NEXT is nobody's
+  expect(await boot({ world: over(), made: { t1: [HEAD, X], rev: [NEXT] } }).take()).toEqual({ why: "unproven" });
+});
+test("an earlier head GitHub can't name or list any more: asked; one Ducter saw itself counts too", async () => {
+  expect(await boot({ world: W((w) => (pushedOver(w, X), (w.pull.turns.nodes[0].beforeCommit = null))) }).take()).toEqual({ why: "unproven" });
+  expect(await boot({ world: W((w) => (pushedOver(w, X), (w.earlier = {}))), made: { t1: [HEAD, X] } }).take()).toEqual({ why: "unread" });
+  expect(await boot({ setup: (s) => { plain(s); s("owned_news" as never, "t1", { taskId: "t1", pr: PR, news: [], seen: { since: "", head: X } }); } }).take()).toEqual({ why: "unproven" });
+});
 test("a commit that isn't the writer's nor the reviewer's by any record: asked", async () => {
   expect(await boot({ world: W((w) => (w.every = [X, HEAD])) }).take()).toEqual({ why: "unproven" });
   expect(await boot({ world: W((w) => (w.every = [X, HEAD])), made: { t1: [HEAD], aud: [X], rev: [] } }).take()).toMatchObject({ done: {} }); // another task's
@@ -89,9 +116,21 @@ for (const how of ["PR 41 must not be merged: it loses rows on retry.", "41 号 
   });
 test("a number is read however it is written, and only as itself", () => {
   const means = mayMean({ pr: PR, branch: "fix/a", title: "Guard the export", commits: [HEAD] });
-  for (const t of ["#41", "＃41", "PR41", "４１号", "board#41", "https://github.com/acme/board/pull/41/files", S, "on fix/a", "guard the EXPORT", "41."]) expect([t, means(t)]).toEqual([t, true]);
+  for (const t of ["#41", "＃41", "PR41", "４１号", "board#41", "https://github.com/acme/board/pull/41/files", S, "on fix/a", "guard the EXPORT", "41.",
+    "PR 40,41 先别合", "PRs 41,42: hold both", "#40,41 must wait", "PRs#41 must wait", "acme-board#41 must wait", "hold#41", "PR 41. 先别合", "PR41先别合", "pull/41 wait", "41st wait", "PR 41:3 files wrong", "PR-41 wait", "四十一号先别合", "PR 041", "12:41"]) expect([t, means(t)]).toEqual([t, true]);
   expect(means(`${"x".repeat(400_000)} 41`)).toBe(true); // a pasted picture as text: read once through, not once for each letter
-  for (const t of ["#410", "v1.41.2", "41%", "0.41", "acme/site#41", "https://github.com/acme/site/pull/41", "12:41"]) expect([t, means(t)]).toEqual([t, false]);
+  for (const t of ["#410", "v1.41.2", "41%", "0.41"]) expect([t, means(t)]).toEqual([t, false]);
+  // Another repository's only when Ducter knows that one.
+  for (const [t, known, other] of [["acme/site#41", "acme/site", "acme/board"], ["https://github.com/acme/site/pull/41", "acme/site", "acme/board"], ["site#41", "acme/site", "acme/desk"]] as const) {
+    expect(means(t)).toBe(true);
+    expect([known, other].map((k) => mayMean({ pr: PR, others: new Set([k]) })(t))).toEqual([false, true]);
+  }
+  expect(mayMean({ pr: PR, others: new Set(["other/board", "acme/board"]) })("board#41 must wait")).toBe(true);
+});
+test("a number in Chinese numerals", () => {
+  for (const [n, ...ts] of [[7, "七号先别合", "PR 七"], [10, "十号先别合"], [12, "十二号"], [20, "二十号"], [101, "一百零一号", "一〇一"], [241, "两百四十一号", "二四一号"], [1010, "一千零一十号"], [16244, "一万六千二百四十四", "一六二四四"], [10204, "一万零二百零四"]] as const)
+    for (const t of ts) expect([t, mayMean({ pr: `acme/board#${n}` })(t)]).toEqual([t, true]);
+  expect(mayMean({ pr: "acme/board#7" })("七天之后再看")).toBe(false);
 });
 const own = (b: B) => holdingWords({ log: b.log, goals: { scopes: () => [], words: () => [], get: () => undefined }, handoffs: () => [], owned: () => [], repoOf: () => "acme/board", standing: () => [] } as never, { pr: PR, branch: "fix/a", title: b.w.pull.title, commits: [HEAD], tasks: ["t1", "rev"], at: new Date(Date.now() + 1000).toISOString() });
 for (const how of ["PR 41 先别合", "hold PR 41 until Friday", "41 号先别合", "ne mergez pas la PR 41", "Please hold the export pull request until Friday", "acme/board#41 hold"])
@@ -177,10 +216,12 @@ test("the changed lines of what can deploy are there, whole; lines GitHub doesn'
   expect(p).not.toContain("src/a.ts");
   expect(b.prompts[0]).not.toContain("read line by line");
 });
-test("where a merge starts something Ducter can't see, it is asked once, and their answer stands", async () => {
+test("what a merge starts outside the repository is asked once in each, also where only its own workflows are seen, and their answer stands", async () => {
   const asked: boolean[] = [];
   let says: "yes" | "no" | undefined;
   const o = () => boot({ world: botWorld(), deps: { deploys: (_r, ask) => (asked.push(ask), says) } });
+  expect(await boot({ deps: { deploys: (_r, ask) => (asked.push(ask), undefined) } }).take()).toEqual({ why: "question" });
+  expect(asked.splice(0)).toEqual([true]);
   const quiet = await o().quiet();
   expect(quiet).toEqual({ why: "question" });
   expect(asked).toEqual([true]);

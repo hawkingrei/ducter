@@ -2,7 +2,7 @@
 // when something changed, not by the clock. A quiet hour: at most 60 calls and no reading. Any hour: at most 600 and 60.
 import { afterEach, expect, test } from "bun:test";
 import { accept, boot, cleanups, cmd, open, rep, type Opts, type Say } from "./pr-finish-boot.ts";
-import { botWorld, roll, run1, tide, world, type World } from "./pr-finish-world.ts";
+import { botWorld, pushedOver, roll, run1, tide, world, type World } from "./pr-finish-world.ts";
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 const N = 30;
 const head = (n: number, turn = 0) => `${(n * 1000 + turn).toString(16).padStart(7, "a")}${"0".repeat(33)}`;
@@ -47,6 +47,7 @@ test("the busiest hour: every one pushed to, reviewed again, its checks run, app
       if (w.pull.state !== "OPEN") continue;
       if ((n + m) % 12 === 0 && !w.posts.length) {
         const sha = head(n, m + 1);
+        pushedOver(w, w.pull.headRefOid); // rebased, every time
         w.pull.headRefOid = sha;
         w.commit = { ...w.commit, oid: sha, ...roll("PENDING", run1("test", { status: "IN_PROGRESS", conclusion: null }), tide()) };
         b.say("commits_made", `w${n}`, { taskId: `w${n}`, commits: [sha] });

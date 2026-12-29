@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import type { Bodies } from "@ducter/protocol";
 import type { GhRun } from "@ducter/protocol/src/git-login.ts";
-import { approvePr, finishFacts, glance, mergeWay, unapprovePr, type PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
+import { approvePr, earlierCommits, finishFacts, glance, mergeWay, unapprovePr, type PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
 import { mergePr } from "@ducter/protocol/src/pr-merge.ts";
 import { FakeClock } from "../src/clock.ts";
 import { openLog } from "../src/log.ts";
@@ -43,7 +43,7 @@ export function boot(o0: Opts = {}) {
   const calls: { at: number; what: string }[] = [];
   const base: GhRun = async (args, x) => {
     const line = args.join(" ");
-    calls.push({ at: clock.now(), what: line.includes("states:MERGED") ? "way" : line.includes("defaultBranchRef") ? "facts" : line.includes("/comments") ? "post" : line.includes("/files") ? "files" : /pulls\/\d+$/.test(line) ? "glance" : "other" });
+    calls.push({ at: clock.now(), what: line.includes("states:MERGED") ? "way" : line.includes("defaultBranchRef") ? "facts" : line.includes("/comments") ? "post" : line.includes("/compare/") ? "compare" : line.includes("/files") ? "files" : /pulls\/\d+$/.test(line) ? "glance" : "other" });
     const n = Number(/ p=(\d+)/.exec(line)?.[1] ?? / n=(\d+)/.exec(line)?.[1] ?? /^pr merge (\d+)/.exec(line)?.[1] ?? /(?:issues|pulls)\/(\d+)/.exec(line)?.[1] ?? [...worlds.keys()][0]);
     const ww = worlds.get(n) ?? w;
     return gh(ww, () => clock.now())(args.map((a) => a.replace(new RegExp(`/(issues|pulls)/${n}(?=/|$)`), "/$1/41")), x);
@@ -56,7 +56,7 @@ export function boot(o0: Opts = {}) {
     log, clock,
     goFor: (pr) => standing.allows("pr_finish", pr),
     still: () => ((s) => (id) => s({ would: "go", words: `rule:${id}` }) === undefined)(createStill({ log, on: () => true, asksFirst: (id) => !!standing.asksFirst(id), standing: () => standing.list() })()),
-    facts: (pr) => finishFacts(pr, run, lines), glance: (pr) => glance(pr, run), way: (repo) => mergeWay(repo, run),
+    facts: (pr) => finishFacts(pr, run, lines), glance: (pr) => glance(pr, run), earlier: (pr, base, head) => earlierCommits(pr, base, head, run), way: (repo) => mergeWay(repo, run),
     review: (a, now) => independentReview({ log, handoffs: () => (o.handoffs ?? []) as never, branchOf: o.branchOf ?? ((id) => (id === "t1" ? "fix/a" : undefined)), repoOf: () => "acme/board" }, a, now),
     deploys: () => o.deploys, onStanding: (fn) => standing.onChange(fn),
     // The runner looks at the copies of these now: nothing new was made in them.

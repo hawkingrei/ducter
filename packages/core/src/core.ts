@@ -175,7 +175,7 @@ import { createPrFinish, FINISH_WHY, finishJudge, whyWith, type FinishJudge, typ
 import { independentReview } from "./pr-reviewed.ts";
 import { handsOver, mayNamePr } from "./hands-over.ts";
 import { holdingWords } from "./ask-gate.ts";
-import { approvePr, finishFacts, glance, mergeWay, unapprovePr } from "@ducter/protocol/src/pr-finish.ts";
+import { approvePr, earlierCommits, finishFacts, glance, mergeWay, unapprovePr } from "@ducter/protocol/src/pr-finish.ts";
 import { ghRunEnv, realGhRun, type GhRun } from "@ducter/protocol/src/git-login.ts";
 import { mergePr } from "@ducter/protocol/src/pr-merge.ts";
 import { createGoals } from "./goals.ts";
@@ -3197,6 +3197,8 @@ export function startCore(opts: CoreOptions = {}): Core {
   /** A card that asks only whether to merge it, as it was read when it was made. */
   const asksToFinish = (d: { askRead?: string }) => !!d.askRead && log.read({ stream: "asks", kinds: ["ask_read"], text: d.askRead, limit: 20 }).some((e) => ((b) => b.id === d.askRead && onlyFinishes(b.acts ?? []))(e.body as Bodies["ask_read"]));
   const finishLines = new Map();
+  /** Every repository a task works in or has a pull request in: a number behind another one's name isn't this one's. */
+  const knownRepos = (): ReadonlySet<string> => new Set(tasks.list().flatMap((c) => [/^github\.com\/([\w.-]+\/[\w.-]+)$/i.exec(c.projectKey ?? "")?.[1], ...(c.prs ?? []).map((p) => p.pr.split("#")[0])]).flatMap((x) => (x ? [x.toLowerCase()] : [])));
   finishRef = createPrFinish({
     log,
     clock: workClock,
@@ -3205,15 +3207,17 @@ export function startCore(opts: CoreOptions = {}): Core {
     used: (id) => void standing.firstUse(id),
     facts: (pr) => finishFacts(pr, finishGh, finishLines),
     glance: (pr) => glance(pr, finishGh),
+    earlier: (pr, base, head) => earlierCommits(pr, base, head, finishGh),
+    repos: knownRepos,
     way: (repo) => mergeWay(repo, finishGh),
     prove: async (ids) => void (await Promise.race([Promise.all(ids.map((id) => runner?.noteMade?.(id))), new Promise((r) => (setTimeout(r, 30_000) as { unref?: () => void }).unref?.())])),
-    review: (a, now) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf, titleOf: (id) => tasks.get(id)?.title, going: () => tasks.list().filter((c) => !["done", "done_claimed", "failed", "dropped", "superseded"].includes(c.attention)).map((c) => c.taskId) }, { created: tasksOnPr(a.pr).flatMap((id) => log.read({ stream: `task:${id}`, kinds: ["task_open"], fromSeq: 0, limit: 1 }).map((e) => e.ts)).sort()[0], ...a }, now),
+    review: (a, now) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf, titleOf: (id) => tasks.get(id)?.title, repos: knownRepos, going: () => tasks.list().filter((c) => !["done", "done_claimed", "failed", "dropped", "superseded"].includes(c.attention)).map((c) => c.taskId) }, { created: tasksOnPr(a.pr).flatMap((id) => log.read({ stream: `task:${id}`, kinds: ["task_open"], fromSeq: 0, limit: 1 }).map((e) => e.ts)).sort()[0], ...a }, now),
     deploys: (repo, ask) => finishCard.deploys(repo, ask),
     onStanding: (fn) => standing.onChange(fn),
     questions: (pr) => openAbout(pr).filter(({ d }) => !d.finish && !d.deploys && !asksToFinish(d)).map(({ d, named }) => ({ id: d.decisionId, named, at: log.read({ kinds: ["decision"], text: d.decisionId, limit: 1 })[0]?.ts ?? "~", by: d.taskId ? `the task "${tasks.get(d.taskId)?.title ?? d.taskId}"` : "the partner", text: d.question })),
     finished: (pr, aside) => openAbout(pr).filter(({ d, named }) => (named && asksToFinish(d)) || aside.includes(d.decisionId)).forEach(({ d }) => decisions.close(d.decisionId)),
     from: (id) => tasks.get(id)?.untrusted?.from ?? [],
-    own: (a, its, since) => holdingWords(askWords, { ...a, tasks: [...new Set([...tasksOnPr(a.pr), ...its])], at: new Date(clock.now()).toISOString(), ...(since ? { since } : {}) }),
+    own: (a, its, since) => holdingWords(askWords, { ...a, others: knownRepos(), tasks: [...new Set([...tasksOnPr(a.pr), ...its])], at: new Date(clock.now()).toISOString(), ...(since ? { since } : {}) }),
     judge: () => finishJudgeRef,
     approve: (pr) => approvePr(pr, finishGh),
     unapprove: (pr, again) => unapprovePr(pr, finishGh, again),

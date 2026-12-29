@@ -114,3 +114,31 @@ test("F4: ask me first, said about a task, holds after that task ended, until it
   expect(b.standing.asksFirst("t1")).toBeUndefined();
   b.close(), b.t.cleanup();
 });
+
+test("the permission taken back takes the answers about deployments with it, for good: kept again, and after a restart, they are asked anew", () => {
+  const b = boot();
+  const keep = (card: string) => (Bun.sleepSync(3), b.standing.keepFinish({ card, orgs: ["acme"], quote: SAID, at: new Date().toISOString() }), Bun.sleepSync(3));
+  const deploys = () => b.c.deploys("acme/board", false);
+  keep("d_one");
+  b.c.deploys("acme/board", true);
+  b.answer(b.cards().at(-1)!.decisionId);
+  expect(deploys()).toBe("no");
+  b.standing.revoke(b.standing.list()[0]!.id);
+  keep("d_two");
+  expect(deploys()).toBeUndefined();
+  b.close();
+  const again = boot(b.t);
+  expect(again.c.deploys("acme/board", false)).toBeUndefined();
+  again.c.deploys("acme/board", true);
+  again.answer(again.cards().at(-1)!.decisionId, { option: "hold" });
+  expect(again.c.deploys("acme/board", false)).toBe("yes");
+  again.close();
+  const last = boot(b.t);
+  expect(last.c.deploys("acme/board", false)).toBe("yes");
+  // Nothing kept any more: an old answer brings nothing back either.
+  last.standing.revoke(last.standing.list()[0]!.id);
+  last.close();
+  const none = boot(b.t);
+  expect(none.c.deploys("acme/board", false)).toBeUndefined();
+  none.close();
+});

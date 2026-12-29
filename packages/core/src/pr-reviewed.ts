@@ -58,6 +58,8 @@ export interface ReviewDeps {
   /** The tasks that haven't ended: words said to one may have given it the pull request too. */
   going?: () => string[];
   titleOf?: (taskId: string) => string | undefined;
+  /** The repositories Ducter knows, "owner/name" in small letters. */
+  repos?: () => ReadonlySet<string>;
 }
 
 /** One line of a task's own, a report or a note of where it stands. `old`: from before the present commit was written. */
@@ -88,15 +90,16 @@ export interface Independent {
   unproven?: string[];
 }
 
-/** The pull request as GitHub has it: what it may be called by, its commits, when it was opened and its head was written. */
-export interface AskedOf { pr: string; head: string; branch: string; title?: string; commits?: readonly string[]; created?: string; written?: string }
+/** The pull request as GitHub has it: what it may be called by, its commits and those its earlier heads held, when it was opened and its head was written. */
+export interface AskedOf { earlier?: readonly string[]; pr: string; head: string; branch: string; title?: string; commits?: readonly string[]; created?: string; written?: string }
 /**
  * The latest review of `pr` at `head` by another task than those behind it, by record. It was given this very pull request
  * (a hand-off, or the brief it was opened with, naming it with its repository) and hadn't spoken of it before; it doesn't look
  * after it, didn't open it, has work on its record, and neither goes on from a task behind it nor was gone on from by one.
  * That it is independent is proven or not said: every commit has a known maker (`commits_made`: git's own word, noted where each
- * task works), the reviewer made none of them, nor any other in that repository, or a fork of it, since it was given it, and each of its turns
- * since was looked at as it ended. Whether that was a review, and whether it passed, are words. Every word goes along, the
+ * task works), those of its earlier heads too (a rebase writes a reviewer's commit anew, by the writer's hand), the reviewer and the
+ * tasks opened from it made none of them, nor any other in that repository, or a fork of it, since it was given it, and each of its
+ * turns since was looked at as it ended. Whether that was a review, and whether it passed, are words. Every word goes along, the
  * reviewer's and that of every other task with a part in it, since each took it up; code picks the tasks, never the words.
  * It reads the Log in pieces, so everything else goes on meanwhile.
  */
@@ -113,19 +116,27 @@ export async function independentReview(o: ReviewDeps, a: AskedOf, now?: Bodies[
   const opens = memo((id) => of(id, ["task_open"]).map((e) => ({ at: e.ts, seq: e.seq, b: e.body as Bodies["task_open"] })));
   const title = (id: string) => o.titleOf?.(id) ?? opens(id)[0]?.b.title ?? id;
   const commits = a.commits ?? [head];
-  const means = mayMean({ ...a, commits });
+  const means = mayMean({ ...a, commits, ...(o.repos ? { others: o.repos() } : {}) });
   const has = (text: string) => text.toLowerCase().includes(head.slice(0, 7));
 
   // Everything any task said since it was opened that may be about it, and what makes a task one behind it.
   const hands = o.handoffs().filter((h) => handsOver(h, repo, n) || means([h.said, ...(h.adds ?? []).map((x) => x.text)].join("\n")));
   const spoke: { id: string; at: string; seq: number; text: string }[] = [];
   const made = new Map<string, Set<string>>();
+  const every = new Set([...commits, ...(a.earlier ?? [])]);
+  /** When each task last made a commit in this repository, a fork of it, or one that isn't known. */
+  const makers = new Map<string, string>();
   const opened: string[] = [];
   const behind = new Set<string>();
-  for await (const e of inPieces(log, { kinds: ["commits_made", "job_status"], from: 0 }, pause)) {
-    if (e.kind === "commits_made") {
+  for await (const e of inPieces(log, { kinds: ["commits_made", "job_status", "owned_news"], from: 0 }, pause)) {
+    if (e.kind === "owned_news") {
+      const b = e.body as Bodies["owned_news"];
+      if (b.pr.toLowerCase() === pr.toLowerCase() && b.seen.head) every.add(b.seen.head);
+    } else if (e.kind === "commits_made") {
       const id = taskOf(e);
-      for (const c of (e.body as Bodies["commits_made"]).commits) if (commits.includes(c)) made.set(c, (made.get(c) ?? new Set()).add(id)), behind.add(id);
+      const b = e.body as Bodies["commits_made"];
+      if (b.commits.length && (!b.repo || b.repo.split("/").pop()!.toLowerCase() === repo.split("/")[1]!.toLowerCase())) makers.set(id, e.ts);
+      for (const c of b.commits) (made.get(c) ?? made.set(c, new Set()).get(c)!).add(id), commits.includes(c) && behind.add(id);
     } else {
       const b = e.body as Bodies["job_status"];
       if (b.act === "open_pr" && b.taskId && (b.ref ?? "").toLowerCase().endsWith(`/${repo.toLowerCase()}/pull/${n}`)) behind.add(b.taskId);
@@ -173,9 +184,10 @@ export async function independentReview(o: ReviewDeps, a: AskedOf, now?: Bodies[
   });
   /** Shown to have made none of it. `given`: when it was given it. */
   const independent = async (by: string, given: string): Promise<boolean> => {
-    if (!commits.every((c) => made.has(c))) return false;
+    const its = (id: string) => line(id).has(by);
+    if (![...every].every((c) => made.has(c) && ![...made.get(c)!].some(its))) return false;
+    for (const [id, at] of makers) if (at >= given && (await pause(), its(id))) return false;
     const notes = of(by, ["commits_made"]).filter((e) => e.ts >= given);
-    if (notes.some((e) => ((b) => b.commits.length > 0 && (!b.repo || b.repo.split("/").pop()!.toLowerCase() === repo.split("/")[1]!.toLowerCase()))(e.body as Bodies["commits_made"]))) return false;
     const turns: LogEvent[] = [];
     const from = log.read({ stream: `task:${by}`, fromSeq: 0, limit: 1 })[0]?.seq ?? 0;
     for await (const e of inPieces(log, { stream: `task:${by}`, kinds: ["task_event"], text: '"turnEnd":true', from }, pause)) if (e.ts >= given) turns.push(e);

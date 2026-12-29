@@ -55,8 +55,8 @@ func TestFinishOnTheMac(t *testing.T) {
 		app.Receive(protocol.ServerFrame{T: "events", Events: []protocol.LogEvent{
 			ev("channel", protocol.KindUserMsg, protocol.UserMsg{Text: said}),
 			ev("channel", protocol.KindDecision, protocol.Decision{DecisionID: "d_fin", DefaultOption: "hold",
-				Question: w("以后 acme 里你自己的 PR 由我收尾，不再问你？\n\n我会发 /lgtm；没有自动合并的仓库，我直接合并。\n\n只限你或你的任务开的 PR，而且另一个任务独立复查过当前提交并通过，检查全绿，没人要求等。\n\n有些部署是在仓库外面触发的，我看不到。这样的仓库，第一次合并前我会先问你一次。\n\n草稿、别人的 PR、发版和部署，照旧问你。每一个都记在「替你做过的」里，随时能在设置里收回。",
-					"Finish your own pull requests in acme from now on, without asking you?\n\nI post /lgtm. Where the repository has no auto-merge, I merge directly.\n\nOnly ones you or your tasks opened, once another task has independently reviewed the present commit and passed it, every check is green and nobody asks to wait.\n\nSome deployments start outside the repository, where I can't see them. In such a repository I ask you once, before the first merge.\n\nDrafts, other people's pull requests, releases and deployments still ask you. Each one is in Done for you, and you can take this back in Settings any time."),
+				Question: w("以后 acme 里你自己的 PR 由我收尾，不再问你？\n\n我会发 /lgtm；没有自动合并的仓库，我直接合并。\n\n只限你或你的任务开的 PR，而且另一个任务独立复查过当前提交并通过，检查全绿，没人要求等。\n\n每个仓库第一次合并前，我先问你一次：除了仓库自己的工作流，还有没有别的会跟着发版或部署。那些我看不到。\n\n草稿、别人的 PR、发版和部署，照旧问你。每一个都记在「替你做过的」里，随时能在设置里收回。",
+					"Finish your own pull requests in acme from now on, without asking you?\n\nI post /lgtm. Where the repository has no auto-merge, I merge directly.\n\nOnly ones you or your tasks opened, once another task has independently reviewed the present commit and passed it, every check is green and nobody asks to wait.\n\nBefore the first merge in each repository I ask you once whether anything besides its own workflows releases or deploys. I can't see that myself.\n\nDrafts, other people's pull requests, releases and deployments still ask you. Each one is in Done for you, and you can take this back in Settings any time."),
 				GoLabel: w("以后不用问我", "Don't ask me again"), HoldLabel: w("先不要", "Not now"), Finish: &protocol.FinishAsk{Orgs: []string{"acme"}}}),
 		}})
 		frames()
@@ -69,15 +69,18 @@ func TestFinishOnTheMac(t *testing.T) {
 		app.Receive(protocol.ServerFrame{T: "events", Events: []protocol.LogEvent{
 			ev("channel", protocol.KindDecisionResolved, protocol.DecisionResolved{DecisionID: "d_fin", Option: "go", By: "user"}),
 			ev("channel", protocol.KindDecision, protocol.Decision{DecisionID: "d_dep", DefaultOption: "hold",
-				Question: w("合并到 acme/board 之后，会自动发版或部署吗？\n\n这个仓库的检查或合并有一部分在仓库外面，合并之后会触发什么，我看不到。\n\n选「不会」，这里复查通过的 PR 我就照你说的直接收尾。选「会」，这里每次合并前都问你。这个问题只问一次。",
-					"Does merging into acme/board release or deploy anything by itself?\n\nPart of its checks or merges runs outside the repository, so I can't see what a merge sets off.\n\nIf it doesn't, I finish reviewed pull requests here as you said. If it does, I ask you before each merge here. I ask this only once."),
-				GoLabel: w("不会", "It doesn't"), HoldLabel: w("会，每次问我", "It does, ask me each time"), Deploys: &protocol.DeploysAsk{Repo: "acme/board"}}),
+				Question: w("合并到 acme/board 之后，除了仓库自己的工作流，还有别的会跟着发版或部署吗？\n\n比如托管平台看到新代码就自动上线。仓库里的工作流我会自己看，仓库外面的我看不到。\n\n没有的话，这里复查通过的 PR 我就照你说的直接收尾。有的话，这里每次合并前都问你。每个仓库只问这一次。",
+					"After a merge into acme/board, does anything besides its own workflows release or deploy?\n\nA hosting service that puts new code live by itself, for example. I read the workflows in the repository myself, but I can't see what runs outside it.\n\nIf nothing does, I finish reviewed pull requests here as you said. If something does, I ask you before each merge here. I ask this once for each repository."),
+				GoLabel: w("没有", "Nothing does"), HoldLabel: w("有，每次问我", "Something does, ask me each time"), Deploys: &protocol.DeploysAsk{Repo: "acme/board"}}),
 		}})
 		frames()
-		for _, want := range []string{w("不会", "It doesn't"), w("会，每次问我", "It does, ask me each time")} {
+		for _, want := range []string{w("没有", "Nothing does"), w("有，每次问我", "Something does, ask me each time")} {
 			if !hasText(tt, want) {
 				t.Fatalf("%s: the card has no %q in %q", lang, want, tt.Texts())
 			}
+		}
+		if texts := strings.Join(tt.Texts(), "|"); !strings.Contains(texts, L.T("decision.deploys.open")) || strings.Contains(texts, L.T("decision.no_default")) {
+			t.Fatalf("%s: what happens without an answer is said wrong: %q", lang, tt.Texts())
 		}
 		shots("deploys")
 

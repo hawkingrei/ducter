@@ -267,10 +267,10 @@ own behind **More** — shown only once an AI agent is signed in.
   your partner finish your own pull requests. Say it with the GitHub owner or repository, such as "my own pull
   requests in acme: once another task has reviewed them and the checks are green, merge them without asking me". A card
   shows exactly what that covers, and your tap turns it on. Drafts, other people's pull requests, releases,
-  deployments, and changes to a workflow or a version still ask; a line added to a changelog doesn't. It waits while you have a
+  deployments, and changes to a workflow or a version still ask; a line added to a changelog, or a new note in its folder, doesn't. It waits while you have a
   question about one open, or another task is still reviewing it, and asks you if that takes two hours or a task says
-  something in it isn't right. Where a merge may set off something outside the repository, your partner asks you
-  once whether merging there deploys anything, and keeps your answer. Each one is in **Done for you**. You can also say
+  something in it isn't right. Before the first merge in each repository, your partner asks you
+  once whether anything besides the repository's own workflows releases or deploys, and keeps your answer until you take the permission back. Each one is in **Done for you**. You can also say
   an action should never run ("never share my lists"): it shows as **“…” never runs**, with **Take back**. **Bring a task files from another computer without asking** comes from the same button, on the question that asks
   to bring files, and covers that computer; keys and sign-ins are never brought. The same works for the steps a task takes on its own pull request: rerunning its checks,
   commenting on it, pushing its own branch. Say it about one task ("get this PR to mergeable, don't

@@ -14,7 +14,7 @@ export const some = (...nodes: J[]) => ({ totalCount: nodes.length, nodes });
 export const note = (id: string, body: string, x: J = {}) => ({ id, author: { login: "rin" }, createdAt: "2026-05-04T09:00:00Z", updatedAt: "2026-05-04T09:00:00Z", body, ...x });
 export const file = (text: string, x: J = {}) => ({ text, isTruncated: false, isBinary: false, ...x });
 
-export interface World { /** Its commits by id, when there are more than the head. */ every?: string[]; patches: J[]; repo: J; pull: J; commit: J; way: J; reads: number; comments: number; merges: string[]; posts: string[]; onRead?: (n: number) => void; onPost?: (body: string) => void; dead?: boolean }
+export interface World { /** Its commits by id, when there are more than the head. */ every?: string[]; /** The commits of its earlier heads, by head: what a compare with its base says. */ earlier?: Record<string, string[]>; patches: J[]; repo: J; pull: J; commit: J; way: J; reads: number; comments: number; merges: string[]; posts: string[]; onRead?: (n: number) => void; onPost?: (body: string) => void; dead?: boolean }
 export const world = (): World => ({
   repo: { nameWithOwner: "acme/board", viewerPermission: "WRITE", defaultBranchRef: { name: "main" }, workflows: { entries: [{ name: "ci.yml", object: file("on: pull_request") }] }, deployments: { nodes: [] }, f0: file("Changes need a review.") },
   pull: {
@@ -44,6 +44,12 @@ export const botWorld = () => {
   return w;
 };
 
+/** Its branch was pushed over: the head it had, and that one's commits. */
+export const pushedOver = (w: World, head: string, commits = [head]) => {
+  w.pull.turns.nodes.push({ __typename: "HeadRefForcePushedEvent", createdAt: "2026-05-04T09:31:00Z", beforeCommit: { oid: head } });
+  w.earlier = { ...w.earlier, [head]: commits };
+};
+
 /** GitHub's own mark of a change: anything on the pull request, but never a check. */
 const stamp = (w: World) => `t${Bun.hash(JSON.stringify(w.pull))}`;
 export function gh(w: World, now: () => number): GhRun {
@@ -63,6 +69,8 @@ export function gh(w: World, now: () => number): GhRun {
       const page = Number(/&page=(\d+)/.exec(line)?.[1] ?? 1);
       return out([...w.patches, ...w.pull.files.nodes.filter((f: J) => !w.patches.some((p) => p.filename === f.path)).map((f: J) => ({ filename: f.path }))].slice((page - 1) * 100, page * 100));
     }
+    const old = /\/compare\/\S+\.\.\.(\w+)/.exec(line)?.[1];
+    if (old) return w.earlier?.[old] ? out({ total_commits: w.earlier[old]!.length, commits: w.earlier[old]!.map((sha) => ({ sha })) }) : bad;
     if (/\/pulls\/41$/.test(line)) return out({ state: w.pull.state === "OPEN" ? "open" : "closed", merged: w.pull.state === "MERGED", draft: w.pull.isDraft, head: { sha: w.pull.headRefOid }, base: { ref: w.pull.baseRefName }, labels: w.pull.labels.nodes, updated_at: stamp(w) });
     if (line.startsWith("pr merge")) {
       const at = args[args.indexOf("--match-head-commit") + 1]!;
