@@ -1243,17 +1243,14 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   let rebuildPending = false; // D733: the fresh session's first turn reports the rebuild's size
   /** D1224: messages and wakes whose turn already did something once and is run again: it was the last by itself (kept over a hold and a restart). */
   const ranOnce = new Set<number>();
-  /** D1224: a hold began with only the turn it stopped told: the next message that meets it hears of it. */
-  let holdOwed = false;
   let harnessCompacted = false; // the harness compacted the live session itself: re-cut at the next turn
 
   if (persist) {
     try {
-      const s = JSON.parse(readFileSync(stateFile, "utf8")) as { sessionId?: string; lastActivity?: number; handledSeq?: number; promptHash?: string; inflight?: { seqs: number[]; from: number }; late?: number[]; ranOnce?: number[]; holdOwed?: boolean; contextTokens?: number; promises?: OpenPromise[]; recent?: { text: string; subject: string; at: number }[] };
+      const s = JSON.parse(readFileSync(stateFile, "utf8")) as { sessionId?: string; lastActivity?: number; handledSeq?: number; promptHash?: string; inflight?: { seqs: number[]; from: number }; late?: number[]; ranOnce?: number[]; contextTokens?: number; promises?: OpenPromise[]; recent?: { text: string; subject: string; at: number }[] };
       inflight = s.inflight;
       if (Array.isArray(s.late)) lateSeqs = s.late.filter((n) => Number.isInteger(n) && n > 0);
       if (Array.isArray(s.ranOnce)) for (const n of s.ranOnce) ranOnce.add(n);
-      holdOwed = s.holdOwed === true;
       if (Array.isArray(s.promises)) promises = s.promises.filter((p) => typeof p?.text === "string" && Array.isArray(p.tasks)).slice(-PROMISES_MAX);
       if (Array.isArray(s.recent)) recent = s.recent.filter((r) => typeof r?.text === "string" && typeof r?.subject === "string" && Number.isFinite(r?.at)).slice(-40);
       lastSessionId = s.sessionId;
@@ -1270,14 +1267,14 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   // in the Log (handledSeq), or by name when something newer was done (`late`), and holds them again.
   const deferred: LogEvent[] = [];
   const defer = (es: LogEvent[]) => {
-    deferred.push(...es);
+    deferred.push(...sayHeldBack(es));
     saveState();
   };
   const saveState = () => {
     if (!persist) return;
     const late = [...new Set([...deferred, ...queue].map((e) => e.seq))].filter((n) => n > 0 && n <= (handledSeq ?? 0));
     try {
-      writeFileSync(stateFile, JSON.stringify({ sessionId: lastSessionId, lastActivity, handledSeq, promptHash: lastPromptHash, contextTokens, ...(inflight ? { inflight } : {}), ...(late.length ? { late } : {}), ...(ranOnce.size ? { ranOnce: [...ranOnce] } : {}), ...(holdOwed ? { holdOwed } : {}), ...(promises.length ? { promises } : {}), ...(recent.length ? { recent } : {}) }));
+      writeFileSync(stateFile, JSON.stringify({ sessionId: lastSessionId, lastActivity, handledSeq, promptHash: lastPromptHash, contextTokens, ...(inflight ? { inflight } : {}), ...(late.length ? { late } : {}), ...(ranOnce.size ? { ranOnce: [...ranOnce] } : {}), ...(promises.length ? { promises } : {}), ...(recent.length ? { recent } : {}) }));
     } catch (err) {
       onError(err);
     }
@@ -1871,8 +1868,22 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     const kept = new Set(shown.filter((p) => p.tasks.every((id) => { const c = core.tasks.get(id); return !c || FINISHED.has(c.attention); })));
     if (kept.size) promises = promises.filter((p) => !kept.has(p));
   };
-  /** D462: that round's synthetic line (by its seq) and the held line it carries. */
-  let promisedAsk: { seq: number; text: string; mark?: string; list?: true } | undefined;
+  /** D462, D154: what each correction round under way holds back, by its synthetic line's seq: a promised line, or a result to say again in their language (again). */
+  const roundHolds = new Map<number, { text: string; mark?: string; list?: true; again?: true }>();
+  /**
+   * D1224: a correction round that can't be had now (its AI failed, waits, or Ducter closes) ends here: it is in
+   * no Log, so what it held back is said as it was. Gives back what is not a round of Ducter's own.
+   */
+  function sayHeldBack(batch: LogEvent[], saidAlready?: (text: string) => boolean): LogEvent[] {
+    for (const e of batch) {
+      if (e.seq > 0) continue;
+      const text = roundHolds.get(e.seq)?.text ?? "";
+      roundHolds.delete(e.seq);
+      const replyTo = (e.body as Bodies["ai_msg"]).replyTo;
+      if (text.trim() && !saidAlready?.(text)) core.log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text, ...(replyTo !== undefined ? { replyTo } : {}) } });
+    }
+    return batch.filter((e) => e.seq > 0);
+  }
   const relang: { text: string; replyTo?: number }[] = []; // D154: results held back for their language
   const openDecisionExists = () => {
     const evs = core.log.read({ stream: "channel", kinds: ["decision", "decision_resolved"], limit: 500 });
@@ -1883,8 +1894,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   /** Experiment (research/277): keep_example offered once more after this turn, and that offer's seq. */
   let exampleOffer: { id: string; title: string; line: string } | undefined;
   let exampleOfferSeq = 0;
+  // First in the queue, right behind its own turn: what it holds back goes out before anything newer is answered.
   const synthetic = (text: string, replyTo?: number) =>
-    queue.push({
+    queue.splice(queue.filter((e) => e.seq < 0).length, 0, {
       seq: --syntheticSeq, // never in the Log
       ts: new Date(now()).toISOString(),
       persona: core.persona.id,
@@ -1905,7 +1917,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
           : `You told the user "${p.text.slice(0, 300)}" and marked it [[later]], but nothing this turn will bring you back to it (no task, send, wait or card), so nothing has started and they haven't seen that line yet. If it promises work (a task, a send to a task, a reminder or wait, an app, a calendar entry, a switch), make that call now and write no new line: your line goes out as its ack. If it needs no tool (it only answers), reply with just: OK`,
         p.replyTo,
       );
-      promisedAsk = { seq: syntheticSeq, text: p.said ? "" : p.text, ...(p.mark ? { mark: p.mark } : {}), ...(p.list ? { list: p.list } : {}) };
+      roundHolds.set(syntheticSeq, { text: p.said ? "" : p.text, ...(p.mark ? { mark: p.mark } : {}), ...(p.list ? { list: p.list } : {}) });
     }
     if (relang.length) {
       // D154: a result in a language the user doesn't read was held back; say it once more.
@@ -1916,6 +1928,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         `Your message about the task's result was not in the user's language, so it wasn't shown: "${heard.slice(0, 400)}". The user reads ${name}. Say it again now in ${name}, in your own words, the outcome first, at most 2 short lines, nothing else.`,
         held.find((h) => h.replyTo !== undefined)?.replyTo,
       );
+      roundHolds.set(syntheticSeq, { text: held.map((h) => h.text).join("\n\n"), again: true });
     }
     if (exampleOffer) {
       // Experiment (research/277): their message came right after an Auto's round and the turn
@@ -3134,9 +3147,8 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     if (taskUi.length) turn.taskUi = taskUi.slice(0, RICH_LIMITS.blocks);
     if (redo) turn.carried = redo;
     // D462: the correction after a line that promised work: that line is this turn's, still unsaid.
-    const held = promisedAsk && batch.some((e) => e.seq === promisedAsk!.seq) ? promisedAsk : undefined;
+    const held = batch.map((e) => roundHolds.get(e.seq)).find((h) => h && !h.again);
     if (held) {
-      promisedAsk = undefined;
       turn.pending = held.text;
       if (held.mark) turn.pendingMark = held.mark;
       if (held.list) turn.pendingList = held.list;
@@ -3160,13 +3172,15 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       if (!turn.failed || turn.acted) core.freeBudget?.spend(ranOn, 1 + (turn.calls ?? 0));
       if (turn.failed && holdable()) {
         const said = core.log.read({ stream: "channel", fromSeq: turnFrom + 1, limit: 50, kinds: ["ai_msg", "ack", "decision", "job_status"] }).some((e) => e.origin === "partner");
+        // The line a correction round holds back is not this turn's own.
+        const wrote = !!turn.pending?.trim() && !(held && turn.pending === held.text);
         // What nobody is waiting on in words runs again after a lookup; the person's own message doesn't.
-        const looked = !said && !turn.pending?.trim() && !awaited(batch) && [...(turn.toolsUsed ?? [])].every((n) => LOOKUP_RE.test(n));
-        const partway = !looked && (!!turn.acted || said || !!turn.pending?.trim());
+        const looked = !said && !wrote && !awaited(batch) && [...(turn.toolsUsed ?? [])].every((n) => LOOKUP_RE.test(n));
+        const partway = !looked && (!!turn.acted || said || wrote);
         const hit = turn.failed.failure === "long" ? undefined : hitOf(ranOn, turn);
         const timed = !hit || hit.trouble?.kind === "silent";
         const worked = timed || !!turn.alive;
-        end = { partway, worked, timed, again: !partway && !(worked && (!real.length || real.some((n) => ranOnce.has(n)))), ...(hit ? { hit } : {}) };
+        end = { partway, worked, timed, again: !partway && real.length > 0 && !(worked && real.some((n) => ranOnce.has(n))), ...(hit ? { hit } : {}) };
         if (end.again) {
           if (redo) carried = redo; // its triggers run again: what the cut-off turn did is still carried
           return end;
@@ -3258,7 +3272,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         const r = core.keeps?.recentRounds?.(core.persona.id, 12 * 3600_000)[0];
         if (r) exampleOffer = { id: r.id, title: r.title, line: r.line };
       }
-      if (end) end.spoke = turn.lastSaid !== undefined || !!turn.asked;
+      // A round that wrote something else and then failed never settled its held line (heldTurn says it).
+      if (!end) for (const e of batch) roundHolds.delete(e.seq);
+      if (end) end.spoke = !!turn.asked || core.log.read({ stream: "channel", fromSeq: turnFrom + 1, limit: 50, kinds: ["ai_msg", "ack", "decision"] }).some((e) => e.origin === "partner");
       // No correction round on an AI that just failed: what it held back counts as not said.
       if (end) (corrections.length = 0), (relang.length = 0), (exampleOffer = undefined);
       else if (!batch.some((e) => e.seq < 0)) queueCorrections(); // one correction round, never a loop
@@ -3305,30 +3321,24 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     if (h.to) return said(lang, h.why === "quota" ? (h.resetKnown ? "heldQuota" : "heldQuotaSoon") : h.why === "rate_limited" ? "heldThrottle" : "heldError", vars);
     return said(lang, h.why === "quota" ? (h.resetKnown ? "waitQuota" : "waitQuotaSoon") : h.why === "rate_limited" ? "waitThrottle" : "waitError", vars);
   };
-  /** D1224 (#980): what to say about a hold, with what a tap on See why shows. */
-  const tellHeld = (h: NonNullable<ReturnType<NonNullable<CoreApi["brainHold"]>["now"]>>) => tellUser(heldWords(h), undefined, h.trouble);
+  /** D1224 (#980): the one place a hold is said, when it is still owed: what to say, with what a tap on See why shows. */
+  const tellHeld = () => {
+    const h = core.brainHold!.now();
+    if (!h || !core.brainHold!.owed()) return;
+    tellUser(heldWords(h), undefined, h.trouble);
+    core.brainHold!.told();
+  };
+  const theirs = (e: LogEvent) => e.seq > 0 && (e.kind === "user_msg" || e.kind === "decision_resolved" || e.kind === "web_look");
   /** Someone waits for this turn's words: the person's message, their answer to a card, a web look they asked for. Never a round of Ducter's own (seq below 0). */
-  const awaited = (batch: LogEvent[]) => batch.some((e) => e.seq > 0 && (e.kind === "user_msg" || e.kind === "decision_resolved" || e.kind === "web_look"));
-  /** D435, D1224: a turn without its answer: hold its agent and say why once; run the batch again, keep it, or leave it where it stopped. */
-  async function heldTurn(batch: LogEvent[], { hit, worked, timed, again, partway, spoke }: Unanswered, tries: Map<number, number>): Promise<void> {
+  const awaited = (batch: LogEvent[]) => batch.some(theirs);
+  /** D435, D1224: a turn without its answer: hold its agent and say why once; run the batch again, keep it, or give it up by name. */
+  async function heldTurn(all: LogEvent[], end: Unanswered, tries: Map<number, number>): Promise<void> {
+    const { hit, worked, again } = end;
     const lang = userLang() ?? NO_WORDS_YET;
-    if (!again) {
-      // Out of time twice: it stops here and holds nothing, so "try again" runs right away.
-      const stop = timed && !partway;
-      const r = hit && !stop ? await core.brainHold!.hit(hit) : undefined;
-      const why = !hit ? said(lang, "whyLong", {}) : hit.trouble ? whyWords(hit.trouble, hit.harness as HarnessId, lang) : said(lang, hit.failure === "quota" ? "whyQuota" : hit.failure === "rate_limited" ? "whyBusy" : "whyError", { from: harnessName(hit.harness as HarnessId) });
-      // Said each time, whatever was said before: this message isn't run again, so silence would lose it.
-      const reports = batch.filter((e) => e.kind === "report").map((e) => e.body as Bodies["report"]);
-      if (!awaited(batch)) {
-        // Nobody asked: a result left untold is named once; anything else says nothing.
-        if (reports.length && !spoke) tellUntold(reports, why, hit?.trouble);
-      } else if (stop) tellUser(hit?.trouble ? said(lang, "silentStop", { provider: whose(hit.trouble, hit.harness as HarnessId, lang), waited: waitedWords(hit.trouble, lang) }) : said(lang, "longStop", {}), undefined, hit?.trouble);
-      else tellUser(said(lang, "partway", { why }), undefined, hit?.trouble);
-      if (r?.tell) holdOwed = true;
-      // The rest of the turn cut off here may still arrive: the next one never reads it as its own.
-      if (timed) await dropSession();
-      return saveState();
-    }
+    for (const e of all) if (end.spoke && roundHolds.get(e.seq)?.again) roundHolds.delete(e.seq); // said again, at least in part, in their language
+    const lately = core.log.read({ stream: "channel", beforeSeq: core.log.head() + 1, limit: 20, kinds: ["ai_msg", "ack"] }).map((e) => (e.body as { text: string }).text);
+    const batch = sayHeldBack(all, (text) => lately.some((x) => x.includes(text.trim())));
+    if (!again || !batch.length) return giveUp(batch, end);
     // Once more, and the message or wake remembers it (through a hold or a restart).
     if (worked) for (const e of batch) if (e.seq > 0) ranOnce.add(e.seq);
     if (!hit) {
@@ -3350,8 +3360,8 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     const r = await core.brainHold!.hit(hit);
     // The session on the held agent is no use to the next turn: the next one starts from the projection.
     // Said first: closing a failed pi takes up to ten seconds (measured), and the person is waiting.
-    // Ducter's own rounds and wakes, and a result about to run its one more time, say nothing: the next message hears it.
-    if (r.tell && r.now) awaited(batch) || (!worked && batch.some((e) => e.kind === "report")) ? tellHeld(r.now) : (holdOwed = true);
+    // Ducter's own wakes, and a result about to run its one more time, leave it owed: the next message hears it.
+    if (awaited(batch) || (!worked && batch.some((e) => e.kind === "report"))) tellHeld();
     await dropSession();
     const key = batch[0]?.seq ?? 0;
     const n = (tries.get(key) ?? 0) + 1;
@@ -3362,16 +3372,77 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       queue.unshift(...batch);
       return saveState();
     }
-    onError(new Error(`partner turn failed on ${hit.harness} ${n} times; left for the next trigger`));
+    onError(new Error(`partner turn failed on ${hit.harness} ${n} times`));
+    return giveUp(batch, { ...end, partway: true });
   }
-  /** D1224: a task's news the partner could not tell and won't by itself: a plain line that says where it is. */
-  function tellUntold(reports: Bodies["report"][], why: string, trouble?: AiTrouble) {
+  /**
+   * D1224: a batch that won't run again by itself: nothing in it that was meant for the person ends without a
+   * word. Their own message (or card, or look) hears that it stopped and why; everything else is named, once.
+   */
+  async function giveUp(batch: LogEvent[], { hit, timed, partway, spoke }: Unanswered): Promise<void> {
     const lang = userLang() ?? NO_WORDS_YET;
-    const ids = [...new Set(reports.map((r) => r.taskId))];
-    const titles = ids.map((id) => said(lang, "untoldTitle", { title: core.tasks.get(id)?.title ?? jobs.get(id)?.title ?? id })).join(said(lang, "untoldAnd"));
-    const text = said(lang, reports.some((r) => r.state === "done") ? "untoldResult" : "untoldNews", { titles, why });
-    core.log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text, ...(ids.length === 1 ? { aboutTask: ids[0]! } : {}), ...(trouble ? { trouble } : {}) } });
-    codeSaid.push(text);
+    // Out of time twice: it stops here and holds nothing, so "try again" runs right away.
+    const stop = timed && !partway;
+    if (hit && !stop) await core.brainHold!.hit(hit);
+    const from = harnessName((hit?.harness ?? partnerRun().harness) as HarnessId);
+    const t = hit?.trouble;
+    // Neither a failure nor the time: Ducter's own fault under the turn, blamed on nobody.
+    const why = t ? whyWords(t, hit!.harness as HarnessId, lang) : !hit && !timed ? "" : said(lang, timed ? "whyLong" : hit?.failure === "quota" ? "whyQuota" : hit?.failure === "rate_limited" ? "whyBusy" : "whyError", { from });
+    const mine = awaited(batch);
+    const others = freshReports(batch).filter((e) => e.seq > 0 && !theirs(e));
+    const lines = untoldLines(others, !!spoke, lang);
+    // The person's own last: it carries the reason, and asks for a word (so does a wake with nothing to call it by).
+    if (mine || (others.length && !lines.length)) lines.push(!stop ? said(lang, "partway", { why }).replace(/ {2,}/, " ") : t ? said(lang, "silentStop", { provider: whose(t, hit!.harness as HarnessId, lang), waited: waitedWords(t, lang) }) : said(lang, "longStop", {}));
+    else if (lines.length && why) lines.push(why);
+    if (lines.length) {
+      const text = lines.join(pickTag(lang, ["zh", "en"]) === "zh" ? "" : " ");
+      const tasks = [...new Set(others.map((e) => aboutWake(e).task))];
+      core.log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text, ...(!mine && tasks.length === 1 && tasks[0] ? { aboutTask: tasks[0] } : {}), ...(t ? { trouble: t } : {}) } });
+      codeSaid.push(text);
+    }
+    for (const e of batch) ranOnce.delete(e.seq);
+    handledSeq = Math.max(handledSeq ?? 0, ...batch.map((e) => e.seq));
+    // The rest of the turn cut off here may still arrive: the next one never reads it as its own.
+    if (timed) await dropSession();
+    saveState();
+  }
+  /** What a wake is about, in the words the person knows it by: a task, or its own name, reason or words. */
+  function aboutWake(e: LogEvent): { task?: string; what?: string } {
+    const b = e.body as Record<string, any>;
+    const one = (x: unknown) => clipLine(redactSecrets(String(x ?? "")), 80);
+    switch (e.kind) {
+      case "waiter":
+        return { what: one(b.reason) };
+      case "routine":
+        return { what: one(b.name) };
+      case "keep_stuck":
+      case "keep_words_failed":
+        return { what: one(b.title) };
+      case "source_seen":
+        return b.taskId ? { task: b.taskId } : { what: one(b.item?.title ?? b.items?.[0]?.title ?? b.item?.ref ?? b.items?.[0]?.ref) };
+      case "connection_call":
+        return { what: one(b.words?.text ?? (b.decisionId ? ctx.decision(b.decisionId)?.question : undefined) ?? b.connection) };
+      case "phone_call":
+        return { what: one(b.plan?.goal ?? b.outcome) };
+      case "bridge_msg":
+      case "chat_other":
+        return { what: one(b.text) };
+      default:
+        return b.taskId ? { task: b.taskId } : {};
+    }
+  }
+  /** D1224: what a given-up turn leaves untold, a sentence for the tasks and one for the rest. */
+  function untoldLines(events: LogEvent[], spoke: boolean, lang: LangTag): string[] {
+    const about = events.map(aboutWake);
+    const names = (xs: string[]) => [...new Set(xs)].map((title) => said(lang, "untoldTitle", { title })).join(said(lang, "untoldAnd"));
+    const tasks = about.flatMap((a) => (a.task ? [core.tasks.get(a.task)?.title ?? jobs.get(a.task)?.title ?? a.task] : []));
+    const things = about.flatMap((a) => (a.what ? [a.what] : []));
+    const done = events.some((e) => e.kind === "report" && (e.body as Bodies["report"]).state === "done");
+    return [
+      // Which of them its words told is not for code to read: once it spoke, the line that is true either way.
+      ...(tasks.length ? [said(lang, spoke ? "untoldRest" : done ? "untoldResult" : "untoldNews", { titles: names(tasks), why: "" }).trim()] : []),
+      ...(things.length ? [said(lang, "untoldThing", { titles: names(things), why: "" }).trim()] : []),
+    ];
   }
   /** D440: nothing on the home can think at all yet (no agent signed in, no key it can use). */
   const blindNow = () => holdable() && !!core.brainHold!.blind?.();
@@ -3404,15 +3475,12 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         const r = await core.brainHold!.ahead().catch((err) => (onError(err), undefined));
         if (r?.held) {
           await dropSession();
-          if (r.tell && r.now) tellHeld(r.now);
+          if (awaited(queue)) tellHeld();
         }
       }
       // D435: nobody can answer now: everything waits for the hold's time, in order.
       const hold = holdable() ? core.brainHold!.now() : undefined;
-      if (holdOwed && (!hold || queue.some((e) => e.kind === "user_msg"))) {
-        holdOwed = false;
-        if (hold) tellHeld(hold);
-      }
+      if (hold && awaited(queue)) tellHeld();
       if (hold?.waits) {
         defer(queue.splice(0));
         break;
@@ -3423,11 +3491,17 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       // D236: replies to different messages are separate turns, each answering its own.
       const most = turnLength(queue, (m) => untrustedOfTurn({ triggers: [] }, { originals: [m], markOf: taskMark })?.from.join() ?? "");
       // D1224: what already ran out of time once runs on its own: a new message beside it keeps its own second try.
-      const cut = ranOnce.has(queue[0]!.seq);
-      const other = queue.findIndex((e) => ranOnce.has(e.seq) !== cut);
+      // So does a correction round: another answer beside it would take the place of the line it holds back.
+      const kind = (e: LogEvent) => (e.seq < 0 ? "own" : ranOnce.has(e.seq) ? "again" : "first");
+      const other = queue.findIndex((e) => kind(e) !== kind(queue[0]!));
       const batch = queue.splice(0, other > 0 ? Math.min(most, other) : most);
       try {
-        const end = await runTurn(batch);
+        const end = await runTurn(batch).catch(async (err) => {
+          if (!holdable()) throw err;
+          onError(err); // its agent went away under the turn: nobody knows how far it came
+          await dropSession();
+          return { partway: true, again: false } satisfies Unanswered;
+        });
         if (end) await heldTurn(batch, end, tries);
       } catch (err) {
         onError(err);
@@ -8830,6 +8904,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       if (spineTimer) clearInterval(spineTimer);
       spine?.close(); // a digest being written is dropped; it is written again after a restart
       await api.idle().catch(() => {});
+      sayHeldBack(queue);
       await dropSession();
     },
     dropIdleHarness,

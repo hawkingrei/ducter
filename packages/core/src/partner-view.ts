@@ -296,6 +296,8 @@ export function partnerView(o: PartnerViewOptions): CoreApi {
   const holdPort: BrainHoldPort | undefined = hold && {
     now: () => pick().now(),
     hit: (h) => pick().hit(h),
+    owed: () => pick().owed(),
+    told: () => pick().told(),
     ...(hold.ahead ? { ahead: () => (pick().ahead ?? hold.ahead!)() } : {}),
     ok: (h) => hold.ok(h),
     ...(hold.again ? { again: (h: string) => hold.again!(h) } : {}),

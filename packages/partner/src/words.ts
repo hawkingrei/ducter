@@ -60,6 +60,10 @@ const W = {
     untoldAnd: "、",
     untoldResult: "{titles}的结果出来了，我没能讲给你听，点开任务就能看。{why}",
     untoldNews: "{titles}有新进展，我没能讲给你听，点开任务就能看。{why}",
+    // Something was said in that turn, and only the model knows of what: true either way.
+    untoldRest: "说{titles}的时候我停在了半路，没讲到的，点开任务就能看。{why}",
+    // A reminder, a routine, a message from an agent: named by its own words.
+    untoldThing: "{titles}，这件事我没能办完。{why}",
     modelMoved: "{provider}没有 {model} 这个模型了，我换成了 {next}，接着回你。",
     // D449: a free key's day spent: the provider's own name and reset, and the paid way, never a guessed hour.
     waitFreeDay: "{provider}的免费额度今天用完了，{at}恢复；想不等的话，{more}。这期间发来的，到时按顺序回你。",
@@ -141,6 +145,8 @@ const W = {
     untoldAnd: ", ",
     untoldResult: "The result of {titles} is ready, but I couldn't tell you about it. Open the task to see it. {why}",
     untoldNews: "There's news on {titles} I couldn't tell you about. Open the task to see it. {why}",
+    untoldRest: "I stopped partway while on {titles}. Open the task to see anything I left out. {why}",
+    untoldThing: "I couldn't finish with {titles}. {why}",
     modelMoved: "{provider} no longer offers {model}, so I switched to {next}. Your answer is on its way.",
     waitFreeDay: "{provider}'s free allowance is used up for today. It's back at {at}; if you'd rather not wait, {more}. I'll answer anything you send meanwhile then, in order.",
     waitFreeMinute: "{provider}'s free allowance is full for this minute. I'll answer at {at}.",

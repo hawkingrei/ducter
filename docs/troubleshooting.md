@@ -52,6 +52,7 @@ over by itself: tell it when to carry on.
 - **No answer came within some minutes.** It tries once more a few minutes later. If no answer comes then
   either, it stops and tells you: ask again, or pick another AI in **Settings › Partner**.
 - **It couldn't tell you a task's result.** The line names the task: open it to see the result.
+- **It couldn't finish with a reminder or a message.** The line names it: ask your partner to take it up again.
 - **Signed out.** Sign in again in **Settings › Your devices**.
 
 ### The server ran out of memory

@@ -96,7 +96,7 @@ test("out of credit: Codex answers at once, said once, back to Claude Code at th
   await settle(partner);
   expect(w.state.ran.at(-1)).toBe("claude-code");
   const kinds = w.fc.events.filter((e) => e.kind === "partner_session").map((e) => `${(e.body as Bodies["partner_session"]).event}:${(e.body as Bodies["partner_session"]).harness}`);
-  expect(kinds).toEqual(["brain_held:claude-code", "brain_back:claude-code"]);
+  expect(kinds).toEqual(["brain_held:claude-code", "brain_held:claude-code", "brain_back:claude-code"]); // held, then told
   expect(partnerSaid(w.fc.events).filter((b) => b.text.includes("额度"))).toHaveLength(1);
 });
 

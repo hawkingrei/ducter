@@ -38,7 +38,7 @@ function world(o: { turn: (s: FakeSession, n: number) => unknown; brain?: { harn
   };
   const said = () => fc.events.filter((e) => e.kind === "ai_msg" && e.origin === "partner").map((e) => (e.body as Bodies["ai_msg"]).text);
   return {
-    fc, hold, stop, settle, said, ran: () => ran,
+    fc, hold, stop, settle, said, ran: () => ran, trigger: partner.onTrigger,
     ask: async (text: string) => (partner.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text } })), settle()),
     /** A task's result, with nobody's message beside it. */
     report: async () => {
@@ -188,7 +188,9 @@ test("A task's result it had only looked something up for is told once the accou
 /**
  * D1224, the contract: every way a turn can end without its answer × who it was for × whether the partner
  * spoke in it × whether the second try fails too. Each cell: turns in eight hours ("many": the hold's tries),
- * then the lines the person sees, in order. One rule: what did anything at all runs again by itself once at most.
+ * then the lines the person sees, in order. It follows from three rules: what did anything at all runs again by
+ * itself once at most; a hold is owed until it was said to the person or an answer got through; nothing meant for
+ * the person ends without a word (turn-lives.test.ts holds the same three to random lives).
  */
 const LINES: [string, RegExp][] = [
   ["again", /starting over once|先停下重来一次/],
@@ -196,6 +198,8 @@ const LINES: [string, RegExp][] = [
   ["stop", /so I've stopped here|我先停在这里/],
   ["partway", /stopped partway|做到一半停了/],
   ["untold", /couldn't tell you about it|我没能讲给你听/],
+  ["rest", /anything I left out|没讲到的，点开任务就能看/],
+  ["unfinished", /I couldn't finish with|这件事我没能办完/],
   ["held", /as soon as it works|好了我就接着回你/],
 ];
 const lineOf = (t: string) => LINES.find(([, re]) => re.test(t))?.[0] ?? "words";
@@ -204,23 +208,23 @@ const WHO = {
   card: (w: ReturnType<typeof world>) => w.wake("decision_resolved", { decisionId: "d1", option: "go", by: "user" }),
   look: (w: ReturnType<typeof world>) => w.wake("web_look", { lookId: "l1", question: "When does it open?", state: "found", answer: "At nine.", replyTo: 1 }),
   result: (w: ReturnType<typeof world>) => w.report(),
-  wake: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "expired", what: "The shop's reply", taskId: "tk9" }),
+  wake: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "expired", reason: "The shop's reply", taskId: "tk9" }),
   round: (w: ReturnType<typeof world>) => w.ask("2+2, please"), // its first turn answers; the round after it is what fails
 };
 type Did = "nothing" | "thought" | "looked up" | "acted";
 /** [what it did, how it ended]: [always failing: person's, result, another wake, Ducter's own round], [failing once: the same]. */
 const CONTRACT: [Did, "refused" | "out of time", string[], string[]][] = [
-  ["nothing", "refused", ["many held", "many held", "many", "many"], ["2 held words", "2 held words", "2 words", "2 words"]],
-  ["nothing", "out of time", ["2 once stop", "2 untold", "2", "1"], ["2 once words", "2 words", "2 words", "1"]],
-  ["thought", "refused", ["2 held partway", "2 untold", "2", "1"], ["2 held words", "2 words", "2 words", "1"]],
-  ["thought", "out of time", ["2 again stop", "2 untold", "2", "1"], ["2 again words", "2 words", "2 words", "1"]],
-  ["looked up", "refused", ["1 partway", "2 untold", "2", "1"], ["1 partway", "2 words", "2 words", "1"]],
-  ["looked up", "out of time", ["1 partway", "2 untold", "2", "1"], ["1 partway", "2 words", "2 words", "1"]],
-  ["acted", "refused", ["1 partway", "1 untold", "1", "1"], ["1 partway", "1 untold", "1", "1"]],
-  ["acted", "out of time", ["1 partway", "1 untold", "1", "1"], ["1 partway", "1 untold", "1", "1"]],
+  ["nothing", "refused", ["many held", "many held", "many", "1"], ["2 held words", "2 held words", "2 words", "1"]],
+  ["nothing", "out of time", ["2 once stop", "2 untold", "2 unfinished", "1"], ["2 once words", "2 words", "2 words", "1"]],
+  ["thought", "refused", ["2 held partway", "2 untold", "2 unfinished", "1"], ["2 held words", "2 words", "2 words", "1"]],
+  ["thought", "out of time", ["2 again stop", "2 untold", "2 unfinished", "1"], ["2 again words", "2 words", "2 words", "1"]],
+  ["looked up", "refused", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
+  ["looked up", "out of time", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
+  ["acted", "refused", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
+  ["acted", "out of time", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
 ];
-/** Once the partner spoke, whatever else it did: never run again; only the person's own turn hears it stopped. */
-const SPOKE = ["1 words partway", "1 words", "1 words", "1 words"];
+/** Once the partner spoke, whatever else it did: never run again, and what of it was told is not for code to read: a line true either way. */
+const SPOKE = ["1 words partway", "1 words rest", "1 words unfinished", "1 words"];
 
 for (const [did, end, always, once] of CONTRACT)
   test(`The contract: a turn that did ${did === "nothing" ? "nothing yet" : did} and was ${end === "refused" ? "refused" : "cut for time"}`, async () => {
@@ -274,4 +278,58 @@ test("A result's one more run is counted over a restart, whatever stopped the fi
   await b.night();
   expect(b.ran()).toBe(1);
   expect(b.said().map(lineOf)).toEqual(["untold"]);
+});
+
+const timer = (reason: string) => ["waiter", { waiterId: "w1", at: "2026-12-29T01:00:00.000Z", reason, state: "fired" }] as const;
+
+test("A hold only a reminder met is told to the person's next message, hours, tries and a restart later", async () => {
+  for (const restart of [false, true]) {
+    const dir = restart ? mkdtempSync(join(tmpdir(), "ducter-turn-ends-")) : undefined;
+    const turn = (s: FakeSession) => fail(s, BALANCE);
+    let w = world({ turn, ...(dir ? { dir } : {}) });
+    await w.wake(...timer("Call Mom"));
+    for (let i = 0; i < 6; i++) await w.later();
+    expect(w.said()).toEqual([]);
+    if (dir) await w.stop(), (w = world({ turn, dir, core: w.fc })), await w.settle();
+    await w.ask("hello, are you there?");
+    await w.ask("anyone?");
+    for (let i = 0; i < 6; i++) await w.later();
+    expect(w.said()).toEqual(["Your Kimi (Moonshot) account is out of credit. Top it up. I'll answer as soon as it works."]);
+  }
+});
+
+test("A reminder given up is named by its own reason", async () => {
+  const w = world({ turn: (s) => (think(s), fail(s, "Connection error.")) });
+  await w.wake(...timer("Call Mom"));
+  await w.night();
+  expect(w.ran()).toBe(2);
+  expect(w.said()).toEqual(["「Call Mom」，这件事我没能办完。连不上 Kimi（月之暗面）。看看运行 Ducter 的电脑能不能上网。"]);
+});
+
+for (const [name, words, ids] of [["one of two results told", "Your train is booked: 9:40.", ["tk1", "tk2"]], ["only a lead-in said", "Let me check the details.", ["tk1"]]] as const)
+  test(`A result turn that spoke and failed (${name}): the line is true either way`, async () => {
+    const w = world({ turn: (s) => (s.say(words), used(s, "mcp__ducter__task_read"), fail(s, "Connection error.")) });
+    const evs = ids.map((taskId) => w.fc.core.log.append({ stream: "channel", origin: "worker", kind: "report", body: { taskId, state: "done", summary: "Done", evidence: [] } } as never));
+    for (const e of evs) w.trigger(e);
+    await w.settle();
+    await w.night();
+    expect(w.ran()).toBe(1);
+    expect(w.said()).toEqual([words, `说${ids.map((x) => `「${x}」`).join("、")}的时候我停在了半路，没讲到的，点开任务就能看。连不上 Kimi（月之暗面）。看看运行 Ducter 的电脑能不能上网。`]);
+  });
+
+test("A result held back for its language is said as it was when the round that asks again fails", async () => {
+  const result = "您的火车票已经订好了，明天上午九点四十分出发，座位在八号车厢。";
+  const w = world({ turn: (s, n) => (n === 1 ? (s.say("Hi."), s.end()) : n === 2 ? (s.say(result), s.end()) : fail(s, BALANCE)) });
+  await w.ask("Please answer me in English from now on, thank you very much");
+  await w.report();
+  await w.night();
+  expect([w.ran(), ...w.said()]).toEqual([3, "Hi.", result]);
+});
+
+test("Two answers each held back by a [[later]] both go out, in order", async () => {
+  // The round is the only turn that says OK; the second message waits behind it.
+  const w = world({ turn: (s, n) => (n % 2 ? (s.say(`Answer ${n}. I'll look further. [[later]]`), n === 1 && void w.ask("And the second?"), s.end()) : (s.say("OK"), s.end())) });
+  await w.ask("The first?");
+  await w.settle();
+  expect(w.said()).toEqual(["Answer 1. I'll look further.", "Answer 3. I'll look further."]);
 });

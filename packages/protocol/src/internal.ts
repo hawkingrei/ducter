@@ -16,8 +16,12 @@ import type { RuleView } from "./loadout.ts";
 export interface BrainHoldPort {
   /** The hold on the agent it thinks with: who answers meanwhile (to), or nobody (waits). */
   now(): { from: HarnessId; why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; waits?: true; to?: HarnessId; free?: import("./free-budget.ts").FreeProvider; trouble?: import("./ai-trouble.ts").AiTrouble; say?: { zh: string; en: string }; yours?: true } | undefined;
-  /** A turn failed on its agent (a limit as D297 reads it, or an error): hold it. tell: say it once. */
+  /** A turn failed on its agent (a limit as D297 reads it, or an error): hold it. tell: as owed(). */
   hit(h: { harness: string; failure: "quota" | "rate_limited" | "error"; resetsAt?: string; source?: string; said?: string; free?: import("./free-budget.ts").FreeProvider; trouble?: import("./ai-trouble.ts").AiTrouble }): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean }>;
+  /** D1224: the person hasn't heard of the hold as it is now: owed until told() or an answer gets through, over a restart too. */
+  owed(): boolean;
+  /** D1224: it was just said to them; called by the one function that says the line. */
+  told(): void;
   /**
    * D446: before a turn: a task on the home already waits for the reset of the same agent's
    * account, so the account is read and the agent held now, not after one failed turn. held: a hold
