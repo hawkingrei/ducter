@@ -176,7 +176,7 @@ func (a *App) TrayDecisions(max int) []TrayDecision {
 			td.InWindow = true
 		}
 		if t := a.S.Task(d.TaskID); t != nil {
-			td.Task = t.Title()
+			td.Task = a.nameWords(t)
 			td.TaskID = d.TaskID
 		}
 		if d.Look != nil && len(d.Look.Left) > 0 {

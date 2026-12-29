@@ -86,7 +86,7 @@ func (a *App) doorLineWords(items []needItem) string {
 func (a *App) needName(it needItem) string {
 	switch {
 	case it.task != nil:
-		return it.task.Title()
+		return a.nameWords(it.task)
 	case it.group != "":
 		if g := a.handGroup(it.group); g != nil {
 			return g.Name

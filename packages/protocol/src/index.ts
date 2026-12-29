@@ -6,6 +6,7 @@ export * from "./harnesses.ts";
 export * from "./fuzzy.ts";
 // D1218: 用它做事 / Use it for tasks, for all computers and where one differs.
 export * from "./task-accounts.ts";
+export * from "./task-name.ts";
 import type { TaskAccount, TaskAccountPatch } from "./task-accounts.ts";
 export * from "./mentions.ts";
 import type { FirstMeet } from "./first-meet.ts";
@@ -840,6 +841,9 @@ export interface Bodies {
     // D479: the task whose work this opens again, as the partner recorded it (task_open replaces):
     // one that failed is set aside as superseded by this one.
     replaces?: string;
+    // D1226: the task whose work this one reviews or tests, as whoever opened it recorded it: lists
+    // call it by that work's name with its role after it.
+    checks?: import("./task-name.ts").TaskChecks;
     // D651 (private research, 2026-11-28): one thread from another app, brought in read only. Absent for
     // Ducter's own tasks. Its task id is derived from app | account | threadId, so it is stable.
     imported?: ImportedTask;
@@ -867,6 +871,11 @@ export interface Bodies {
   // D661 (private research, 2026-11-27 §3.3 rule 4): one cheap-model line for one report, in the person's
   // language, appended after the report; the card's `gist` is the newest one.
   task_gist: { taskId: string; reportSeq: number; text: string };
+  // D1226: what lists call it, written by a model and guarded by code (task-name.ts). The newest is
+  // its name; the person's own (their mark) always wins over it. No work of the task's: it moves no time.
+  // From core's own call it may carry what the row is to other work (`as`, `of`: read from the titles, only for
+  // how lists draw it). `none`: an answer that said neither a name nor that (three on one title: no more).
+  task_named: { taskId: string; name?: string; by: "partner" | "ducter"; as?: import("./task-name.ts").CheckKind; of?: string; none?: true };
   // D1028: the person gave this task work of their own (their words, relayed in a turn their message
   // started, or typed into it): it is theirs from now on, never an Auto's item or round.
   task_owner: { taskId: string; owner: "person" };
@@ -1639,6 +1648,11 @@ export interface TaskCard {
   taskId: string;
   persona: string;
   title: string;
+  /** D1226: what lists call it (the person's own name for it, the name of the work it reviews or
+   *  tests, its Auto's, else the one written for it). Absent: the title, as before. */
+  name?: string;
+  /** D1226: said small after the name: its role in another task's work, or which round it is. */
+  role?: import("./task-name.ts").TaskRole;
   project: string;
   /**
    * D654 (private research, 2026-11-27 §3.2): the project's identity, derived once in core from the

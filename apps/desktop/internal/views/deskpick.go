@@ -105,9 +105,11 @@ func (a *App) deskPicker(c *ui.Context, anchor ui.Element, at string) {
 					uiText(c.Key("none"), a.L.T("onhand.find.none")).FontSize(t.SM).TextColor(t.InkMuted).Padding(t.S2, t.S3)
 				}
 				for i, x := range tasks {
-					if a.deskPickRow(c, "pick:"+x.ID, x.Title(), i == p.row, func() {
+					if a.deskPickRow(c, "pick:"+x.ID, a.spokenName(x), i == p.row, func() {
 						ui.Box(c.Key("mk")).Size(18, 18).Shrink(0).Children(func() { a.rowMark(c, a.signOf(x), x) })
-						uiText(c.Key("t"), keepWords(autospace(shortTitle(x.Title())))).FontSize(t.SM).FontWeight(500).TextColor(t.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(x.Title())
+						uiText(c.Key("t"), keepWords(autospace(shortTitle(x.Name())))).FontSize(t.SM).FontWeight(500).TextColor(t.Ink).SingleLine().Shrink(1).MinWidth(0).Tooltip(x.WholeTitle())
+						a.roleText(c, a.roleWord(x))
+						ui.Spacer(c.Key("gap"))
 						if name := x.ProjectName(); name != "" {
 							uiText(c.Key("p"), wordCut(name, 14)).FontSize(t.XS).TextColor(t.InkMuted).SingleLine().Shrink(0)
 						}

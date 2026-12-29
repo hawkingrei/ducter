@@ -13,6 +13,7 @@ import { isGoing, StandItems } from "./going.tsx";
 import { Btn, Chev, CrossMark, Field, FindOpener, IconBtn, MoreButton, OnHandMark, PlusMark, SidebarHead, SidebarPlace, SidebarRow, SidebarSub } from "./controls.tsx";
 import { Menu, MenuHead, MenuItem, MenuSep } from "./menu.tsx";
 import { attention, finished, title, type Task } from "./store.ts";
+import { nameOf, nameWords } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { AutoPlaceMark, K, KeepMark, keepBeatWords, openKeep, prefetchKeep, runOf, runWords } from "./keep.tsx";
 import { atHandCount, COMPUTERS, doorItems, goAllTasks, L, lensGroups, lensName, lensOf, ongoingCount, onTheWay, OTHER, projectStart, prTrouble, readLens, setLens, waitsForYou, wayCount, soon } from "./onhand.tsx";
@@ -24,7 +25,7 @@ import { rowSays, rowTip, signOf, type RowSign } from "./row-says.ts";
 import { canBeside, carryRow, CarryGhost, deskNow, dropRow, groupOrder, moveInGroup, openGroup, takeOut } from "./desk.tsx";
 import { SidebarApps } from "./apps-shelf.tsx";
 import { keyHint } from "./keys-label.ts";
-import { roundIds, SB_FROM, sbHeads, sbKey, sbRaised, sbRowKey, sbShown, sidebarParts, type SbItem, type SbPart } from "./sidebar-model.ts";
+import { roundIds, SB_FROM, sbHeads, sbKey, sbRaised, sbRowKey, sbShown, sidebarParts, type SbItem, type SbPart, sbStepped, takenAlong } from "./sidebar-model.ts";
 
 const t = (key: string, ...args: unknown[]) => A.L.t(key, ...args);
 
@@ -140,10 +141,10 @@ A.taskOrder = () => sidebarOrder();
 
 /** A row's title, right-hand words and second line. A task's are rowSays' (D1152): a second line only for
  *  what asks or why it stopped. */
-export function rowWords(it: SbItem): { title: string; full: string; right: string; second: string; tone?: "needs" | "failed"; partner?: string } {
+export function rowWords(it: SbItem): { title: string; full: string; right: string; second: string; role?: string; tone?: "needs" | "failed"; partner?: string } {
   if (it.task) {
     const s = rowSays(it.task, { room: "sidebar" });
-    return { title: shortTitle(s.title), full: rowTip(s), right: s.time, second: s.sentence, tone: s.ink === "needs" || s.ink === "failed" ? s.ink : undefined, partner: s.partner };
+    return { title: shortTitle(s.title), role: s.role, full: rowTip(s), right: s.time, second: s.sentence, tone: s.ink === "needs" || s.ink === "failed" ? s.ink : undefined, partner: s.partner };
   }
   if (it.keep) {
     const k = it.keep;
@@ -317,11 +318,8 @@ function todoMove(id: string, part: string) {
 function step(parts: SbPart[], it: SbItem, by: number) {
   const p = parts.find((x) => x.key === it.part);
   if (!p) return;
-  const rows = p.rows.filter((r) => !r.sub && (!r.done || p.key === "pinned"));
-  const i = rows.findIndex((r) => sbKey(r) === sbKey(it));
-  const j = i + by;
-  if (i < 0 || j < 0 || j >= rows.length) return;
-  [rows[i], rows[j]] = [rows[j]!, rows[i]!];
+  const rows = sbStepped(p.rows.filter((r) => !r.sub && (!r.done || p.key === "pinned")), (r) => sbKey(r) === sbKey(it), by);
+  if (!rows) return;
   if (p.key === "pinned") send({ op: "pins", refs: rows.map((r) => ({ kind: r.kind as SidebarRef["kind"], id: r.id })) });
   else send({ op: "order", section: p.key, ids: rows.map((r) => r.id) });
 }
@@ -378,7 +376,7 @@ export function sidebarKey(e: KeyboardEvent) {
   }
   if (cur?.task && e.shiftKey && !e.altKey && e.code === "KeyG") {
     e.preventDefault();
-    if (!groupOfTask(cur.task.id)) newGroup([cur.task.id], shortTitle(title(cur.task)));
+    if (!groupOfTask(cur.task.id)) newGroup([cur.task.id], shortTitle(nameOf(cur.task)));
     return;
   }
   const inSb = !!(document.activeElement as HTMLElement | null)?.closest?.(".sb");
@@ -502,6 +500,7 @@ function endDrag(drop: boolean) {
 
 function dropAt(d: Drag, s: Slot) {
   const it = d.it;
+  const ids = takenAlong(it, d.slots.flatMap((x) => x.it ?? []));
   if (it.group || it.proj) return void (it.part === "pinned" && s.key !== d.key && reorder(d, s));
   if (it.sub && it.task && !(s.part.startsWith("group:") || (s.it?.group && onto(d, s)))) {
     // Out of its group, onto the pinned or back among the rest.
@@ -516,24 +515,25 @@ function dropAt(d: Drag, s: Slot) {
     return;
   }
   // D1092: onto a pinned group's row: it joins that group.
-  if (it.task && s.it?.group && onto(d, s)) return void A.send({ t: "task_group", op: "add", groupId: s.it.group.id, taskIds: [it.task.id] });
-  if (s.head && s.part.startsWith("group:") && it.task) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: [it.task.id] });
+  if (it.task && s.it?.group && onto(d, s)) return void A.send({ t: "task_group", op: "add", groupId: s.it.group.id, taskIds: ids });
+  if (s.head && s.part.startsWith("group:") && it.task) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: ids });
   if (s.head && it.todo) return void todoMove(it.todo.id, s.part);
   if (s.head) return; // a part that takes no row by a drag (a project, Auto): it springs back
   if (s.it?.keep || it.keep) return; // an Auto takes no drop
   if (it.task && s.it?.task && onto(d, s) && s.part !== "pinned") {
+    if (ids.includes(s.it.task.id)) return; // onto its own review
     const g = groupOfTask(s.it.task.id);
     if (g) {
-      if (g !== groupOfTask(it.task.id)) A.send({ t: "task_group", op: "add", groupId: g, taskIds: [it.task.id] });
+      if (g !== groupOfTask(it.task.id)) A.send({ t: "task_group", op: "add", groupId: g, taskIds: ids });
       return;
     }
-    return newGroup([s.it.task.id, it.task.id], shortTitle(title(s.it.task)));
+    return newGroup([s.it.task.id, ...ids], shortTitle(nameOf(s.it.task)));
   }
   if (s.part === "inprogress" || s.part === "needs") return; // its order is when each was opened
   if (s.part === it.part) return reorder(d, s);
   if (it.todo) return todoMove(it.todo.id, s.part);
-  if (it.task && s.part.startsWith("group:")) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: [it.task.id] });
-  if (it.task && s.part === "recent" && it.part.startsWith("group:")) A.send({ t: "task_group", op: "remove", groupId: it.part.slice(6), member: it.task.id });
+  if (it.task && s.part.startsWith("group:")) return void A.send({ t: "task_group", op: "add", groupId: s.part.slice(6), taskIds: ids });
+  if (it.task && s.part === "recent" && it.part.startsWith("group:")) for (const member of ids) A.send({ t: "task_group", op: "remove", groupId: it.part.slice(6), member });
 }
 
 /** The part's new order: the dragged row before the target, or after it past its middle. */
@@ -574,7 +574,7 @@ function RowMenu({ it, close }: { it: SbItem; close: () => void }) {
           <StandItems task={it.task} close={close} pin={false} />
           <MenuSep />
           <MenuHead>{t("sidebar.group.put")}</MenuHead>
-          <MenuItem keys="⇧G" onClick={go(() => newGroup([it.task!.id], shortTitle(title(it.task!))))}>
+          <MenuItem keys="⇧G" onClick={go(() => newGroup([it.task!.id], shortTitle(nameOf(it.task!))))}>
             {t("sidebar.group.new")}
           </MenuItem>
           {groups
@@ -586,7 +586,7 @@ function RowMenu({ it, close }: { it: SbItem; close: () => void }) {
             ))}
           {inG && <MenuItem onClick={go(() => takeOut(it.task!.id))}>{t("focus.out")}</MenuItem>}
           <MenuSep />
-          <MenuItem onClick={go(() => ((SB.taskName = it.task!.id), (SB.taskNameDraft = title(it.task!)), A.changed()))}>{t("sidebar.task.rename")}</MenuItem>
+          <MenuItem onClick={go(() => ((SB.taskName = it.task!.id), (SB.taskNameDraft = nameOf(it.task!)), A.changed()))}>{t("sidebar.task.rename")}</MenuItem>
           {/* D966: 放下 / Put down from any state it still runs or waits in; the toast undoes it. */}
           {!finished(it.task) && !["dropped", "superseded", "done"].includes(attention(it.task)) && (
             <>
@@ -765,11 +765,11 @@ function Row({ it, on, nth }: { it: SbItem; on: boolean; /** Its place among the
     return (
       <SbInline
         label={t("sidebar.task.rename")}
-        placeholder={shortTitle(title(x))}
+        placeholder={shortTitle(nameOf(x))}
         value={SB.taskNameDraft}
         maxLength={120}
         onInput={(v) => (SB.taskNameDraft = v)}
-        keep={(s) => s !== title(x) && A.send({ t: "past_mark", taskId: x.id, patch: { name: s } })}
+        keep={(s) => s !== nameOf(x) && A.send({ t: "past_mark", taskId: x.id, patch: { name: s } })}
         close={() => ((SB.taskName = ""), (SB.taskNameDraft = ""))}
       />
     );
@@ -779,16 +779,17 @@ function Row({ it, on, nth }: { it: SbItem; on: boolean; /** Its place among the
   const drop = d?.on && s && !s.head && s.key === key && d.key !== key ? (s.it?.keep || d.it.keep ? "no" : onto(d, s) && (it.task || it.group) && d.it.task ? "ring" : "") : "";
   const faded = it.done || (!!it.keep && it.keep.life !== "on");
   const href = it.task ? routeHash({ name: "task", id: it.task.id, full: true }) : it.keep ? `#keep=${encodeURIComponent(it.keep.id)}` : undefined;
-  const label = [w.title, w.right, w.second].filter(Boolean).join(t("sidebar.join"));
+  const label = [w.title, w.role, w.right, w.second].filter(Boolean).join(t("sidebar.join"));
   const style = d?.on && !d.over && d.key === key ? { transform: `translateY(${d.dy}px)` } : undefined;
   const nthKeys = nth ? keyHint(`⌃${nth}`) : "";
   return (
-    <div class={`sb-slot${it.sub ? " sub" : ""}${it.group ? " group" : ""}`} data-part={it.part} style={style} onPointerEnter={it.keep ? () => prefetchKeep(it.keep!.id) : undefined}>
+    <div class={`sb-slot${it.sub ? " sub" : ""}${it.under ? " under" : ""}${it.group ? " group" : ""}`} data-part={it.part} style={style} onPointerEnter={it.keep ? () => prefetchKeep(it.keep!.id) : undefined}>
       <SidebarRow
         id={key}
         href={href}
         mark={<ItemMark it={it} />}
         title={w.title}
+        role={w.role}
         full={nthKeys ? `${w.full} (${nthKeys})` : w.full}
         right={it.group ? nthKeys : w.right}
         who={w.partner ? <PartnerMark persona={w.partner} /> : undefined}
@@ -849,7 +850,7 @@ function Filed({ g }: { g: TaskGroupView }) {
   const who = A.nameOf(g.persona);
   return (
     <p class="sb-filed">
-      <span>{t("sidebar.filed", who, shortTitle(title(x)))}</span>
+      <span>{t("sidebar.filed", who, nameWords(x))}</span>
       <Btn kind="text" size="sm" label={t("sidebar.undo")} onClick={() => A.send({ t: "task_group", op: "remove", groupId: g.id, member: f.taskId })} />
     </p>
   );

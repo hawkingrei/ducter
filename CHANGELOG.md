@@ -24,6 +24,22 @@ en: Work you asked to keep going keeps going, and no longer stops halfway by its
   if you stopped it, it hears it when you say go on, and so it is with news of its pull request.
 - After the update, work that such a day had stopped stays as it is. Say go on, and it goes on.
 
+## 0.1.337 - 2026-12-29
+
+<!-- whats-new
+zh: 每件任务有了一个短名字，在列表里一眼分得清
+en: Every task has a short name in lists, so you can tell them apart at a glance
+-->
+
+**A name for every task**
+- Every task has a short name in lists, so you can tell one from the next at a glance. The whole title is a hover or a press
+  away, and your own **Rename** always stays.
+- A review or a test shows the name of the work it checks, with **Review** or **Test** beside it, and stands under that work
+  on the left. The two move together, also into another group.
+- In **All tasks**, a row with nothing new to say shows its whole title under the name.
+- `ducter status` and the menu bar call tasks by the same names. `ducter merge` and `ducter undo` take a name too, and always
+  mean the work, never its review.
+
 ## 0.1.336 - 2026-12-29
 
 <!-- whats-new

@@ -4807,11 +4807,14 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     // D890: an Auto's Ready check opens read-only to its computer (specFor), and stays so on every resume.
     if (input.readyCheck) body.readyCheck = true;
     if (input.forAuto) body.forAuto = input.forAuto;
+    if (input.checks) body.checks = input.checks;
     // D1135: whose words this work goes back to, by record. Shown nowhere; the task isn't told.
     const goal = core.goalFor?.(id, input);
     if (goal) body.goal = goal;
     const opened = core.log.append({ persona, stream: stream(id), origin: "system", kind: "task_open", body });
     core.log.append({ persona, stream: stream(id), origin: "system", kind: "body_selected", body: { taskId: id, harness: h, ...(agentNameOf(h) ? { name: agentNameOf(h) } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), why: pick?.why ?? { kind: input.harness ? (you ? "you" : "partner") : "default" } } });
+    // D1226: its name goes with it, so no list ever draws the title first. Guarded where it was written.
+    if (input.name) core.log.append({ persona, stream: stream(id), origin: input.origin === "you" ? "system" : "partner", kind: "task_named", body: { taskId: id, name: input.name, by: "partner" } });
     const card: TaskCard = {
       taskId: id,
       persona,

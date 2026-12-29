@@ -21,6 +21,7 @@ import { harnessName } from "./format.ts";
 import { attention, harnessOf, leftStopped, placeOf, type Task } from "./store.ts";
 import { computerName, computers } from "./where.ts";
 import { ensureSteps, Outcome } from "./onhand-brief.tsx";
+import { RoleWord } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { bulkOf, L, matches, sourceGroups, waitsForYou, type Room } from "./onhand.tsx";
 import { PartnerMark } from "./partners.tsx";
@@ -728,6 +729,7 @@ function RoundsBtn({ keep, onRounds }: { keep: NonNullable<ListItem["keep"]>; on
 function ListCells({ it, s, shape, onRounds }: { it: ListItem; s: RowSays; shape: ListShape; onRounds: (id: string) => void }) {
   const task = it.task;
   const p = placeOf(task);
+  const round = task.card?.role?.as === "round";
   const pr = s.facts.find((f) => f.kind === "pr");
   const loose = s.facts.filter((f) => (f.kind === "pr" ? !shape.pr : f.kind === "where" ? !(shape.project && f.words === projectWords(task)) && !(shape.computer && f.words !== projectWords(task)) : true));
   return (
@@ -736,7 +738,9 @@ function ListCells({ it, s, shape, onRounds }: { it: ListItem; s: RowSays; shape
         <TaskMark x={task} />
       </span>
       <span class="c-title">
-        <span class="t">{shortTitle(s.title)}</span>
+        {/* Under its Auto's row, a round is told by when it ran; the Auto's own row is all its rounds. */}
+        <span class="t">{shortTitle((round && it.sub && s.role) || s.title)}</span>
+        {!(round && (it.sub || it.keep)) && <RoleWord word={s.role} />}
         {s.partner && <PartnerMark persona={s.partner} />}
         {it.keep && <RoundsBtn keep={it.keep} onRounds={onRounds} />}
       </span>

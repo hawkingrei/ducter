@@ -1,6 +1,7 @@
 // Regression (live run): the partner called task_send with {taskId, message} and the task got an
 // empty steer. Required arguments are now checked before any handler runs.
 import { expect, test } from "bun:test";
+import { TAKEN_WITHOUT } from "../../protocol/src/tool-schema.ts";
 import { checkArgs, createMcpHub } from "../src/mcp.ts";
 
 test("required args are checked before the handler runs, with a helpful message", async () => {
@@ -21,6 +22,13 @@ test("required args are checked before the handler runs, with a helpful message"
   await hub.call({ role: "partner" }, "task_send", { taskId: "t1", text: "hi" });
   expect(calls).toEqual([{ taskId: "t1", text: "hi" }]);
   expect(() => checkArgs("x", { type: "object" }, {})).not.toThrow();
+});
+
+test("a field the work never waits for: asked for, and the call is taken without it", () => {
+  const schema = { type: "object", properties: { title: { type: "string" }, name: { type: "string" } }, required: ["title", "name"], [TAKEN_WITHOUT]: ["name"] };
+  for (const a of [{ title: "t" }, { title: "t", name: "" }]) expect(() => checkArgs("task_open", schema, a)).not.toThrow();
+  expect(() => checkArgs("task_open", schema, { name: "n" })).toThrow("missing or empty title");
+  expect(JSON.parse(JSON.stringify(schema))).toEqual({ type: "object", properties: schema.properties, required: ["title", "name"] });
 });
 
 // Fresh-user QA: Claude Code deferred Ducter's tools behind tool search, so a task called

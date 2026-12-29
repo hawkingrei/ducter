@@ -10,6 +10,7 @@ import { CLAUDE_SWITCHES } from "@ducter/protocol/src/harness-facts.ts";
 import { DEFAULT_PARTNER } from "@ducter/protocol/src/partners.ts";
 import type { Ledger } from "@ducter/protocol/src/link-store.ts";
 import type { UntrustedFrom } from "@ducter/protocol/src/untrusted.ts";
+import { TAKEN_WITHOUT } from "@ducter/protocol/src/tool-schema.ts";
 import { actAs } from "./acting.ts";
 
 /** D967: "standin", the person's stand-in agent: read-only tools and its verdict, one question per token. */
@@ -107,10 +108,11 @@ export const TEAMMATE_TURN_TOOLS = new Set(["memory_search", "bridge_reply", "as
  * instead of `text`), and a silent undefined would reach the task as an empty turn.
  */
 export function checkArgs(tool: string, schema: object, args: unknown) {
-  const s = schema as { required?: string[]; properties?: Record<string, { type?: string; default?: unknown }> };
+  const s = schema as { [TAKEN_WITHOUT]?: readonly string[]; required?: string[]; properties?: Record<string, { type?: string; default?: unknown }> };
   if (!s.required?.length) return;
   const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   const bad = s.required.filter((k) => {
+    if (s[TAKEN_WITHOUT]?.includes(k)) return false;
     const v = a[k];
     // D1198: a field with a default is required so a model weighs it, not so a call without it fails.
     if (v === undefined || v === null) return s.properties?.[k]?.default === undefined;

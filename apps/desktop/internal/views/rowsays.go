@@ -43,6 +43,7 @@ const (
 // rowCtx is what is around a row: what its place already says, and what goes without saying.
 type rowCtx struct {
 	room     rowRoom
+	wide     bool   // All tasks at its full width: room for the whole title under a short name (D1226)
 	heading  string // the heading it stands under, never said again
 	projects bool   // the board shows more than one project
 	project  string // the project most of the board is in ("" when none is)
@@ -61,9 +62,12 @@ type rowFact struct {
 // rowSays is all a row says.
 type rowSays struct {
 	mark     rowSign
-	title    string
+	title    string // what lists call it (D1226)
+	role     string // what it is to that work: 复审 / Review
+	whole    string // the whole title, for the tooltip
 	time     string
 	sentence string
+	titled   bool   // the sentence is the whole title, for want of any news: cut at a word's end
 	tone     string // "needs", "failed", "muted" (seen, or the report's own words) or ""
 	facts    []rowFact
 	left     []string // what the budget left out, for the tooltip
@@ -121,10 +125,15 @@ func (a *App) signOf(task *store.Task) rowSign {
 
 // rowSays decides a task's row.
 func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
-	s := rowSays{mark: a.signOf(task), title: task.Title()}
+	s := rowSays{mark: a.signOf(task), title: task.Name(), role: a.roleWord(task), whole: task.WholeTitle()}
 	s.sentence, s.tone = a.rowSentence(task, s.mark, in.room)
 	if s.mark == signDone && s.tone == "" {
 		s.tone = "muted" // what you have seen recedes
+	}
+	// D1226: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
+	round := task.Card != nil && task.Card.Role != nil && task.Card.Role.As == "round"
+	if full := shortTitle(s.whole); in.wide && s.sentence == "" && !round && full != "" && !sameName(full, shortTitle(s.title)) {
+		s.sentence, s.tone, s.titled = full, "muted", true
 	}
 	s.time = a.rowWhen(task, s.mark)
 	if in.room == roomSidebar {
@@ -133,7 +142,7 @@ func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
 		if s.mark != signNeeds && s.mark != signFailed {
 			s.sentence, s.tone = "", ""
 		}
-		if s.mark == signWaiting || s.mark == signRounds {
+		if s.mark == signWaiting || s.mark == signRounds || s.role != "" { // two short words fit beside a name, not three
 			s.time = ""
 		}
 	}
@@ -179,12 +188,12 @@ func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
 	return s
 }
 
-// tip is the row's tooltip: the title, then what the row left out, each on its own line.
+// tip is the row's tooltip: the whole title, then what the row left out, each on its own line.
 func (s rowSays) tip() string {
-	if len(s.left) == 0 {
+	if len(s.left) == 0 && s.whole == s.title {
 		return longTitleTip(s.title) // a short title alone would only repeat itself
 	}
-	return strings.Join(append([]string{s.title}, s.left...), "\n")
+	return strings.Join(append([]string{s.whole}, s.left...), "\n")
 }
 
 // peekWords are all its facts but the PR (the peek draws that chip by itself).
