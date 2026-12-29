@@ -2,38 +2,20 @@
 // and every place has a drawn, tappable way out at every width (the author was stuck in 专注 on a phone,
 // saw one pinned task there, and pressed a pinned task that did nothing).
 import { afterAll, beforeAll, describe, expect } from "bun:test";
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHROME, rendered, type Tab, withChrome } from "./chrome-probe.ts";
+import { type Demo, startDemo } from "./demo.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise<number>((ok) => {
-  const s = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = s.address() as { port: number };
-    s.close(() => ok(port));
-  });
-});
 
 describe.if(!!CHROME)("in the real client", () => {
-  let kid: ChildProcess;
-  const dir = mkdtempSync(join(tmpdir(), "one-place-"));
+  let demo: Demo | undefined;
   let url = "";
   beforeAll(async () => {
-    const port = await freePort();
-    kid = spawn("bun", [join(import.meta.dir, "../demo-one-row.ts")], { env: { ...process.env, GH_CONFIG_DIR: dir, DUCTER_PORT: String(port), DUCTER_DATA_DIR: mkdtempSync(join(dir, "home")), DEMO_LANG: "en", DEMO_GROUPS: "1", DEMO_ASKS: "1" }, stdio: "ignore" });
-    url = `http://127.0.0.1:${port}`;
-    for (let i = 0; !(await fetch(`${url}/health`).then((r) => r.ok, () => false)); i++) {
-      if (i > 500) throw new Error("the demo did not start");
-      await sleep(100);
-    }
+    demo = await startDemo("demo-one-row.ts", { DEMO_LANG: "en", DEMO_GROUPS: "1", DEMO_ASKS: "1" });
+    url = demo.url;
   }, 60_000);
-  afterAll(() => {
-    kid?.kill("SIGKILL");
-    rmSync(dir, { recursive: true, force: true });
-  });
+  afterAll(() => demo?.stop());
 
   const until = async (tab: Tab, what: string, js: string) => {
     for (const end = performance.now() + 15_000; performance.now() < end; ) {
