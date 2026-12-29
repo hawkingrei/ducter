@@ -36,7 +36,7 @@ describe.if(!!CHROME)("in the real client", () => {
   });
 
   const until = async (tab: Tab, what: string, js: string) => {
-    for (let i = 0; i < 120; i++) {
+    for (const end = performance.now() + 15_000; performance.now() < end; ) {
       if (await tab.probe<boolean>(`!!(${js})`).catch(() => false)) return;
       await sleep(50);
     }
@@ -92,6 +92,8 @@ describe.if(!!CHROME)("in the real client", () => {
       await start(tab, 1400, "task=d1/full");
       await until(tab, "the task alone", `document.querySelector(".desk-col.lone") && !document.querySelector(".desk-col .ftabs")`);
       const sb = `document.querySelectorAll('.sb-row[data-sb^="group:"]').length`;
+      // The task draws before the sidebar has its rows: counted then, the demo's own group is not in it.
+      await until(tab, "the sidebar", `${sb} && document.querySelector('.sb-row[data-sb="task:d5"]')`);
       const before = await tab.probe<number>(sb);
       await press(tab, `document.querySelector('.sb-row[data-sb="task:d5"] .sb-main')`, process.platform === "darwin" ? 4 : 2);
       await until(tab, "two columns", `document.querySelectorAll(".desk-col .ftabs").length === 2 && document.querySelector(".toast button") && ${sb} === ${before + 1}`);
@@ -105,7 +107,7 @@ describe.if(!!CHROME)("in the real client", () => {
       const mod = process.platform === "darwin" ? 4 : 2;
       await start(tab, 1400, "task=w2/full");
       await until(tab, "the task alone", `document.querySelector(".desk-col.lone")`);
-      await until(tab, "at rest", `!document.activeViewTransition`);
+      await until(tab, "at rest", `!document.activeViewTransition && document.querySelector('.sb-row[data-sb="task:d4"] .sb-main')`);
       const undone = async () => {
         await press(tab, `document.querySelector(".toast button")`);
         await until(tab, "undone", `document.querySelector(".desk-col.lone") && location.hash.startsWith("#task=w2") && document.querySelector('[data-part="pinned"] .sb-row[data-sb="task:w2"]')`);
