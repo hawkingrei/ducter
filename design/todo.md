@@ -5651,7 +5651,6 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
   API it reads): then the five still minutes and the taking back go.
 - **A check skipped by its path while the pull request was a draft** (D-PENDING-FIN) counts as still to come, so that one is asked after two
   hours: GitHub doesn't say why a check was skipped. *Trigger:* it is among the first ten cards that still asked.
-- **A second reviewer that hasn't said a word yet** (D-PENDING-FIN) holds nothing: only its words do. *Trigger:* a merge while another review was under way.
 - **What its asker says can't be undone, though it can.** 15 of the 298 questions replayed are asked only because the
   task marked them so (D1222). *Trigger:* the same share in that week; then the tool's words say better what "can't be undone" means.
 - **One week on the author's server, counted:** questions that reach them a day, `ask_read` by what came of it, and

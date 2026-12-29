@@ -171,7 +171,7 @@ import { ASK_READ_MS, createAskDoor, onlyFinishes, type AskDoor } from "./ask-do
 import { ownWordsOf, personTurn, type SomeoneElse } from "./person-lines.ts";
 import { createStill } from "./still-true.ts";
 import { createFinishCard, type FinishCard } from "./finish-card.ts";
-import { createPrFinish, FINISH_WHY, finishJudge, type FinishJudge, type PrFinish } from "./pr-finish.ts";
+import { createPrFinish, FINISH_WHY, finishJudge, whyWith, type FinishJudge, type PrFinish } from "./pr-finish.ts";
 import { independentReview } from "./pr-reviewed.ts";
 import { handsOver, mayNamePr } from "./hands-over.ts";
 import { holdingWords } from "./ask-gate.ts";
@@ -3189,7 +3189,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     used: (id) => void standing.firstUse(id),
     facts: (pr) => finishFacts(pr, finishGh),
     way: (repo) => mergeWay(repo, finishGh),
-    review: (pr, head, branch, now, since) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf }, pr, head, branch, now, since),
+    review: (pr, head, branch, now, since) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf, titleOf: (id) => tasks.get(id)?.title, going: () => tasks.list().filter((c) => !["done", "done_claimed", "failed", "dropped", "superseded"].includes(c.attention)).map((c) => c.taskId) }, pr, head, branch, now, since),
     questions: (pr) => openAbout(pr).filter((d) => !asksToFinish(d)).map((d) => ({ by: d.taskId ? `the task "${tasks.get(d.taskId)?.title ?? d.taskId}"` : "the partner", text: d.question })),
     finished: (pr) => openAbout(pr).filter(asksToFinish).forEach((d) => decisions.close(d.decisionId)),
     from: (id) => tasks.get(id)?.untrusted?.from ?? [],
@@ -3200,7 +3200,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     merge: (a, still) => mergePr({ ...a, exact: true }, { run: finishGh }, still),
     open: () => [...new Map(tasks.list().flatMap((c) => c.prs ?? []).filter((p) => p.state === "open" && !p.letGo).map((p) => [p.pr, { pr: p.pr, ...(p.standing?.head ? { head: p.standing.head } : {}), ...(p.standing?.branch ? { branch: p.standing.branch } : {}), ...(p.standing?.draft ? { draft: true } : {}) }])).values()],
     notOurs: (pr) => work.owned.on(pr).forEach((id) => nextSteps?.again(id)),
-    say: (id, pr, why) => void (tasks.get(id) && stillDeps.live(id) && runner?.send(id, `Ducter won't finish ${pr} by itself after all: ${FINISH_WHY[why]}. If that is something you can put right, do it. If it needs the user, ask them now with report_to_main (needs_input), naming the pull request. Don't merge or approve it yourself.`, "queue", "ducter").catch((err: Error) => console.warn(`[finish] ${id}: ${err.message}`))),
+    say: (id, pr, why, who) => void (tasks.get(id) && stillDeps.live(id) && runner?.send(id, `Ducter won't finish ${pr} by itself after all: ${whyWith(FINISH_WHY[why], who)}. If that is something you can put right, do it. If it needs the user, ask them now with report_to_main (needs_input), naming the pull request. Don't merge or approve it yourself.`, "queue", "ducter").catch((err: Error) => console.warn(`[finish] ${id}: ${err.message}`))),
   });
   askDoorRef = createAskDoor({
     ...askWords,

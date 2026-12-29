@@ -260,3 +260,17 @@ test("C5 a card that is up already closes when Ducter finishes it after all; a q
   await h.flush(200);
   expect([w.merges, h.core.decisions.isPending(id)]).toEqual([[HEAD], false]);
 });
+
+test("another review under way: no card; ended without a word, the card names it", async () => {
+  const h = boot();
+  await h.work();
+  h.allow();
+  h.say("task_open", "r2", { title: "Safety review", project: "", place: { kind: "none" }, harness: "codex", brief: `Review ${PR} for safety` });
+  h.core.tasks.setState("r2", "working", "hot");
+  expect(await h.ask()).toContain("looks again by itself");
+  expect([h.cards().length, h.w.merges]).toEqual([1, []]);
+  h.core.tasks.setState("r2", "failed", "parked");
+  await h.ask();
+  expect(h.cards().at(-1)!.question).toMatch(/"Safety review" was given it and ended without saying|接了它的「Safety review」没说结果就结束了/);
+  expect(h.w.merges).toEqual([]);
+});

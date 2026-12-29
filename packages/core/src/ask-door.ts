@@ -18,7 +18,7 @@ import { askPacket, clip, COVERED_ACTS, readAsk, stepsAre, type AskVerdict, type
 import { plainShape, prNumbersIn } from "./decisions.ts";
 import { githubNames } from "./goals.ts";
 import { HOLD, reviewOf } from "./pr-reviewed.ts";
-import { isLater, type PrFinish } from "./pr-finish.ts";
+import { isLater, whyWith, type PrFinish } from "./pr-finish.ts";
 import type { FinishWhy } from "@ducter/protocol/src/pr-finish.ts";
 import type { PrNow, ReadyJudge } from "./ready-go.ts";
 import { createStill, type Still } from "./still-true.ts";
@@ -54,7 +54,7 @@ interface Settled {
   did?: { said: string; acts: string[]; v: AskVerdict };
   ms?: number;
   /** Why this one is asked although they let Ducter finish such pull requests: said on the card. */
-  because?: FinishWhy;
+  because?: { why: FinishWhy; who?: string[] };
 }
 
 export interface AskDoor {
@@ -110,13 +110,13 @@ const BECAUSE: Record<"zh" | "en", { line: string; why: Record<FinishWhy, string
     unread: "GitHub 试了几次都没读全", unanswered: "复查和评论我试了几次都没读成", renamed: "它的仓库改名了", paths: "它改了工作流、版本号或发版文件", objects: "另一个任务说它还有问题没解决", question: "关于它还有一个问题在等你回答", over: "它已经不在开着了", draft: "它是草稿", author: "它不是你开的", fork: "它来自别的仓库", access: "你在那个仓库没有写权限", base: "它不是合进默认分支",
     hold: "有标签要求先别合", changes: "有人要求修改", awaiting: "还有人没评审", threads: "还有没解决的讨论", review: "仓库要求先有人评审", cut: "上面写的东西太多，我没读全", auto: "它已经设了自动合并", way: "看不准这个仓库是怎么合并的",
     conflict: "它和目标分支有冲突", failing: "有检查没过", unchecked: "有检查没跑", blocked: "GitHub 不让合", not_reviewed: "当前提交还没有另一个任务独立复查通过", held: "你或别人跟我说过的话，可能是要先等等", asks: "有人要求等等或修改", named: "仓库规定要由人来批准",
-    ships: "合并后可能会发版或部署", refused: "仓库的机器人没收下 /lgtm", failed: "我在 GitHub 上没做成", taken_back: "我收回了刚发的 /lgtm", checks: "检查一直没跑完", pushed: "刚有新的提交", moved: "我看的时候它变了", bot: "机器人一直没合",
+    ships: "合并后可能会发版或部署", refused: "仓库的机器人没收下 /lgtm", failed: "我在 GitHub 上没做成", taken_back: "我收回了刚发的 /lgtm", reviewing: "接了它的{who}还没说结果", unsaid: "接了它的{who}没说结果就结束了", checks: "检查一直没跑完", pushed: "刚有新的提交", moved: "我看的时候它变了", bot: "机器人一直没合",
   } },
   en: { line: "You let me finish your own pull requests. I still ask about this one because {why}.", why: {
     unread: "I tried several times and couldn't read all of it on GitHub", unanswered: "I tried several times and couldn't get its review and comments read", renamed: "its repository was renamed", paths: "it changes a workflow, a version or a release file", objects: "another task says something on it is still open", question: "you still have a question about it to answer", over: "it isn't open any more", draft: "it's a draft", author: "you didn't open it", fork: "it comes from another repository", access: "you can't write to that repository", base: "it doesn't go into the default branch",
     hold: "a label says to hold it", changes: "someone asked for changes", awaiting: "someone hasn't reviewed it yet", threads: "a discussion on it is still open", review: "the repository wants a review first", cut: "there is more written on it than I could read", auto: "it's already set to merge by itself", way: "I can't tell how this repository merges",
     conflict: "it conflicts with its base branch", failing: "a check failed", unchecked: "a check didn't run", blocked: "GitHub blocks the merge", not_reviewed: "no other task has independently reviewed and passed this commit", held: "something you or someone else told me may mean to wait", asks: "someone asks to wait or for a change", named: "the repository wants a person to approve it",
-    ships: "merging it may release or deploy something", refused: "the repository's bot didn't take /lgtm", failed: "what I tried on GitHub didn't go through", taken_back: "I took back the /lgtm I had just posted", checks: "its checks still haven't finished", pushed: "it was just pushed to", moved: "it changed while I was looking", bot: "the bot hasn't merged it",
+    ships: "merging it may release or deploy something", refused: "the repository's bot didn't take /lgtm", failed: "what I tried on GitHub didn't go through", taken_back: "I took back the /lgtm I had just posted", reviewing: "{who} was given it and hasn't said how it went", unsaid: "{who} was given it and ended without saying how it went", checks: "its checks still haven't finished", pushed: "it was just pushed to", moved: "it changed while I was looking", bot: "the bot hasn't merged it",
   } },
 };
 
@@ -287,9 +287,9 @@ export function createAskDoor(o: AskDoorDeps): AskDoor {
         v = w;
         if (!asks()) {
           if (taskId) finish.tell(pr!, taskId);
-          return { ...out(), said: `Not sent to the user: they let Ducter finish their own reviewed pull requests, and ${pr} is one. It can't go in this minute (its checks are running, it was just pushed to, its bot has it, the user has a question about it open, or it couldn't be read just now), so Ducter looks again by itself every few minutes${taskId ? " and tells you if it turns out to be the user's to decide" : ""}. Don't merge or approve it yourself. Go on with the rest; if nothing is left, end your turn.` };
+          return { ...out(), said: `Not sent to the user: they let Ducter finish their own reviewed pull requests, and ${pr} is one. It can't go in this minute (its checks are running, it was just pushed to, its bot has it, another task that was given it hasn't said how it went, the user has a question about it open, or it couldn't be read just now), so Ducter looks again by itself every few minutes${taskId ? " and tells you if it turns out to be the user's to decide" : ""}. Don't merge or approve it yourself. Go on with the rest; if nothing is left, end your turn.` };
         }
-      } else if (f) return { ...out(), because: f.why };
+      } else if (f) return { ...out(), because: { why: f.why, ...(f.who ? { who: f.who } : {}) } };
     }
     if ((v.would !== "go" && v.would !== "answer") || v.no) return out();
     const leaves = acts.filter((x) => x !== "own_work");
@@ -348,7 +348,7 @@ export function createAskDoor(o: AskDoorDeps): AskDoor {
     put(v);
     if (v.would !== "ask") return { said: s.said ?? notAsked(v, a.does || q.text) };
     const b = words(BECAUSE, o.lang());
-    const more = [...(v.same && v.changed ? [sinceLine(v.changed, o.lang())] : []), ...(s.because ? [b.line.replace("{why}", b.why[s.because])] : [])];
+    const more = [...(v.same && v.changed ? [sinceLine(v.changed, o.lang())] : []), ...(s.because ? [b.line.replace("{why}", () => whyWith(b.why[s.because!.why], s.because!.who, b === BECAUSE.zh))] : [])];
     return { left: more.length ? { ...q, text: [q.text, ...more].join("\n\n") } : q };
   }
 

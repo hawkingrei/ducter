@@ -26,8 +26,8 @@ export const world = (): World => ({
   patches: [],
   way: hand(), reads: 0, comments: 0, merges: [], posts: [],
 });
-/** A reading that finds nothing open in any other task's words. */
-export const clearAll = (prompt: string) => ({ clear: [...prompt.matchAll(/<task id="(T\d+)"/g)].map((m) => m[1]!) });
+/** A reading that finds nothing open in any other task's words, and clears none that said nothing. */
+export const clearAll = (prompt: string) => ({ clear: [...prompt.matchAll(/<task id="(T\d+)" part="[^"]*">/g)].map((m) => m[1]!) });
 export const merged = (x: J = {}) => ({ author: { login: "me" }, mergedBy: { login: "me", __typename: "User" }, comments: { nodes: [] }, timelineItems: { nodes: [] }, ...x });
 export const hand = (): J => ({ autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => merged()) } });
 export const byBot = (x: J = {}, type = "Bot", bot = "tidy-bot") => merged({ mergedBy: { login: bot, __typename: type }, comments: { nodes: [{ author: { login: "me" }, createdAt: "2026-05-01T10:00:00Z", body: "/lgtm" }] }, timelineItems: { nodes: [{ createdAt: "2026-05-01T10:00:09Z", label: { name: "lgtm" }, actor: { login: bot } }] }, ...x });

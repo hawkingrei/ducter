@@ -639,6 +639,38 @@ for (const [what, why, change] of more)
       expect([w.merges, w.posts]).toEqual([[], []]);
     });
   }
+const L1 = "@@ -1,6 +1,7 @@ # Changelog\n ## 1.4.0 - 2026-05-01\n \n";
+const lines: [string, string, string?][] = [
+  ["a version's heading added", "+## 1.5.0 - 2026-05-04\n+- One fix."],
+  ["Unreleased made a version", "-## Unreleased\n+## [1.5.0]"],
+  ["a version's date changed", "-## 1.4.0\n+## 1.4.0 - 2026-05-02"],
+  ["a version by date", "+## 2026-05-04"], ["a version by name", "+## Aurora"], ["a smaller heading with a version", "+#### v1.5"],
+  ["underlined", "+Aurora\n+======", "CHANGES.rst"], ["a bare version", "+1.5.0 / 2026-05-04", "HISTORY.md"], ["in bold", "+**1.5.0**"], ["a package's own", "+board (1.5.0) stable; urgency=low", "changelog"], ["a version's link", "+[1.5.0]: https://example.com/c"], ["a heading in HTML", "+<h2>1.5.0</h2>"],
+  ["not prose", "+one: 1", "changelog.json"], ["one file a version", "+- One fix.", "changelogs/next.md"],
+];
+for (const [what, text, path = "CHANGELOG.md"] of lines)
+  test(`a changelog asks: ${what}`, async () => {
+    const w = world();
+    patch(path, L1 + text)(w);
+    expect(await boot({ world: w }).take()).toEqual({ why: "paths" });
+  });
+test("a changelog whose lines weren't given asks", async () => {
+  for (const x of [{}, { patch: "" }]) {
+    const w = world();
+    F({ path: "CHANGELOG.md" })(w);
+    w.patches = [{ filename: "CHANGELOG.md", ...x }];
+    expect(await boot({ world: w }).take()).toEqual({ why: "paths" });
+  }
+});
+test("a line added to a changelog is no release", async () => {
+  for (const [text, path] of [["+- The export keeps empty cells. (#41)"], ["+### Fixed\n+- Works on Node 22.1 again."], ["+## [Unreleased]\n+\n+* One fix, 2.5 times faster."], ["-- One fix.\n+- One fix, said better."], ["+- 修好了导出。", "docs/CHANGES.md"], ["+* one fix", "HISTORY.rst"]] as [string, string?][]) {
+    const w = world();
+    patch(path ?? "CHANGELOG.md", L1 + text)(w);
+    const b = boot({ world: w });
+    expect(await b.take()).toMatchObject({ done: { stage: "merged" } });
+    expect(b.prompts[0]).toContain("none of them sets a version");
+  }
+});
 test("a plain manifest change, a check run since the draft, and five still minutes are no hindrance", async () => {
   for (const change of [patch("package.json", '@@ -9 +9,2 @@\n   "dependencies": {\n+    "csv-lite": "2.1.0",'), patch("Cargo.toml", '@@ -9 +9,2 @@\n [dependencies]\n+serde = { version = "1" }'), turn("ReadyForReviewEvent", "2026-05-04T11:54:00Z"), (w: World) => (turn("ReadyForReviewEvent", "2026-05-04T11:00:00Z")(w), C("SUCCESS", run1("e2e", { conclusion: "SKIPPED" }), run1("e2e", { startedAt: "2026-05-04T11:00:09Z" }))(w))]) {
     const w = world();
@@ -668,6 +700,65 @@ for (const [what, seen, setup, handoffs] of words)
     const c = boot({ setup, ...(handoffs ? { handoffs } : {}) }); // the reading finds nothing open in them
     expect(await c.take()).toMatchObject({ done: { stage: "merged" } });
   });
+// A review that was asked for: its silence is no pass.
+const state = (say: Say, id: string, attention: string) => say("task_state", id, { taskId: id, attention, residency: "warm" });
+const asksOf = (say: Say, id: string, brief = `Review ${PR} for safety.`) => say("task_open", id, { taskId: id, title: "Safety review", brief });
+const quietly = { clear: undefined };
+test("another review still under way: waited for, two hours at most, then asked by name; its pass lets it go", async () => {
+  const b = boot({ judge: quietly, setup: two((say) => (asksOf(say, "r2"), state(say, "r2", "working"))) });
+  expect(await b.take()).toEqual({ why: "reviewing", who: ["Safety review"] });
+  expect(b.prompts[0]).toContain("said_nothing_since_asked=\"it is still at work\"");
+  expect(b.prompts[0]).toContain("for safety");
+  b.f.tell(PR, "t1");
+  b.clock.advance(PASS_MAX_MS - 60_000);
+  expect(await b.take()).toEqual({ why: "reviewing", who: ["Safety review"] });
+  b.clock.advance(120_000);
+  expect(await b.take()).toEqual({ why: "reviewing", who: ["Safety review"], enough: true });
+  expect(b.said).toEqual([`t1 ${PR} reviewing`]);
+  expect(b.w.merges).toEqual([]);
+  const c = boot({ setup: two((say) => (asksOf(say, "r2"), rep(say, "r2", `${PR} at 6e40aac: safe, passes.`))) });
+  expect(await c.take()).toMatchObject({ done: { stage: "merged" } });
+});
+test("one that ended without a word is asked about at once, by name; taken off it, or ended before the pass was asked for, it holds nothing", async () => {
+  for (const end of ["done", "done_claimed", "failed"]) {
+    const b = boot({ judge: quietly, setup: two((say) => (asksOf(say, "r2"), state(say, "r2", end))) });
+    await Bun.sleep(2);
+    expect(await b.take()).toEqual({ why: "unsaid", who: ["Safety review"] });
+  }
+  for (const end of ["dropped", "superseded"]) expect(await boot({ judge: quietly, setup: two((say) => (asksOf(say, "r2"), state(say, "r2", end))) }).take()).toMatchObject({ done: {} });
+  expect(await boot({ judge: quietly, setup: (say) => (asksOf(say, "r2"), state(say, "r2", "failed"), Bun.sleepSync(3), reviewed(say)) }).take()).toMatchObject({ done: {} });
+});
+test("asked by a bare number, by a word, by a hand-off, or a helper that hasn't taken it: under way all the same", async () => {
+  const waits = { why: "reviewing" };
+  const hand = (x: J) => [{ handoffId: "h1", from: { task: "t1" }, to: { helper: "k", name: "Safety" }, givenAt: "2020-01-01T00:00:00Z", at: "2020-01-01T00:00:00Z", said: "Review it", item: { kind: "pr", ref: PR }, ...x }];
+  expect(await boot({ judge: quietly, setup: two((say) => asksOf(say, "r2", "Review #41")) }).take()).toMatchObject(waits);
+  expect(await boot({ judge: quietly, setup: two((say) => asksOf(say, "r2", "Help")), handoffs: hand({ taskId: "r2", state: "taken" }) }).take()).toMatchObject(waits);
+  expect(await boot({ judge: quietly, handoffs: hand({ state: "given" }) }).take()).toEqual({ why: "reviewing", who: ["Safety"] });
+  expect(await boot({ judge: quietly, handoffs: hand({ state: "withdrawn" }) }).take()).toMatchObject({ done: {} });
+  const said = (from: J) => two((say) => (asksOf(say, "r2", "Help"), say("task_event", "r2", { taskId: "r2", role: "user", text: `Look at ${PR} too.`, ...from })));
+  const going = (setup: (say: Say) => void) => {
+    const b = boot({ judge: quietly, setup, deps: { review: (pr, head, branch, now) => independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), going: () => ["t1", "rev", "r2"] }, pr, head, branch, now) } });
+    return b.take();
+  };
+  expect(await going(said({ from: "partner", conversation: true }))).toMatchObject(waits);
+  expect(await going(said({ from: "ducter" }))).toMatchObject({ done: {} }); // Ducter's own note gives nobody anything
+});
+test("asked again after its pass, the same reviewer is waited for", async () => {
+  const b = boot({ judge: quietly, setup: (say) => (reviewed(say), Bun.sleepSync(3), say("task_event", "rev", { taskId: "rev", role: "user", from: "user", text: `Look at the retry in ${PR} too.` })) });
+  expect(await b.take()).toMatchObject({ why: "reviewing", who: ["Review #41"] });
+});
+test("one given it for something else is cleared by the reading; one that says only that it is at it is waited for while it lives", async () => {
+  expect(await boot({ judge: { clear: ["T1", "T2"] }, setup: two((say) => asksOf(say, "x", `Write the notes for ${PR}.`)) }).take()).toMatchObject({ done: {} });
+  const at = (end?: string) => two((say) => (asksOf(say, "r2"), rep(say, "r2", `${PR}: started, reading the retry.`), end && state(say, "r2", end)));
+  expect(await boot({ judge: { clear: ["T1"], waits: ["T1", "T2"] }, setup: two((say) => (rep(say, "t1", `${PR} is ready.`), asksOf(say, "r2"), rep(say, "r2", `${PR}: started, reading the retry.`))) }).take()).toMatchObject({ why: "reviewing", who: ["Safety review"] });
+  expect(await boot({ judge: { clear: [], waits: ["T1"] }, setup: at("failed") }).take()).toEqual({ why: "objects" });
+  expect(await boot({ judge: { clear: [], waits: ["T1"] }, setup: two((say) => rep(say, "t1", "#41: one more commit coming.")) }).take()).toEqual({ why: "objects" });
+});
+test("a hand-off's own outcome is its taker's word", async () => {
+  const b = boot({ judge: quietly, setup: two((say) => asksOf(say, "r2", "Help")), handoffs: [{ handoffId: "h1", taskId: "r2", from: { task: "t1" }, to: { helper: "k", name: "Safety" }, givenAt: "2020-01-01T00:00:00Z", at: "2100-01-01T00:00:00Z", said: "Review it", state: "done", outcome: "It leaks the key.", item: { kind: "pr", ref: PR } }] });
+  expect(await b.take()).toMatchObject({ why: expect.stringMatching(/objects|reviewing/) });
+  expect(b.prompts[0]).toContain("It leaks the key.");
+});
 test("a reading that names one task and leaves another out hasn't cleared that one", async () => {
   const setup = two((say) => (rep(say, "t1", `${PR} is ready.`), rep(say, "x", "#41 breaks the import.")));
   expect(await boot({ setup, judge: { clear: ["T1"] } }).take()).toEqual({ why: "objects" });
@@ -714,6 +805,7 @@ const takes: [string, (b: B) => void][] = [
   ["another task's finding", (b) => (b.log.append({ stream: "task:t1", origin: "task", kind: "report", body: { taskId: "t1", state: "progress", summary: "#41 loses data.", evidence: [], questions: [] } } as never), void (verdict.clear = []))],
   ["the reviewer pushed to it", (b) => void b.log.append({ stream: "task:rev", origin: "task", kind: "task_event", body: { taskId: "rev", role: "tool", tool: { name: "Bash", input: { command: "git push" }, ok: true } } } as never)],
   ["the person's Not now", () => void (held = true)],
+  ["another review asked for", (b) => (b.log.append({ stream: "task:r2", origin: "partner", kind: "task_open", body: { taskId: "r2", title: "Safety review", brief: `Review ${PR} for safety.` } } as never), void (verdict.clear = []))],
   ["a question to the person", () => void (asked = [{ by: "the partner", text: "Drop the column?" }])],
 ];
 let verdict: J = {};

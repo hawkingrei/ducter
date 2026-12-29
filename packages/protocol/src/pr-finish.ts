@@ -155,13 +155,27 @@ function checksOf(nodes: Json[]): FinishCheck[] {
 
 /** A workflow or another CI's own file; what a release is made of. */
 const FLOW = /(^|\/)\.(github\/(workflows|actions)|circleci|buildkite|tekton|prow|gitea|forgejo|woodpecker)\/|(^|\/)(\.gitlab-ci|\.travis|\.drone|\.woodpecker|azure-pipelines|bitbucket-pipelines|cloudbuild|appveyor)[^/]*\.ya?ml$|(^|\/)jenkinsfile[^/]*$/i;
-const RELEASE = /(^|\/)(\.?version([._-][^/]*)?|changelog[^/]*|changes\.(md|rst|txt)|release[-_ ]?notes?[^/]*|what-?s-?new[^/]*|\.?goreleaser[^/]*|appcast[^/]*|\.releaserc[^/]*|release-please[^/]*|\.release-please[^/]*)$|(^|\/)(\.changeset|\.?releases?|changelogs?)\/|(^|\/)release[-_.][^/]*\.(sh|ts|js|mjs|py|rb|ya?ml|toml|json|go)$|(^|\/)release\.(sh|ts|js|mjs|py|rb|ya?ml|toml|json|go|config\.[^/]+)$/i;
+const IN_RELEASE = /(^|\/)(\.changeset|\.?releases?|changelogs?)\//i;
+const RELEASE = /(^|\/)(\.?version([._-][^/]*)?|changelog[^/]*|release[-_ ]?notes?[^/]*|what-?s-?new[^/]*|\.?goreleaser[^/]*|appcast[^/]*|\.releaserc[^/]*|release-please[^/]*|\.release-please[^/]*)$|(^|\/)(\.changeset|\.?releases?|changelogs?)\/|(^|\/)release[-_.][^/]*\.(sh|ts|js|mjs|py|rb|ya?ml|toml|json|go)$|(^|\/)release\.(sh|ts|js|mjs|py|rb|ya?ml|toml|json|go|config\.[^/]+)$/i;
 /** These hold a version among other things: which line changed says whether this is one. */
 const MANIFEST = /(^|\/)(package\.json|deno\.jsonc?|jsr\.json|Cargo\.toml|pyproject\.toml|setup\.(py|cfg)|__init__\.py|__version__\.py|[^/]+\.gemspec|version\.[a-z]+|pom\.xml|build\.gradle(\.kts)?|gradle\.properties|pubspec\.yaml|composer\.json|mix\.exs|Chart\.yaml|[^/]+\.(csproj|nuspec|podspec|cabal)|Directory\.Build\.props|Info\.plist|[^/]*\.pbxproj|manifest\.json|tauri\.conf\.json|app\.json)$/i;
 const VERSION_LINE = /^[+-](?![+-]{2} )\s*["'<]?(\w+\.)?(version|version_?(code|name|string|prefix|suffix)|__version__|marketing_version|current_project_version)\b|CFBundle(Short)?Version/im;
+/** A changelog in prose. In many repositories every fix adds a line to it; a release is a version's heading. */
+const CHANGES = /(^|\/)(changelog|changes|history|news|release[-_ ]?notes?|what-?s-?new)(([-_.][\w.-]+)?\.(md|mdx|markdown|rst|txt|adoc))?$/i;
+/** Headings that group what changed, or stand for what isn't released yet; any other one may be a version, by number, date or name. */
+const PLAIN_HEADING = /^(unreleased|next|upcoming|changelog|change log|changes|history|added|new|changed|improved|improvements?|fixed|fix(es)?|bug ?fix(es)?|removed|deprecated|deprecations|security|features?|enhancements?|performance|docs|documentation|internal|other|misc(ellaneous)?|chores?|refactor(ing)?|tests?|breaking( changes)?)$/i;
+const NUMBERED = /\d+\.\d+|\d{4}-\d\d|^\W*(version|release|v)?\s*\d+\b/i;
+/** Does one of the changed lines set a version's heading? Seen from the lines themselves; a heading it can't place counts. */
+const setsVersion = (patch: string): boolean =>
+  patch.split("\n").filter((l) => /^[+-]/.test(l)).map((l) => l.slice(1).trim()).some((l) => {
+    const heading = /^(?:#{1,6}|={1,6})\s+(.+)$/.exec(l)?.[1] ?? /^<h[1-6][^>]*>(.+)$/i.exec(l)?.[1];
+    if (heading) return NUMBERED.test(heading) || !PLAIN_HEADING.test(heading.replace(/[^\p{L}\s]+/gu, " ").trim());
+    // Underlined, bold, a bare number at the start of a line, a list item that is one, or a version's own link.
+    return /^(={3,}|-{3,}|~{3,}|\^{3,})$/.test(l) || /^([-*+]\s+)?[*_[(<]*(version\s+|release\s+|v)?\d+\.\d+/i.test(l) || /^[*_]{2}[^*_]*\d+\.\d+[^*_]*[*_]{2}:?$/.test(l) || /^\[(unreleased|v?\d+\.\d+[^\]]*)\]:/i.test(l) || /^[\w.@/-]+ \(v?\d+\.\d[^)]*\)/.test(l) || VERSION_LINE.test(`+${l}`);
+  });
 export const isFlow = (path: string): boolean => FLOW.test(path);
 /** patch: the lines this change makes in that file, when they were read. */
-export const isRelease = (path: string, patch?: string): boolean => RELEASE.test(path) || (MANIFEST.test(path) && (patch === undefined || VERSION_LINE.test(patch)));
+export const isRelease = (path: string, patch?: string): boolean => CHANGES.test(path) && !IN_RELEASE.test(path) ? !patch || setsVersion(patch) : RELEASE.test(path) || (MANIFEST.test(path) && (patch === undefined || VERSION_LINE.test(patch)));
 
 /** GitHub's answer as facts; it throws when any of it isn't there. `patches`: read on its own, for the files that need it. */
 function factsFrom(pr: string, d: Json, patches: ReadonlyMap<string, { patch?: string; was?: string }>): FinishFacts {
@@ -219,7 +233,7 @@ export async function finishFacts(pr: string, run?: GhRun): Promise<FinishFacts 
     const r = await gh(run)(["api", "graphql", "-f", `query=${QUERY}`, "-f", `o=${m[1]}`, "-f", `n=${m[2]}`, "-F", `p=${m[3]}`]);
     if (r.code !== 0) return undefined;
     const d = JSON.parse(r.out).data;
-    const unsure = list(d.repository.pullRequest.files.nodes).filter((f) => f.changeType === "RENAMED" || MANIFEST.test(f.path));
+    const unsure = list(d.repository.pullRequest.files.nodes).filter((f) => f.changeType === "RENAMED" || MANIFEST.test(f.path) || CHANGES.test(f.path));
     const patches = new Map<string, { patch?: string; was?: string }>();
     if (unsure.length) {
       const x = await gh(run)(["api", `repos/${m[1]}/${m[2]}/pulls/${m[3]}/files?per_page=100`]);
@@ -292,10 +306,10 @@ export type FinishWhy =
   | "renamed" | "paths" | "objects"
   | "over" | "draft" | "author" | "fork" | "access" | "base" | "hold" | "changes" | "awaiting" | "threads" | "review" | "cut" | "auto" | "way"
   | "conflict" | "failing" | "unchecked" | "blocked"
-  | "not_reviewed" | "held" | "asks" | "named" | "ships" | "refused" | "failed" | "taken_back"
+  | "not_reviewed" | "held" | "asks" | "named" | "ships" | "refused" | "failed" | "taken_back" | "unsaid"
   // These pass by themselves: Ducter looks again.
-  | "checks" | "pushed" | "moved" | "bot" | "question" | "unread" | "unanswered";
-const PASSES: readonly FinishWhy[] = ["checks", "pushed", "moved", "bot", "question", "unread", "unanswered"];
+  | "checks" | "pushed" | "moved" | "bot" | "question" | "unread" | "unanswered" | "reviewing";
+const PASSES: readonly FinishWhy[] = ["checks", "pushed", "moved", "bot", "question", "unread", "unanswered", "reviewing"];
 export const passes = (why: FinishWhy): boolean => PASSES.includes(why);
 
 /**
