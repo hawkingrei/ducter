@@ -17,7 +17,7 @@ import { cmdGit } from "./git-cmd.ts";
 import { commandClass, homeJson, hostOf, resolveTarget, writeHome, type Target } from "./home.ts";
 import { cliChecks, cmdConnect, cmdDevicesAt, cmdDisconnect, cmdPairAt, targetLine } from "./homecmds.ts";
 import { realpathSync } from "node:fs";
-import { fetchSnapshot, formatSnapshot, pickTask, taskAction, toMerge } from "./status.ts";
+import { fetchSnapshot, formatSnapshot, called, pickTask, taskAction, toMerge } from "./status.ts";
 import { cmdAbility, cmdBrowser } from "./browser-cmd.ts";
 import { cmdProactive } from "./proactive-cmd.ts";
 import { cmdRepairs } from "./repairs-cmd.ts";
@@ -327,7 +327,7 @@ async function cmdMerge(ctx: Ctx): Promise<number> {
   if (!snap) return console.log(await notReached(t, ctx.target)), 1;
   const found = pickTask(snap.onHand.tasks.filter(toMerge), name);
   if (!found.length) return console.log(t("merge.none", { name })), 1;
-  if (found.length > 1) return console.log(t("merge.many", { name, titles: found.map((c) => c.title).join(" · ") })), 1;
+  if (found.length > 1) return console.log(t("merge.many", { name, titles: found.map((c) => called(c, t.lang)).join(" · ") })), 1;
   const r = await taskAction(ctx.target, found[0]!.taskId, "merge");
   if (!r) return console.log(remoteAt(ctx) ? await notReached(t, ctx.target) : t("merge.failed", { port: ctx.port })), 1;
   if (ctx.args.json) console.log(JSON.stringify({ ...r, home: homeJson(ctx.target) }, null, 2));
@@ -345,7 +345,7 @@ async function cmdUndo(ctx: Ctx): Promise<number> {
   if (!snap) return console.log(await notReached(t, ctx.target)), 1;
   const found = pickTask(snap.onHand.tasks.filter((c) => c.place.kind === "folder" && c.folder?.undo === "open"), name);
   if (!found.length) return console.log(t("undo.none", { name })), 1;
-  if (found.length > 1) return console.log(t("merge.many", { name, titles: found.map((c) => c.title).join(" · ") })), 1;
+  if (found.length > 1) return console.log(t("merge.many", { name, titles: found.map((c) => called(c, t.lang)).join(" · ") })), 1;
   const r = await taskAction(ctx.target, found[0]!.taskId, "undo", 5 * 60_000, ctx.args.yes ? { force: true } : {});
   if (!r) return console.log(remoteAt(ctx) ? await notReached(t, ctx.target) : t("undo.failed", { port: ctx.port })), 1;
   if (ctx.args.json) console.log(JSON.stringify({ ...r, home: homeJson(ctx.target) }, null, 2));

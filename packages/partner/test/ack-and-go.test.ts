@@ -266,6 +266,49 @@ test("a task opens with its name: one another task has is none, and core asks ag
   expect(fc.events.filter((e) => e.kind === "task_named").map((e) => (e.body as any).name)).toEqual(["登录后跳回"]);
 });
 
+test("a rename that changes nothing says so, and why", async () => {
+  const { fc } = setup(async (_i, s) => s.end());
+  (fc.core.tasks as any).namesNow = () => ["登录页"];
+  const card = (id: string, title: string, more: object = {}) => {
+    fc.cards.set(id, { taskId: id, persona: fc.core.persona.id, title, project: "", place: { kind: "none" }, harness: "codex", attention: "working", residency: "hot", openedAt: "", updatedAt: "", ...more });
+    fc.core.log.append({ stream: `task:${id}`, origin: "partner", kind: "task_open", body: { taskId: id, title, project: "", place: { kind: "none" }, harness: "codex", brief: "b" } as any });
+  };
+  card("e1", "修一下登录");
+  card("w1", "合并两份草稿", { name: "草稿合并" });
+  card("r1", "复审草稿", { name: "草稿合并", role: { as: "review", of: "w1" } });
+  card("r2", "复审别的", { name: "别的", role: { as: "review", read: true } });
+  const call = (o: object) => fc.callTool("task_retitle", o);
+  const taken = await call({ taskId: "e1", title: "修复登录后回到登录页", name: "登录页" });
+  expect(taken).toMatchObject({ ok: true, note: expect.stringContaining('The name is not changed: another task under way is called "登录页"') });
+  expect(taken.name).toBeUndefined();
+  expect((await call({ taskId: "e1", title: "再改一次", name: "一个长得哪一行都放不下的名字" })).note).toContain("The name is not changed");
+  expect((await call({ taskId: "e1", title: "再改一次" })).note).toBe("The title was already that.");
+  expect((await call({ taskId: "r1", name: "第二遍" })).error).toContain('lists call it "草稿合并"');
+  expect((await call({ taskId: "r1", title: "再审草稿", name: "第二遍" })).note).toContain('Lists still call it "草稿合并"');
+  expect(await call({ taskId: "r2", name: "第二遍" })).toMatchObject({ ok: true, name: "第二遍" }); // a guess holds nothing back
+  // Another partner's task is no work of this one's.
+  fc.cards.set("p2t", { ...fc.cards.get("w1")!, taskId: "p2t", persona: "p2" });
+  expect(fc.events.filter((e) => e.kind === "task_named").map((e) => (e.body as any).taskId)).toEqual(["r1", "r2"]);
+});
+
+test("an early open dropped for what its call says keeps its name: it is its own, not another task's", async () => {
+  const { fc, fr, partner, user, early } = setup(async (_i, s) => {
+    s.say("好，我去看看。");
+    const head = { title: "修复登录后回到登录页", name: "登录页", place: { kind: "none" } };
+    s.emit({ role: "tool", tool: { name: T }, raw: { kind: "tool_call_started", callId: "c1" } });
+    s.emit({ role: "tool", tool: { name: T, input: head }, raw: { kind: "tool_call_head", callId: "c1" } });
+    await Bun.sleep(5);
+    await fc.callTool("task_open", { ...head, needs: { gpu: true }, harness: "codex", facts: "f" });
+    s.end();
+  });
+  (fc.core.tasks as any).namesNow = () => early.flatMap((e) => (!e.rejected && e.input.name) || []);
+  user("修一下登录");
+  await partner.idle();
+  await Bun.sleep(5);
+  expect(early[0]!.input.name).toBe("登录页");
+  expect((fr.opened[0] as any).name).toBe("登录页");
+});
+
 test("the head came without a name, or without the work it checks: the call's are kept", async () => {
   const { fc, partner, user } = setup(async (_i, s) => {
     s.say("好，我去看看。");

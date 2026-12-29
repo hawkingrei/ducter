@@ -270,6 +270,7 @@ export function partnerView(o: PartnerViewOptions): CoreApi {
     get: (t) => ownTask(core.tasks.get(t)),
     list: () => core.tasks.list().filter((c) => whose.ofTask(c.taskId) === id),
     onHand: () => core.tasks.onHand(),
+    namesNow: (_persona, not) => core.tasks.namesNow?.(id, not) ?? [], // D-PENDING-NAME: its own rows only
     setState: (t, a, r, why) => core.tasks.setState(t, a, r, why),
   };
   // D536: its own brain, when the person gave it one: its session, digests and looks run on it.

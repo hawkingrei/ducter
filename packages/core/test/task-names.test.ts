@@ -3,10 +3,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { PastMark } from "@ducter/protocol";
+import { nameWidth } from "@ducter/protocol/src/names.ts";
 import { cleanName, nameSaid, ownName } from "@ducter/protocol/src/task-name.ts";
+import { startCore } from "../src/core.ts";
 import { openLog } from "../src/log.ts";
 import { createRegistry } from "../src/registry.ts";
-import { createTaskNames, namesFrom } from "../src/task-names.ts";
+import { createTaskNames, NAMES_PER_CALL, readRows } from "../src/task-names.ts";
 import { tempDir } from "./helpers.ts";
 
 let cleanup: (() => void)[] = [];
@@ -17,13 +19,18 @@ function boot() {
   const log = openLog({ path: join(t.dir, "ducter.db"), persona: "default" });
   cleanup.push(() => (log.close?.(), t.cleanup()));
   const tasks = createRegistry(log);
-  const open = (taskId: string, title: string, more: object = {}) => {
-    log.append({ stream: `task:${taskId}`, origin: "partner", kind: "task_open", body: { taskId, title, project: "", place: { kind: "none" }, harness: "codex", brief: "b", ...more } as never });
+  const open = (taskId: string, title: string, more: object = {}, persona = "default") => {
+    log.append({ persona, stream: `task:${taskId}`, origin: "partner", kind: "task_open", body: { taskId, title, project: "", place: { kind: "none" }, harness: "codex", brief: "b", ...more } as never });
     tasks.setState(taskId, "working", "hot");
   };
   const name = (taskId: string, n: string) => log.append({ stream: `task:${taskId}`, origin: "partner", kind: "task_named", body: { taskId, name: n, by: "partner" } });
-  return { log, tasks, open, name };
+  /** What core's own reading left in the Log. */
+  const read = (taskId: string, more: object) => log.append({ stream: `task:${taskId}`, origin: "system", kind: "task_named", body: { taskId, by: "ducter", ...more } });
+  return { log, tasks, open, name, read };
 }
+const rows = (r: Record<string, unknown>) => JSON.stringify({ rows: r });
+/** The ids a prompt asks about. */
+const asks = (p: string) => p.split("NAME THESE:\n")[1]!.split("\n").map((l) => l.split("\t")[0]!);
 
 describe("the guard", () => {
   test("a name is short, whole and in the person's language; what it means is the writer's", () => {
@@ -33,10 +40,15 @@ describe("the guard", () => {
     expect(cleanName("", "Fix")).toBeUndefined();
     expect(cleanName("草稿覆盖", "Fix the draft")).toBeUndefined();
     expect(cleanName("Slack", "修 Slack 重连")).toBe("Slack");
+    for (const own of ["「继续」按钮", "点了没反应的「继续」", '"Go" and "Stop"']) expect(cleanName(own, "修")).toBe(own); // its own quotes
+    expect(cleanName("ログイン画面のリダイレクト不具合の件", "x")).toBeUndefined();
   });
   test("two tasks under way are never called the same", () => {
     expect(ownName("登录页", ["登录 页", "登录页 2"])).toBe("登录页 3");
     expect(ownName("Sign-in", ["sign-in"])).toBe("Sign-in 2");
+    const wide = "一二三四五六七八九十";
+    expect(ownName(wide, [wide])).toBe("一二三四五六七八九 2");
+    expect(nameWidth(ownName(wide, [wide, "一二三四五六七八九 2"]))).toBeLessThanOrEqual(20);
   });
 });
 
@@ -70,6 +82,50 @@ describe("the card", () => {
     expect(tasks.get("r1")!.name).toBe("草稿合并");
     open("lost", "复审不存在的", { checks: { task: "nope", as: "review" } });
     expect(tasks.get("lost")!.role).toBeUndefined();
+  });
+
+  test("a check of itself, a loop, or of another partner's task is no check", () => {
+    const { tasks, open } = boot();
+    open("a", "A", { checks: { task: "a", as: "review" } });
+    expect(tasks.get("a")!.role).toBeUndefined();
+    open("b", "B", { checks: { task: "a", as: "review" } });
+    open("a", "A", { checks: { task: "b", as: "review" } });
+    expect([tasks.get("a")!.role?.of, tasks.get("b")!.role?.of]).toEqual([undefined, undefined]);
+    open("theirs", "离婚律师的预约材料", {}, "p2");
+    open("mine", "看看", { checks: { task: "theirs", as: "review" } });
+    expect(tasks.get("mine")!.role).toBeUndefined();
+  });
+
+  test("a mark read from the titles draws the row, gives way to what was recorded, and says it was only read", () => {
+    const { log, tasks, open, name, read } = boot();
+    open("w", "修复草稿被覆盖");
+    name("w", "草稿覆盖");
+    open("r", "独立复审 #2091 草稿覆盖修复");
+    open("lost", "复审别人的一处改动");
+    const at = tasks.get("r")!.updatedAt;
+    read("r", { name: "草稿修复", as: "review", of: "w" });
+    read("lost", { name: "别人的改动", as: "review" });
+    expect(tasks.get("r")).toMatchObject({ name: "草稿覆盖", updatedAt: at, role: { as: "review", of: "w", read: true } });
+    expect(tasks.get("lost")).toMatchObject({ name: "别人的改动", role: { as: "review", read: true } });
+    expect(tasks.get("lost")!.role!.of).toBeUndefined();
+    // A reading that puts work under another partner's, or under itself, keeps its word alone.
+    open("theirs", "别人的", {}, "p2");
+    open("x", "复审");
+    read("x", { name: "那一处", as: "review", of: "theirs" });
+    expect(tasks.get("x")!.role).toEqual({ as: "review", read: true });
+    // The opener's word wins, whichever came first; a check of what turns out to be a check goes to the work.
+    open("r", "独立复审 #2091 草稿覆盖修复", { checks: { task: "w", as: "test" } });
+    expect(tasks.get("r")!.role).toEqual({ as: "test", of: "w" });
+    open("rr", "再审一遍", { checks: { task: "mid", as: "review" } });
+    open("mid", "独立复审草稿");
+    open("rr", "再审一遍", { checks: { task: "mid", as: "review" } });
+    read("mid", { name: "草稿", as: "review", of: "w" });
+    expect(tasks.get("rr")!.role!.of).toBe("w");
+    // The partner naming it says what it is.
+    name("lost", "别处的改动");
+    expect(tasks.get("lost")).toMatchObject({ name: "别处的改动" });
+    expect(tasks.get("lost")!.role).toBeUndefined();
+    expect(createRegistry(log).get("rr")!.role).toEqual(tasks.get("rr")!.role); // after a restart
   });
 
   test("the person's name wins over every other, on the work and on its review", () => {
@@ -113,11 +169,12 @@ describe("the tasks that came with no name", () => {
     open("old", "很久以前做完的");
     tasks.setState("old", "done", "parked");
     const asked: string[] = [];
-    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async (p) => (asked.push(p), '好的：{"names":{"a":"向量索引合并","b":"登录页"}}') });
+    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async (p) => (asked.push(p), `好的：${rows({ a: { name: "向量索引合并" }, b: { name: "登录页" } })}`) });
     n.look();
     await n.whenIdle();
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toContain("already called: 登录页");
+    expect(asks(asked[0]!)).toEqual(["a", "b"]);
+    expect(asked[0]).toContain("c\t登录页\t修复登录页的错字");
     expect(asked[0]).not.toContain("很久以前");
     expect([tasks.get("a")!.name, tasks.get("b")!.name, tasks.get("old")!.name]).toEqual(["向量索引合并", "登录页 2", undefined]);
     expect(log.read({ stream: "task:a", kinds: ["task_named"] }).map((e) => (e.body as { by: string }).by)).toEqual(["ducter"]);
@@ -126,25 +183,124 @@ describe("the tasks that came with no name", () => {
     expect(asked).toHaveLength(1);
   });
 
-  test("a call that fails, or a name that can't be one, leaves the title and is not asked again", async () => {
+  test("reviews nobody recorded get their word, and their work where the titles say whose; a wrong one is not taken", async () => {
     const { log, tasks, open } = boot();
+    open("w", "修复 #2078 草稿覆盖");
+    open("r1", "独立复审草稿覆盖修复");
+    open("r2", "再审草稿覆盖修复");
+    open("r3", "复审一处找不到的改动");
+    open("theirs", "别的伙伴的", {}, "p2");
+    const n = createTaskNames({
+      log,
+      tasks,
+      settleMs: 0,
+      ask: async (_p, who) => (who === "p2" ? rows({ theirs: { name: "别的" } }) : rows({ w: { name: "草稿覆盖" }, r1: { name: "草稿", as: "review", of: "w" }, r2: { name: "草稿覆盖", as: "review", of: "r1" }, r3: { name: "那处改动", as: "review", of: "theirs" } })),
+    });
+    n.look();
+    await n.whenIdle();
+    expect(tasks.get("r1")).toMatchObject({ name: "草稿覆盖", role: { as: "review", of: "w", read: true } });
+    // Under a review: no. It keeps its word, and a name its work has too tells no two rows alike.
+    expect(tasks.get("r2")).toMatchObject({ name: "草稿覆盖", role: { as: "review", read: true } });
+    expect(tasks.get("r2")!.role!.of).toBeUndefined();
+    expect(tasks.get("r3")).toMatchObject({ name: "那处改动", role: { as: "review", read: true } });
+  });
+
+  test("each partner's tasks are asked about alone, and no name of another's is told or counted", async () => {
+    const { log, tasks, open } = boot();
+    open("b", "离婚律师的预约材料", {}, "p2");
+    open("a", "找律师的事");
+    const asked: [string, string][] = [];
+    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async (p, who) => (asked.push([who, p]), rows({ [asks(p)[0]!]: { name: "律师" } })) });
+    n.look();
+    await n.whenIdle();
+    expect(asked.map(([who, p]) => [who, asks(p)])).toEqual([["p2", ["b"]], ["default", ["a"]]]);
+    expect(asked[1]![1]).not.toContain("离婚");
+    expect([tasks.get("a")!.name, tasks.get("b")!.name]).toEqual(["律师", "律师"]);
+    expect(log.read({ stream: "task:b", kinds: ["task_named"] })[0]!.persona).toBe("p2");
+    expect([tasks.namesNow("default"), tasks.namesNow("default", "a")]).toEqual([["律师"], []]);
+  });
+
+  test("on a real home: a second partner is asked about by itself and is told only its own names", async () => {
+    const t = tempDir();
+    const asked: [string, string][] = [];
+    const core = startCore({ dataDir: t.dir, port: 0, partners: true, names: { settleMs: 0, ask: async (p, who) => (asked.push([who, p]), rows({ [asks(p)[0]!]: { name: `的 ${who}` } })) } });
+    cleanup.push(() => (void core.stop(), t.cleanup()));
+    core.setPartner({ onTrigger: () => {} });
+    core.setPartnerFactory(() => ({ onTrigger: () => {} }));
+    core.partners.add({ name: "小新" });
+    const theirs = core.partnerView("p2");
+    for (const [log, id, title] of [[theirs.log, "b", "离婚律师的预约材料"], [core.log, "a", "整理发布计划"]] as const) {
+      log.append({ stream: `task:${id}`, origin: "partner", kind: "task_open", body: { taskId: id, title, project: "", place: { kind: "none" }, harness: "codex", brief: "b" } });
+      core.tasks.setState(id, "working", "hot");
+    }
+    for (let i = 0; i < 400 && !(core.tasks.get("a")?.name && core.tasks.get("b")?.name); i++) await Bun.sleep(5);
+    expect(asked.map(([who, p]) => `${who} ${asks(p)}`).sort()).toEqual(["default a", "p2 b"]);
+    expect(theirs.tasks.namesNow!("default")).toEqual(["的 p2"]); // whatever is asked for, its own
+    expect(core.tasks.namesNow!("default")).toEqual(["的 default"]);
+  });
+
+  test("the first failure ends the run; it is tried again spaced out, then by whatever opens or moves next", async () => {
+    const { log, tasks, open } = boot();
+    for (let i = 0; i < 50; i++) open(`t${i}`, `Task number ${i}`);
     let calls = 0;
-    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async () => (++calls === 1 ? Promise.reject(new Error("offline")) : '{"names":{"b":"一个长得哪一行都放不下的名字"}}') });
+    let up = false;
+    const n = createTaskNames({ log, tasks, settleMs: 0, retryMs: [15, 15, 15], ask: async (p) => {
+      calls++;
+      if (!up) throw new Error("529");
+      expect(asks(p).length).toBeLessThanOrEqual(NAMES_PER_CALL);
+      return rows(Object.fromEntries(asks(p).map((x) => [x, { name: `N ${x}` }])));
+    } });
+    cleanup.push(() => n.stop());
     log.subscribe((e) => n.onEvent(e));
+    n.look();
+    await n.whenIdle();
+    expect(calls).toBe(1);
+    await Bun.sleep(150);
+    expect(calls).toBe(4); // and no more by itself
+    up = true;
+    tasks.setState("t1", "blocked", "parked");
+    await n.whenIdle();
+    expect(calls).toBe(7);
+    expect(tasks.toName()).toEqual([]);
+  });
+
+  test("what no name comes of is asked about three times, also across restarts; a new title begins again", async () => {
+    const { log, open, tasks } = boot();
     open("a", "第一件");
-    await n.whenIdle();
     open("b", "第二件");
+    let asked: string[][] = [];
+    const start = async (answer: string) => {
+      const n = createTaskNames({ log, tasks: createRegistry(log), settleMs: 0, retryMs: [60_000], ask: async (p) => (asked.push(asks(p)), answer) });
+      n.look();
+      await n.whenIdle();
+      n.stop();
+    };
+    await start("I can't help");
+    await start(rows({ a: { name: "一个长得哪一行都放不下的名字" }, b: { name: "第二" } }));
+    for (let i = 0; i < 4; i++) await start(rows({}));
+    expect(asked).toEqual([["a", "b"], ["a", "b"], ["a"]]);
+    expect(tasks.get("a")!.name).toBeUndefined();
+    asked = [];
+    open("a", "第一件，换了做法");
+    await start(rows({ a: { name: "换了做法" } }));
+    expect(asked).toEqual([["a"]]);
+    expect(tasks.get("a")!.name).toBe("换了做法");
+  });
+
+  test("a new title while the call is out: the name of the old one is dropped and it is asked anew", async () => {
+    const { log, tasks, open } = boot();
+    open("a", "修复登录页");
+    let calls = 0;
+    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async () => (++calls === 1 ? (open("a", "重做整个支付流程"), rows({ a: { name: "登录页" } })) : rows({ a: { name: "支付流程" } })) });
+    n.look();
     await n.whenIdle();
-    open("b", "第二件，改了说法");
-    await n.whenIdle();
-    expect(calls).toBe(2);
-    expect([tasks.get("a")!.name, tasks.get("b")!.name]).toEqual([undefined, undefined]);
+    expect([calls, tasks.get("a")!.name]).toEqual([2, "支付流程"]);
   });
 
   test("a name the person or the partner gave while the call was out stays", async () => {
     const { log, tasks, open, name } = boot();
     open("a", "第一件");
-    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async () => (name("a", "先来的"), '{"names":{"a":"后来的"}}') });
+    const n = createTaskNames({ log, tasks, settleMs: 0, ask: async () => (name("a", "先来的"), rows({ a: { name: "后来的" } })) });
     n.look();
     await n.whenIdle();
     expect(tasks.get("a")!.name).toBe("先来的");
@@ -158,8 +314,18 @@ describe("the tasks that came with no name", () => {
     expect(tasks.toName().map((x) => x.taskId)).toEqual(["w"]);
   });
 
-  test("an answer that is no answer names nothing", () => {
-    expect(namesFrom("sorry", [{ id: "a", title: "A" }], []).size).toBe(0);
-    expect(namesFrom('{"names":[1]}', [{ id: "a", title: "A" }], []).size).toBe(0);
+  test("an answer that is no answer is told from one that has nothing for a row", () => {
+    const list = [{ id: "a", title: "A" }];
+    for (const cut of ["sorry", '{"rows":[1]}', '{"rows":{"a":{"name":"Hal']) expect(readRows(cut, list, [])).toBeUndefined();
+    expect(readRows('{"rows":{}}', list, [])!.size).toBe(0);
+  });
+
+  test("whose work it checks is only a row it was shown that does work of its own", () => {
+    const list = [{ id: "r", title: "Review the fix" }, { id: "w", title: "Fix" }];
+    const others = [{ id: "o", title: "Other" }, { id: "oc", title: "Another review", as: "review" }];
+    const of = (x: string) => readRows(rows({ r: { name: "Fix", as: "review", of: x }, w: { name: "Fix" } }), list, others)!.get("r");
+    expect(of("w")).toEqual({ name: "Fix", as: "review", of: "w" });
+    expect(of("o")!.of).toBe("o");
+    for (const bad of ["r", "oc", "made-up"]) expect(of(bad)).toEqual({ name: "Fix", as: "review" });
   });
 });

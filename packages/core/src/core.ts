@@ -5653,8 +5653,10 @@ export function startCore(opts: CoreOptions = {}): Core {
         keepsRef?.setEndAsk(keepEndAsk(createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: brainInUse, dataDir, cheap: true, dir: "keep-end", timeoutMs: 60_000, system: "You answer with one JSON object and nothing else. You never use tools." })));
       // D-PENDING-NAME: the tasks that came with no name, a batch in one call. Not in tests, as above.
       if (!opts.names?.ask && process.env.NODE_ENV !== "test") {
-        const ask = createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: brainInUse, dataDir, cheap: true, dir: "task-names", timeoutMs: 60_000, system: "You answer with one JSON object and nothing else. You never use tools." });
-        taskNames.setAsk(async (prompt) => (await ask(prompt)).text);
+        // Each partner's rows go to the agent that partner thinks with, and to no other's (D536).
+        const asks = new Map<string, ReturnType<typeof createHarnessAsk>>();
+        const askOf = (id: string) => asks.get(id) ?? asks.set(id, createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: () => (id !== persona.id && partners.get(id)?.brain) || brainInUse(), dataDir, cheap: true, dir: "task-names", timeoutMs: 60_000, system: "You answer with one JSON object and nothing else. You never use tools." })).get(id)!;
+        taskNames.setAsk(async (prompt, id) => (await askOf(id)(prompt)).text);
       }
       // D661 (private research, 2026-11-27 §3.3 rule 4): each report in one line to the person, on the same
       // cheap model as a Keep's round. Not in tests (a fake agent would take it for a task's session).

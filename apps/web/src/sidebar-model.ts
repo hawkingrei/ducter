@@ -144,11 +144,23 @@ export function standUnder(rows: SbItem[], began: (t: Task) => number): SbItem[]
   const under = new Map<SbItem, SbItem[]>();
   for (const r of rows) {
     const w = r.sub || r.done ? undefined : work.get(r.task?.card?.role?.of ?? "");
-    if (!w || w === r || w.done || (w.carrier ?? "") !== (r.carrier ?? "")) continue;
+    if (!w || w === r || work.has(w.task!.card?.role?.of ?? "") || w.done || (w.carrier ?? "") !== (r.carrier ?? "")) continue;
     under.set(w, [...(under.get(w) ?? []), r]);
   }
   const moved = new Set([...under.values()].flat());
   return rows.flatMap((r) => (moved.has(r) ? [] : [r, ...(under.get(r) ?? []).sort((a, b) => began(a.task!) - began(b.task!)).map((x) => ({ ...x, under: true }))]));
+}
+
+/** ⌥↑ ⌥↓: the rows with `key`'s one place up or down. A work and the checks standing under it are one block, whichever
+ *  of them is moved or passed: they are drawn together wherever they are kept. Undefined: it is at the end. */
+export function sbStepped(rows: SbItem[], at: (r: SbItem) => boolean, by: number): SbItem[] | undefined {
+  const blocks: SbItem[][] = [];
+  for (const r of rows) r.under && blocks.length ? blocks.at(-1)!.push(r) : blocks.push([r]);
+  const i = blocks.findIndex((b) => b.some(at));
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= blocks.length) return undefined;
+  [blocks[i], blocks[j]] = [blocks[j]!, blocks[i]!];
+  return blocks.flat();
 }
 
 /** The board laid into the person's parts; a part with no rows is left out (a group the person made stays). */

@@ -5,6 +5,8 @@
 // says the same.
 import { bgRunning, isLent } from "@ducter/protocol";
 import { prSaid, prOf, type PrSaid } from "@ducter/protocol/src/pr-state.ts";
+import { shortTitle } from "@ducter/protocol/src/names.ts";
+import { sameName } from "@ducter/protocol/src/task-name.ts";
 import { sayable } from "@ducter/protocol/src/say.ts";
 import { DEFAULT_PARTNER } from "@ducter/protocol/src/partners.ts";
 import { A } from "./app.ts";
@@ -44,6 +46,8 @@ export type RowCtx = {
   partner?: string;
   /** Two lines a row in the List: a PR's state is the sentence's, so the chip is its number. */
   short?: boolean;
+  /** All tasks at its full width: there is room for the whole title under a short name (D-PENDING-NAME). */
+  wide?: boolean;
 };
 
 /** One fact beside the sentence. */
@@ -60,6 +64,8 @@ export type RowSays = {
   time: string;
   sentence: string;
   ink: "" | "needs" | "failed" | "muted";
+  /** The sentence is the whole title, for want of any news: cut at a word's end. */
+  titled?: boolean;
   facts: RowFact[];
   /** What the budget left out, for the tooltip. */
   left: string[];
@@ -118,6 +124,9 @@ export function rowSays(x: Task, ctx: RowCtx, now = Date.now()): RowSays {
   const mark = signOf(x);
   const s: RowSays = { mark, title: nameOf(x) || t("task.unknown"), role: roleWord(x, now), whole: wholeTitle(x), time: rowWhen(x, mark, now), ...rowSentence(x, mark, ctx.room), facts: [], left: [] };
   if (s.mark === "done" && !s.ink) s.ink = "muted"; // what you have seen recedes
+  // D-PENDING-NAME: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
+  const full = shortTitle(s.whole) || s.whole;
+  if (ctx.wide && !s.sentence && x.card?.role?.as !== "round" && full && !sameName(full, shortTitle(s.title) || s.title)) (s.sentence = full), (s.ink = "muted"), (s.titled = true);
   if (ctx.room === "sidebar" || ctx.room === "phone") {
     // The mark says it waits; the title gets the room.
     if (mark === "waiting" || mark === "rounds") s.time = "";

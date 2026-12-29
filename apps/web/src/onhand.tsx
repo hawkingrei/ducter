@@ -1478,7 +1478,7 @@ type RowProps = { task: Task; room: Room; v: string; focus: boolean; sel: boolea
  * swipe (D454). What the budget leaves out is in the tooltip and the opened task.
  */
 const TaskRow = memo(function TaskRow({ task, room, focus, sel, headings }: RowProps) {
-  const s = rowSays(task, { room: "board", project: usualProj, computer: L.usual, headings: headings?.split("\n") });
+  const s = rowSays(task, { room: "board", wide: room === "full", project: usualProj, computer: L.usual, headings: headings?.split("\n") });
   const a = attention(task);
   const w = a === "blocked" ? A.S.waiterFor(task.id) : undefined;
   const prr = prRowOf(task);

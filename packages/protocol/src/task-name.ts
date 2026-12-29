@@ -25,8 +25,11 @@ export interface TaskChecks {
 export interface TaskRole {
   /** round: one round of an Auto, which the name is then. */
   as: CheckKind | "round";
-  /** The task whose work it reviews or tests (its row stands above). */
+  /** The task whose work it reviews or tests (its row stands above); none: nobody said which. */
   of?: string;
+  /** A cheap reading of the titles said so, not whoever opened it: only for how lists draw it. Nothing that
+   *  decides (who reviewed what, who may merge or approve) may read a role, and this one least of all. */
+  read?: true;
   /** The second review of the same work says 2, the third 3; the first says nothing. */
   n?: number;
   /** A round: when it began. */
@@ -44,6 +47,15 @@ export function nameSaid(c: { title: string; name?: string; role?: TaskRole }, l
   return zh ? `${name}（${word}）` : `${name} (${word})`;
 }
 
+const END = /[\s。.，,；;：:]+$/;
+const PAIRS = ['""', "''", "“”", "‘’", "「」", "『』"];
+/** Without the one pair of quotes around the whole; quotes around a part of it (「继续」按钮) are its own. */
+function unquoted(s: string): string {
+  const p = PAIRS.find((q) => s.length > 2 && s.startsWith(q[0]!) && s.endsWith(q[1]!));
+  const inner = p && s.slice(1, -1).trim();
+  return inner && !inner.includes(p[0]!) && !inner.includes(p[1]!) ? inner : s;
+}
+
 const HAN = /\p{Script=Han}/u;
 
 /**
@@ -52,12 +64,7 @@ const HAN = /\p{Script=Han}/u;
  */
 export function cleanName(raw: unknown, title: string): string | undefined {
   if (typeof raw !== "string") return undefined;
-  const s = raw
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[\s。.，,；;：:]+$/, "")
-    .replace(/^["'“”‘’「『]+|["'“”‘’」』]+$/g, "")
-    .replace(/[\s。.，,；;：:]+$/, "");
+  const s = unquoted(raw.replace(/\s+/g, " ").trim().replace(END, "")).replace(END, "");
   if (!s || /…|\.\.\./.test(s) || nameWidth(s) > TASK_NAME_MAX) return undefined;
   if (HAN.test(s) && title && !HAN.test(title)) return undefined;
   return s;
@@ -66,11 +73,13 @@ export function cleanName(raw: unknown, title: string): string | undefined {
 /** The same name to a person's eye. */
 export const sameName = (a: string, b: string) => a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase();
 
-/** `name`, with the first number that makes it no other's (「登录页」, 「登录页 2」). */
+/** `name`, with the first number that makes it no other's (「登录页」, 「登录页 2」), still no wider than a row. */
 export function ownName(name: string, others: readonly string[]): string {
   const taken = (s: string) => others.some((o) => sameName(o, s));
   if (!taken(name)) return name;
-  let n = 2;
-  while (taken(`${name} ${n}`)) n++;
-  return `${name} ${n}`;
+  for (let n = 2; ; n++) {
+    let base = name;
+    while (nameWidth(`${base} ${n}`) > TASK_NAME_MAX) base = [...base].slice(0, -1).join("").trimEnd();
+    if (!taken(`${base} ${n}`)) return `${base} ${n}`;
+  }
 }

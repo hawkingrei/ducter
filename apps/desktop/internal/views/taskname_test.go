@@ -88,6 +88,80 @@ func TestTaskNames(t *testing.T) {
 	}
 }
 
+// ⌥↓ on a work takes the reviews under it along, one press a place; a step on a review moves its block.
+func TestTaskNameBlocksMove(t *testing.T) {
+	app, sent := bareApp(t, i18n.ZH)
+	now := time.Now().UTC()
+	card := func(id string, ago time.Duration, of string) protocol.TaskCard {
+		at := now.Add(-ago).Format(time.RFC3339)
+		c := protocol.TaskCard{TaskID: id, Title: id, Persona: "default", Place: protocol.Place{Kind: "none"}, Harness: "codex", Attention: protocol.NeedsYou, OpenedAt: at, UpdatedAt: at}
+		if of != "" {
+			c.Role = &protocol.TaskRole{As: "review", Of: of}
+		}
+		return c
+	}
+	order := []string{"w", "r", "y"}
+	show := func(cards ...protocol.TaskCard) ([]sbPart, []string) {
+		app.Receive(protocol.ServerFrame{T: "on_hand", OnHand: &protocol.OnHand{Tasks: cards, Sidebar: &protocol.SidebarView{Order: map[string][]string{"recent": order}}}})
+		parts := app.sidebarParts(app.S.Board())
+		var ids []string
+		for _, p := range parts {
+			for _, r := range p.rows {
+				ids = append(ids, r.task.ID)
+			}
+		}
+		return parts, ids
+	}
+	cards := []protocol.TaskCard{card("w", time.Hour, ""), card("r", 2*time.Hour, "w"), card("y", 3*time.Hour, "")}
+	for _, step := range []struct {
+		on   string
+		by   int
+		want string
+	}{{"w", 1, "y w r"}, {"y", 1, "w r y"}, {"r", 1, "y w r"}, {"w", -1, "w r y"}} {
+		parts, _ := show(cards...)
+		for _, p := range parts {
+			for _, r := range p.rows {
+				if r.task.ID == step.on {
+					app.sbStep(parts, r, step.by)
+				}
+			}
+		}
+		if f, ok := (*sent)[len(*sent)-1].(protocol.SidebarFrame); ok {
+			order = f.IDs
+		}
+		if _, ids := show(cards...); strings.Join(ids, " ") != step.want {
+			t.Errorf("%s by %d: %q, want %q", step.on, step.by, ids, step.want)
+		}
+	}
+	if _, ids := show(card("a", time.Hour, ""), card("b", 2*time.Hour, "a"), card("c", 3*time.Hour, "b")); !slices.Contains(ids, "a") || !slices.Contains(ids, "b") || !slices.Contains(ids, "c") {
+		t.Errorf("a chain lost a row: %q", ids)
+	}
+}
+
+// 「登录页」 alone doesn't say what is being done: with no news, the wide list says the whole title under it.
+func TestTaskNameTitleLine(t *testing.T) {
+	app, _ := namedApp(t, i18n.ZH)
+	say := func(id string, in rowCtx) rowSays { return app.rowSays(app.S.Task(id), in) }
+	if s := say("w1", rowCtx{wide: true}); !s.titled || s.sentence != shortTitle(app.S.Task("w1").Title()) || s.tone != "muted" {
+		t.Errorf("wide: %+v", s)
+	}
+	for _, in := range []rowCtx{{}, {room: roomList}, {room: roomSidebar}} {
+		if s := say("w1", in); s.sentence != "" {
+			t.Errorf("room %v says %q", in.room, s.sentence)
+		}
+	}
+	if s := say("old", rowCtx{wide: true}); s.sentence != "" {
+		t.Errorf("a title under itself: %q", s.sentence)
+	}
+	wide := func(s string) float32 { return float32(cols(s)) }
+	if got := cutToFit("Fix the draft overwrite on two devices", 20, wide); got != "Fix the draft…" {
+		t.Errorf("cut inside a word: %q", got)
+	}
+	if got := cutToFit("Fix the draft", 20, wide); got != "Fix the draft" {
+		t.Errorf("cut for nothing: %q", got)
+	}
+}
+
 // DUCTER_NAMES_SHOTS=<dir with before-zh.json …> DUCTER_NAMES_OUT=<dir> writes the Mac's pictures.
 func TestTaskNameShots(t *testing.T) {
 	in, out := os.Getenv("DUCTER_NAMES_SHOTS"), os.Getenv("DUCTER_NAMES_OUT")

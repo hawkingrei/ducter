@@ -25,7 +25,7 @@ import { rowSays, rowTip, signOf, type RowSign } from "./row-says.ts";
 import { canBeside, carryRow, CarryGhost, deskNow, dropRow, groupOrder, moveInGroup, openGroup, takeOut } from "./desk.tsx";
 import { SidebarApps } from "./apps-shelf.tsx";
 import { keyHint } from "./keys-label.ts";
-import { roundIds, SB_FROM, sbHeads, sbKey, sbRaised, sbRowKey, sbShown, sidebarParts, type SbItem, type SbPart } from "./sidebar-model.ts";
+import { roundIds, SB_FROM, sbHeads, sbKey, sbRaised, sbRowKey, sbShown, sidebarParts, type SbItem, type SbPart, sbStepped } from "./sidebar-model.ts";
 
 const t = (key: string, ...args: unknown[]) => A.L.t(key, ...args);
 
@@ -318,11 +318,8 @@ function todoMove(id: string, part: string) {
 function step(parts: SbPart[], it: SbItem, by: number) {
   const p = parts.find((x) => x.key === it.part);
   if (!p) return;
-  const rows = p.rows.filter((r) => !r.sub && (!r.done || p.key === "pinned"));
-  const i = rows.findIndex((r) => sbKey(r) === sbKey(it));
-  const j = i + by;
-  if (i < 0 || j < 0 || j >= rows.length) return;
-  [rows[i], rows[j]] = [rows[j]!, rows[i]!];
+  const rows = sbStepped(p.rows.filter((r) => !r.sub && (!r.done || p.key === "pinned")), (r) => sbKey(r) === sbKey(it), by);
+  if (!rows) return;
   if (p.key === "pinned") send({ op: "pins", refs: rows.map((r) => ({ kind: r.kind as SidebarRef["kind"], id: r.id })) });
   else send({ op: "order", section: p.key, ids: rows.map((r) => r.id) });
 }

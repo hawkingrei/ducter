@@ -35,6 +35,28 @@ func (a *App) roleWord(x *store.Task) string {
 	return ""
 }
 
+// sameName: the same name to a person's eye (the web's sameName).
+func sameName(a, b string) bool {
+	flat := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
+	return flat(a) == flat(b)
+}
+
+// cutToFit is words whole where they fit room, else cut at a word's end.
+func cutToFit(words string, room float32, wide func(string) float32) string {
+	if wide(words) <= room {
+		return words
+	}
+	lo, hi := 1, cols(words)
+	for lo < hi {
+		if mid := (lo + hi + 1) / 2; wide(sayWords(words, mid)) <= room {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return sayWords(words, lo)
+}
+
 // roundWord is s's word when the row is one round of an Auto: under the Auto's own row it is its name.
 func roundWord(x *store.Task, s rowSays) string {
 	if x.Card != nil && x.Card.Role != nil && x.Card.Role.As == "round" {
@@ -97,6 +119,10 @@ func (a *App) standUnder(rows []sbItem) []sbItem {
 			continue
 		}
 		w, ok := work[r.task.Card.Role.Of]
+		if ok && w.task.Card != nil && w.task.Card.Role != nil {
+			_, chain := work[w.task.Card.Role.Of]
+			ok = !chain // one level: the home already says whose work it is in the end
+		}
 		if !ok || w.task.ID == r.task.ID {
 			continue
 		}

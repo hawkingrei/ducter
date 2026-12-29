@@ -57,9 +57,10 @@ reaches the task. One that stopped with nothing still running is a stopped task 
 a working one.
 
 In every list a task goes by a short **name**: the thing it is about, so you can tell one from the next at
-a glance ("Sign-in loop", "Mom's eye check-up"). Point at it, or open it, for the whole line. A task that
+a glance ("Sign-in loop", "Mom's eye check-up"). Point at it, or open it, for the whole line; **All tasks** shows
+it under the name when there is nothing newer to say. A task that
 only reviews or tests another one's work has that work's name with **Review** or **Test** beside it, and
-stands right under it in the list on the left. Your partner picks the names; to use your own, choose **Rename** in the row's **⋯**, and
+stands right under it in the list on the left; the two move together there. Your partner picks the names; to use your own, choose **Rename** in the row's **⋯**, and
 yours stays.
 
 A row says what the task itself said, in one short line in your language. Until that line is ready,

@@ -3,6 +3,7 @@ import type { Bodies, LogEvent, OnHand, ServerFrame, TaskCard } from "@ducter/pr
 import { prOf } from "@ducter/protocol/src/pr-state.ts";
 import type { T } from "./i18n.ts";
 import { plainStyle, type Style } from "./doctor.ts";
+import { nameSaid } from "@ducter/protocol/src/task-name.ts";
 import { appAddress, GREETING_MS, openSocket, type Target } from "./home.ts";
 
 export interface Snapshot {
@@ -80,12 +81,23 @@ export function toMerge(c: TaskCard): boolean {
   return Boolean(r?.evidence?.some((e) => e.kind === "diff"));
 }
 
-/** The tasks a name picks: its id, else a case-insensitive part of its name or its title. */
+/** What the lists call a task, the word beside its name after it. */
+export const called = (c: TaskCard, lang = "en") => nameSaid(c, lang);
+
+/** The tasks a name picks: its id, else a case-insensitive part of its name or its title. The name a review wears
+ *  is its work's: it means the work, never the review, which is picked by its title, its word or its id. */
 export function pickTask(cards: TaskCard[], name: string): TaskCard[] {
   const n = name.trim().toLowerCase();
   if (!n) return [];
   const byId = cards.filter((c) => c.taskId.toLowerCase() === n);
-  return byId.length ? byId : cards.filter((c) => `${c.name ?? ""}\n${c.title}`.toLowerCase().includes(n));
+  if (byId.length) return byId;
+  const has = (s: string | undefined) => !!s?.toLowerCase().includes(n);
+  const named = cards.filter((c) => !c.role?.of && has(c.name));
+  return cards.filter((c) => {
+    if (!c.role?.of) return has(c.name) || has(c.title);
+    const byWord = !has(c.name) && (has(nameSaid(c, "zh")) || has(nameSaid(c, "en")));
+    return byWord || (has(c.title) && !named.some((w) => w.taskId === c.role!.of) && (!!c.role.read || !has(c.name)));
+  });
 }
 
 type ActionResult = { ok: boolean; message?: string; ref?: string; confirm?: { count: number; files: string[] } };
@@ -151,7 +163,7 @@ export function formatSnapshot(s: Snapshot, t: T, style: Style = plainStyle): st
     lines.push(`${t(lane.key)} (${cards.length})`);
     for (const c of cards) {
       const why = c.reason || c.lastReport?.summary;
-      lines.push(`  • ${c.title}${c.project ? style.dim(`  ${c.project}`) : ""}`);
+      lines.push(`  • ${called(c, t.lang)}${c.project ? style.dim(`  ${c.project}`) : ""}`);
       if (why) lines.push(`    ${style.dim(why.split("\n")[0]!.slice(0, 100))}`);
     }
     if (lane.hint) lines.push(style.dim(`  ${t("status.mergeHint")}`));

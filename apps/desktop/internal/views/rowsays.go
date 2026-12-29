@@ -43,6 +43,7 @@ const (
 // rowCtx is what is around a row: what its place already says, and what goes without saying.
 type rowCtx struct {
 	room     rowRoom
+	wide     bool   // All tasks at its full width: room for the whole title under a short name (D-PENDING-NAME)
 	heading  string // the heading it stands under, never said again
 	projects bool   // the board shows more than one project
 	project  string // the project most of the board is in ("" when none is)
@@ -66,6 +67,7 @@ type rowSays struct {
 	whole    string // the whole title, for the tooltip
 	time     string
 	sentence string
+	titled   bool   // the sentence is the whole title, for want of any news: cut at a word's end
 	tone     string // "needs", "failed", "muted" (seen, or the report's own words) or ""
 	facts    []rowFact
 	left     []string // what the budget left out, for the tooltip
@@ -127,6 +129,11 @@ func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
 	s.sentence, s.tone = a.rowSentence(task, s.mark, in.room)
 	if s.mark == signDone && s.tone == "" {
 		s.tone = "muted" // what you have seen recedes
+	}
+	// D-PENDING-NAME: 「Slack 连接」 alone doesn't say what is being done. An Auto's round has only its Auto's name to say.
+	round := task.Card != nil && task.Card.Role != nil && task.Card.Role.As == "round"
+	if full := shortTitle(s.whole); in.wide && s.sentence == "" && !round && full != "" && !sameName(full, shortTitle(s.title)) {
+		s.sentence, s.tone, s.titled = full, "muted", true
 	}
 	s.time = a.rowWhen(task, s.mark)
 	if in.room == roomSidebar {

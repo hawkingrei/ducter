@@ -80,6 +80,23 @@ describe("status", () => {
     expect(pickTask(tasks, "b").map((c) => c.taskId)).toEqual(["b"]); // an id wins over a title match
   });
 
+  // D-PENDING-NAME: the name in the lists is the name here, and one a work shares with its reviews means the work.
+  test("a task goes by its name, and a name means the work, never its review", () => {
+    const work = card({ taskId: "w", title: "修复 #2078 草稿被覆盖", name: "草稿覆盖" });
+    const review = card({ taskId: "r", title: "独立复审草稿覆盖修复 #2091", name: "草稿覆盖", role: { as: "review", of: "w" } });
+    const guessed = card({ taskId: "g", title: "复审登录页", name: "登录页", role: { as: "review", read: true } });
+    const all = [review, work, guessed];
+    const pick = (n: string, of = all) => pickTask(of, n).map((c) => c.taskId);
+    expect(pick("草稿覆盖")).toEqual(["w"]);
+    expect(pick("#2078")).toEqual(["w"]);
+    for (const own of ["r", "#2091", "草稿覆盖（复审）"]) expect(pick(own)).toEqual(["r"]);
+    expect(pick("登录页")).toEqual(["g"]);
+    expect(pick("草稿覆盖", [review])).toEqual([]); // the work isn't there: never its review in its place
+    expect(pick("")).toEqual([]);
+    const text = formatSnapshot({ personaName: "D", url: "x", onHand: { tasks: all, counts: { needs_you: 0, working: 3, waiting: 0, done_today: 0 } }, decisions: [] }, zh);
+    for (const row of ["• 草稿覆盖  hawdb", "• 草稿覆盖（复审）", "• 登录页（复审）"]) expect(text).toContain(row);
+  });
+
   test("the waiting label is 等结果 in zh, Waiting in en", () => {
     expect(zh("status.waiting")).toBe("等结果");
     expect(zh("tail.state.blocked")).toBe("等结果");

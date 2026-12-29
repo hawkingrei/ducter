@@ -181,3 +181,25 @@ describe("what lists call a task", () => {
     expect(put({ name: undefined }).title).toBe("Fix the draft another device overwrites");
   });
 });
+
+// D-PENDING-NAME: 「Slack 连接」 alone doesn't say what is being done; at full width the row has room to.
+describe("a row with no news", () => {
+  const TITLE = "Keep the Slack connection up when the laptop sleeps (#2098)";
+  const named = (over: Over, ctx: Partial<RowCtx> = { wide: true }) => {
+    A.S = new Store();
+    A.receive({ t: "on_hand", onHand: { tasks: [card("s", { title: TITLE, name: "Slack connection", ...over })], counts: { needs_you: 0, working: 0, waiting: 0, done_today: 0 }, waiters: [], missed: [] } } as never);
+    return row("s", ctx);
+  };
+  test("its whole title stands there, quietly, in the wide list only", () => {
+    expect(named({})).toMatchObject({ title: "Slack connection", ink: "muted", titled: true });
+    expect(named({}).sentence).toStartWith("Keep the Slack connection up");
+    for (const ctx of [{}, { room: "sidebar" }, { room: "phone" }, { room: "list" }] as Partial<RowCtx>[]) expect(named({}, ctx).sentence).toBe("");
+  });
+  test("news comes first; a name that says the same, or an Auto's round, says it once", () => {
+    expect(named({ gist: { text: "Reading the socket code.", reportSeq: 1 } })).toMatchObject({ sentence: "Reading the socket code." });
+    expect(named({ gist: { text: "Reading the socket code.", reportSeq: 1 } }).titled).toBeUndefined();
+    expect(named({ title: "Slack  connection" }).sentence).toBe("");
+    expect(named({ name: undefined }).sentence).toBe("");
+    expect(named({ role: { as: "round", at: iso(0) } }).sentence).toBe("");
+  });
+});

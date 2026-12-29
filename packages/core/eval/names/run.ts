@@ -3,12 +3,13 @@
 // the sidebar really has: the old titles against the names. Costs about $0.6 on haiku for everything.
 //   bun packages/core/eval/names/run.ts write            the names, by each wording (results/names.json)
 //   bun packages/core/eval/names/run.ts read [cond…]     the readers, on what is written (results/read.json)
+//   bun packages/core/eval/names/run.ts marks            which rows only check other work, and whose (results/marks.json)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { nameWidth } from "@ducter/protocol/src/names.ts";
 import { cleanName, sameName, TASK_NAME_FIELD, TASK_NAME_MAX } from "@ducter/protocol/src/task-name.ts";
-import { namesFrom, namesPrompt } from "../../src/task-names.ts";
-import { LISTS, type NameCase, type NameList } from "./cases.ts";
+import { namesPrompt, readRows } from "../../src/task-names.ts";
+import { LISTS, MARKS, type NameCase, type NameList } from "./cases.ts";
 
 const DIR = join(import.meta.dir, "results");
 mkdirSync(DIR, { recursive: true });
@@ -44,6 +45,8 @@ async function each<T>(xs: T[], fn: (x: T) => Promise<void>) {
   }));
 }
 
+const BATCH = "You answer with one JSON object and nothing else. You never use tools.";
+
 // ---------- the names ----------
 
 /** The wordings tried for the field. */
@@ -64,9 +67,9 @@ async function write() {
   // The doors with no partner in them: core's own call, a list at once (task-names.ts).
   await each(LISTS.filter((l) => l.tasks.some((x) => !x.checks && names.batch?.[`${l.id}:${x.id}`] === undefined)), async (l) => {
     const list = l.tasks.filter((x) => !x.checks);
-    const got = namesFrom(await ask("You answer with one JSON object and nothing else. You never use tools.", namesPrompt(list, [])), list, []);
-    for (const x of list) (names.batch ??= {})[`${l.id}:${x.id}`] = got.get(x.id) ?? "";
-    console.log("batch", l.id, list.map((x) => got.get(x.id)).join(" | "));
+    const got = readRows(await ask(BATCH, namesPrompt(list, [])), list, []) ?? new Map();
+    for (const x of list) (names.batch ??= {})[`${l.id}:${x.id}`] = got.get(x.id)?.name ?? "";
+    console.log("batch", l.id, list.map((x) => got.get(x.id)?.name).join(" | "));
     writeFileSync(file, JSON.stringify(names, null, 2));
   });
   const jobs = Object.keys(WORDINGS).flatMap((w) => LISTS.map((l) => ({ w, l })));
@@ -89,6 +92,39 @@ async function write() {
     console.log(`${w}: ${v.length} names, ${v.filter((x) => nameWidth(x) > TASK_NAME_MAX).length} over ${TASK_NAME_MAX} columns, ${v.filter((x) => !x).length} empty, ${Object.entries(of).filter(([k, x]) => !cleanName(x, LISTS.find((l) => k.startsWith(`${l.id}:`))!.tasks.find((t) => k.endsWith(`:${t.id}`))!.title)).length} refused by code, ${same} twice in a list, ${v.filter((x) => /orchard/i.test(x)).length} with the product`);
   }
   return names;
+}
+
+// ---------- which rows only check other work ----------
+
+/** Three times each, on ids as opaque as real ones and in a shuffled order. What counts: a check that says so,
+ *  work never called a check, and above all a review never put under the wrong work. */
+async function marks() {
+  const n = { checks: 0, said: 0, kind: 0, works: 0, wrongAs: 0, known: 0, ofRight: 0, ofWrong: 0, ofNone: 0, unsure: 0, guessed: 0, noAnswer: 0 };
+  const wrong: string[] = [];
+  const missed: string[] = [];
+  const by: Record<string, string> = {};
+  await each(MARKS.flatMap((m) => [0, 1, 2].map((k) => ({ m, k }))), async ({ m, k }) => {
+    const all = [...m.rows, ...(m.others ?? [])];
+    const real = new Map(all.map((x) => [x.id, `t_${Bun.hash(`${k}${x.id}`).toString(36).slice(0, 8)}`]));
+    const mix = <T extends { id: string }>(xs: T[]) => xs.map((x) => ({ ...x, id: real.get(x.id)! })).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const list = mix(m.rows.map((x) => ({ id: x.id, title: x.title })));
+    const others = mix(m.others ?? []);
+    const got = readRows(await ask(BATCH, namesPrompt(list, others)), list, others);
+    if (!got) return void n.noAnswer++;
+    let right = 0;
+    for (const x of m.rows) {
+      const g = got.get(real.get(x.id)!);
+      const of = all.find((y) => real.get(y.id) === g?.of)?.id;
+      if (!x.as) (n.works++, g?.as && (n.wrongAs++, wrong.push(`${m.id}: work "${x.title}" said ${g.as}`)));
+      else (n.checks++, g?.as ? n.said++ : missed.push(`${m.id}: "${x.title}"`), g?.as === x.as && n.kind++);
+      if (x.of) (n.known++, of === x.of ? n.ofRight++ : of ? (n.ofWrong++, wrong.push(`${m.id}: "${x.title}" under "${all.find((y) => y.id === of)!.title}"`)) : n.ofNone++);
+      else if (x.as) (n.unsure++, of && (n.guessed++, wrong.push(`${m.id}: "${x.title}" guessed "${all.find((y) => y.id === of)!.title}"`)));
+      if (!!g?.as === !!x.as && of === x.of) right++;
+    }
+    by[m.id] = `${by[m.id] ? `${by[m.id]}, ` : ""}${right}/${m.rows.length}`;
+  });
+  writeFileSync(join(DIR, "marks.json"), `${JSON.stringify({ model: MODEL, ...n, by, wrong: wrong.sort(), missed: missed.sort() }, null, 2)}\n`);
+  console.log(n, by, wrong.join("\n"));
 }
 
 // ---------- the readers ----------
@@ -155,6 +191,7 @@ if (import.meta.main) {
   const [what, ...rest] = process.argv.slice(2);
   if (what === "write") await write();
   else if (what === "read") await read(rest.length ? rest : ["titles@26", "titles@20", ...["batch", ...Object.keys(WORDINGS)].map((w) => `${w}@20`)]);
-  else console.log("write | read [cond…]");
+  else if (what === "marks") await marks();
+  else console.log("write | read [cond…] | marks");
   console.log(`$${cost.toFixed(2)}`);
 }

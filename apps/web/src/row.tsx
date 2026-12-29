@@ -2,6 +2,8 @@
 // in the sidebar, the overview, the List, Focus, the peek and a phone, on the ground with no tile) and
 // the row's words, as row-says.ts decided them.
 import type { ComponentChildren } from "preact";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { cutAtWord, nameWidth } from "@ducter/protocol/src/names.ts";
 import { useDwell } from "./alive.tsx";
 import { rowLines, signStill, signOf, type RowFact, type RowSays, type RowSign } from "./row-says.ts";
 import { Outcome } from "./onhand-brief.tsx";
@@ -69,6 +71,47 @@ export function RowFacts({ facts, task }: { facts: RowFact[]; task: Task }) {
   );
 }
 
+let ruler: CanvasRenderingContext2D | null | undefined;
+
+/** The whole title as the row's quiet second line, cut at a word's end to the room it has (D-PENDING-NAME). The
+ *  room is the line's, less the facts beside it; where they would leave too little they take the line under it. */
+function TitleLine({ words, ink }: { words: string; ink: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(words);
+  useLayoutEffect(() => {
+    const line = ref.current?.parentElement;
+    if (!line) return;
+    if (ruler === undefined) ruler = document.createElement("canvas").getContext("2d");
+    const fit = () => {
+      const cs = getComputedStyle(ref.current!);
+      if (!ruler) return setShown(words);
+      ruler.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const beside = [...line.children].reduce((n, e) => (e === ref.current ? n : n + e.getBoundingClientRect().width + (parseFloat(getComputedStyle(line).columnGap) || 0)), 0);
+      const all = line.clientWidth - 2;
+      const room = all - beside < 160 ? all : all - beside;
+      const wide = (s: string) => ruler!.measureText(s).width;
+      let lo = 1;
+      let hi = nameWidth(words);
+      if (wide(words) <= room) return setShown(words);
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (wide(cutAtWord(words, mid)) <= room) lo = mid;
+        else hi = mid - 1;
+      }
+      setShown(cutAtWord(words, lo));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(line);
+    return () => ro.disconnect();
+  }, [words]);
+  return (
+    <span ref={ref} class={`tr-say ${ink}`}>
+      {shown}
+    </span>
+  );
+}
+
 /** A row: its mark, its title and one time; under them its sentence, with the facts at the end where
  *  they fit, else on a line of their own. more: what stands after the facts (an Auto's rounds). */
 export function RowBody({ s, task, rest, more }: { s: RowSays; task: Task; rest?: boolean; more?: ComponentChildren }) {
@@ -88,7 +131,8 @@ export function RowBody({ s, task, rest, more }: { s: RowSays; task: Task; rest?
         </span>
         {(say || s.facts.length > 0 || more) && (
           <span class="tr-2">
-            {say && (
+            {s.titled && <TitleLine words={s.sentence} ink={s.ink} />}
+            {say && !s.titled && (
               <span key={working ? say : ""} class={`tr-say ${s.ink}${rowLines(s) > 1 ? " two" : ""}${working ? " now" : ""}`}>
                 {say}
               </span>

@@ -1792,18 +1792,26 @@ func (a *App) sbStep(parts []sbPart, cur sbItem, by int) {
 		if p.key != cur.part || p.key == "inprogress" { // its order is when each was opened
 			continue
 		}
-		var refs []protocol.SidebarRef
+		// A work and the checks standing under it are one block, whichever of them is moved or passed:
+		// they are drawn together wherever they are kept.
+		var blocks [][]protocol.SidebarRef
 		for _, r := range p.rows {
-			if !r.sub && (!r.done || p.key == "pinned") {
-				refs = append(refs, r.ref)
+			if r.sub || r.done && p.key != "pinned" {
+				continue
+			}
+			if n := len(blocks); r.under && n > 0 {
+				blocks[n-1] = append(blocks[n-1], r.ref)
+			} else {
+				blocks = append(blocks, []protocol.SidebarRef{r.ref})
 			}
 		}
-		i := slices.IndexFunc(refs, func(r protocol.SidebarRef) bool { return r == cur.ref })
+		i := slices.IndexFunc(blocks, func(b []protocol.SidebarRef) bool { return slices.Contains(b, cur.ref) })
 		j := i + by
-		if i < 0 || j < 0 || j >= len(refs) {
+		if i < 0 || j < 0 || j >= len(blocks) {
 			return
 		}
-		refs[i], refs[j] = refs[j], refs[i]
+		blocks[i], blocks[j] = blocks[j], blocks[i]
+		refs := slices.Concat(blocks...)
 		if p.key == "pinned" {
 			a.sbSend(protocol.SidebarFrame{Op: "pins", Refs: refs})
 			return

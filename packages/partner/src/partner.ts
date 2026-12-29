@@ -2483,10 +2483,10 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   const namedBy = (raw: { name?: unknown; checks?: unknown }, title: string, not?: string): { name?: string; checks?: TaskChecks; taken?: string } => {
     const ck = raw.checks as { task?: unknown; as?: unknown } | undefined;
     const work = typeof ck?.task === "string" && CHECK_KINDS.includes(ck.as as CheckKind) ? core.tasks.get(ck.task.trim()) : undefined;
-    if (work && work.taskId !== not) return { checks: { task: work.taskId, as: ck!.as as CheckKind } };
+    if (work && work.taskId !== not && work.persona === core.persona.id) return { checks: { task: work.taskId, as: ck!.as as CheckKind } };
     const clean = cleanName(raw.name, title);
     if (!clean) return {};
-    return (core.tasks.namesNow?.(not) ?? []).some((o) => sameName(o, clean)) ? { taken: clean } : { name: clean };
+    return (core.tasks.namesNow?.(core.persona.id, not) ?? []).some((o) => sameName(o, clean)) ? { taken: clean } : { name: clean };
   };
   /** Its name came only with the call: said on its own stream, as a task named later is. */
   const nameLate = (taskId: string, n: { name?: string; checks?: TaskChecks }) => {
@@ -4272,7 +4272,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         ...(forOriginal ? { originals: [forOriginal] } : {}),
         markOf: taskMark,
       });
-      const nm = namedBy(raw, args.title);
+      // A head already opened by this call holds its name for it: dropped and opened again, the name is still its own.
+      const headed = t?.early.find((e) => !e.used)?.named;
+      const nm = headed?.name && sameName(headed.name, String(raw.name ?? "")) ? headed : namedBy(raw, args.title);
       const early0 = t?.early.find((e) => !e.used);
       // D360: opened from the title before the group was known, but its turn hasn't come: dropped, held below.
       if (early0 && groupName && groups?.wouldHold(core.persona.id, groupName, place)) {
@@ -5449,12 +5451,23 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
       if (!last) return { ok: false, error: `task ${args.taskId} has no task_open` };
       const prev = last.body as Bodies["task_open"];
       const n = args.name ? namedBy({ name: args.name }, title || prev.title, args.taskId) : {};
-      if (args.name && !n.name && !title) return { ok: false, error: n.taken ? `Not renamed: another task under way is called "${n.taken}". Say what differs.` : `Not renamed: a name is in the user's language and ${TASK_NAME_ASK}.` };
-      if (title && prev.title !== title) core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_open", body: { ...prev, title } });
+      const unkept = !args.name || n.name ? "" : n.taken ? `another task under way is called "${n.taken}": say what differs` : `a name is in the user's language and ${TASK_NAME_ASK}`;
+      if (unkept && !title) return { ok: false, error: `Not renamed: ${unkept}.` };
+      // A review recorded as one goes by its work's name in every list, whatever its own is.
+      const under = !card.mark?.name && card.role?.of && !card.role.read ? core.tasks.get(card.role.of) : undefined;
+      const retitled = !!title && prev.title !== title;
+      if (!retitled && n.name && under) return { ok: false, error: `Nothing changed: this task ${card.role!.as}s ${under.taskId}, so lists call it "${under.name ?? under.title}" with that word beside it. Name that task instead.` };
+      const notes = [
+        ...(title && !retitled ? ["The title was already that."] : []),
+        ...(unkept ? [`The name is not changed: ${unkept}.`] : []),
+        ...(card.mark?.name ? [`The user named it "${card.mark.name}" themselves: lists keep that.`] : []),
+        ...(n.name && under ? [`Lists still call it "${under.name ?? under.title}", by the work it ${card.role!.as}s.`] : []),
+      ];
+      if (retitled) core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_open", body: { ...prev, title } });
       if (n.name) core.log.append({ persona: last.persona, stream: last.stream, origin: "partner", kind: "task_named", body: { taskId: args.taskId, name: n.name, by: "partner" } });
       const j = jobs.get(args.taskId);
       if (j && title) j.title = title;
-      return { ok: true, title: title || prev.title, ...(n.name ? { name: n.name } : {}), ...(card.mark?.name ? { note: `The user named it "${card.mark.name}" themselves: lists keep that.` } : {}) };
+      return { ok: true, title: title || prev.title, ...(n.name ? { name: n.name } : {}), ...(notes.length ? { note: notes.join(" ") } : {}) };
     },
   );
 

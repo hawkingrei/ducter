@@ -141,8 +141,8 @@ export interface TaskRegistry {
   sourced?(ref?: string): TaskCard[];
   /** D1093: every listed task's id and place, nothing else copied (a file link's owner looked up on each open). */
   places?(): { taskId: string; place?: TaskCard["place"] }[];
-  /** D-PENDING-NAME: what lists call the tasks under way now (absent in stubs); `not` leaves that task's out. */
-  namesNow?(not?: string): string[];
+  /** D-PENDING-NAME: what lists call this partner's tasks under way now (absent in stubs); `not` leaves that task's out. */
+  namesNow?(persona: string, not?: string): string[];
   onHand(): OnHand;
   setState(taskId: string, attention: Attention, residency: Residency, reason?: string, cant?: import("./index.ts").CantStart, waitsFor?: string): void; // appends task_state
 }

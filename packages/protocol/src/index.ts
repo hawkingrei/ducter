@@ -873,7 +873,9 @@ export interface Bodies {
   task_gist: { taskId: string; reportSeq: number; text: string };
   // D-PENDING-NAME: what lists call it, written by a model and guarded by code (task-name.ts). The newest is
   // its name; the person's own (their mark) always wins over it. No work of the task's: it moves no time.
-  task_named: { taskId: string; name: string; by: "partner" | "ducter" };
+  // From core's own call it may carry what the row is to other work (`as`, `of`: read from the titles, only for
+  // how lists draw it); with neither a name nor that, a try no name came of (three on one title: no more).
+  task_named: { taskId: string; name?: string; by: "partner" | "ducter"; as?: import("./task-name.ts").CheckKind; of?: string };
   // D1028: the person gave this task work of their own (their words, relayed in a turn their message
   // started, or typed into it): it is theirs from now on, never an Auto's item or round.
   task_owner: { taskId: string; owner: "person" };

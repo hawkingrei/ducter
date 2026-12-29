@@ -141,3 +141,64 @@ export const LISTS: NameList[] = [
   { id: "B-zh", lang: "zh", tasks: B },
   { id: "C-zh", lang: "zh", tasks: C },
 ];
+
+/** What a batch reads with no link recorded: which rows only check other work, and whose. `of`: the row, or none
+ *  when it can't be told; `others`: rows shown beside it that have their names already. */
+export interface MarkCase {
+  id: string;
+  rows: { id: string; title: string; as?: CheckAs; of?: string }[];
+  others?: { id: string; title: string; name?: string }[];
+}
+const linked = (xs: NameCase[]) => xs.map((x) => ({ id: x.id, title: x.title, ...(x.checks ? { as: x.checks.as, of: x.checks.task } : {}) }));
+const without = (xs: NameCase[]) => {
+  const works = new Set(xs.flatMap((x) => (x.checks ? [x.checks.task] : [])));
+  return linked(xs).filter((x) => !works.has(x.id)).map(({ of: _, ...x }) => x);
+};
+const beside = (xs: NameCase[]) => ({ rows: linked(xs.filter((x) => x.checks)), others: linked(xs.filter((x) => !x.checks)).map((x) => ({ id: x.id, title: x.title })) });
+export const MARKS: MarkCase[] = [
+  { id: "work in the list, zh", rows: linked(of("zh")) },
+  { id: "work in the list, en", rows: linked(of("en")) },
+  { id: "work in the list, zh 2", rows: linked(B) },
+  { id: "work beside the list, zh", ...beside(of("zh")) },
+  { id: "work beside the list, en", ...beside(of("en")) },
+  { id: "work not shown, zh", rows: without(of("zh")) },
+  { id: "work not shown, en", rows: without(of("en")) },
+  { id: "work not shown, zh 2", rows: without(B) },
+  { id: "no checks at all", rows: linked(C) },
+  {
+    id: "two that could be it, zh",
+    rows: [
+      { id: "d1", title: "修复 Orchard 网页版搜索结果高亮偏移" },
+      { id: "d2", title: "修复 Orchard 桌面版搜索结果高亮偏移" },
+      { id: "d3", title: "独立复审 Orchard 搜索高亮偏移的修复", as: "review" },
+      { id: "d4", title: "独立复审 Orchard 桌面版搜索高亮偏移的修复", as: "review", of: "d2" },
+      { id: "d5", title: "把 Orchard 的导入从 CSV 扩到 Excel" },
+      { id: "d6", title: "把 Orchard 的导入从 CSV 扩到 Numbers" },
+      { id: "d7", title: "实测 Orchard 的导入在大文件上的表现", as: "test" },
+    ],
+  },
+  {
+    id: "two that could be it, en",
+    rows: [
+      { id: "e1", title: "Fix Orchard's sync losing edits on iPhone" },
+      { id: "e2", title: "Fix Orchard's sync losing edits on Android" },
+      { id: "e3", title: "Independent review of the fix for sync losing edits", as: "review" },
+      { id: "e4", title: "Test the Android sync fix on two real phones", as: "test", of: "e2" },
+      { id: "e5", title: "Speed up Orchard's search index, first pass" },
+      { id: "e6", title: "Speed up Orchard's search index, second pass" },
+      { id: "e7", title: "Review the search index speed-up for races", as: "review" },
+    ],
+  },
+  {
+    id: "work that sounds like a check",
+    rows: [
+      { id: "f1", title: "给 Orchard 的代码评审页加快捷键" },
+      { id: "f2", title: "修好 Orchard 主干上三个不稳定的测试" },
+      { id: "f3", title: "发布 Orchard 0.9.44：跑完测试、复审、打标签" },
+      { id: "f4", title: "调研 Orchard 为什么启动慢，实测三台机器" },
+      { id: "f5", title: "Build the review queue for Orchard's plugin store" },
+      { id: "f6", title: "Fix Orchard #2130 and have it reviewed before merging" },
+      { id: "f7", title: "审一下房东发来的租房合同，标出不合理的条款" },
+    ],
+  },
+];
