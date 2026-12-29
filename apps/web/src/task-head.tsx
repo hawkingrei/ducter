@@ -5,6 +5,7 @@
 // is ready (the person's own tap is the Go; core merges it on GitHub, D1159), 看改动 when
 // there are changes to see (the workbench's Changes). 工作台 is its panel toggle again (beside the
 // conversation, wide; a sheet on a phone). The Mac draws the same (views/taskhead.go).
+import { nameWords } from "./task-name.tsx";
 import { prOf, prSaid, type PrPhase, type PrSaid, type TaskPR } from "@ducter/protocol/src/pr-state.ts";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { A } from "./app.ts";
@@ -16,7 +17,6 @@ import { mergeOffer } from "./refusal.tsx";
 import { TaskInfo } from "./task-info.tsx";
 import { benchable, benchShown, BenchToggle, dataOf, openBenchAt } from "./workbench.tsx";
 import { walkOrder } from "./onhand.tsx";
-import { shortTitle } from "./transcript.tsx";
 import { cutAtWord, isLent } from "@ducter/protocol";
 
 const t = (k: string, ...a: unknown[]) => A.L.t(k, ...a);
@@ -170,7 +170,7 @@ export function barKey(task: Task | undefined): string {
 /** A neighbour's short title, cut at a word's end. */
 export function neighbourTitle(id: string): string {
   const x = A.S.tasks.get(id);
-  return x ? cutAtWord(shortTitle(title(x)), 36) : "";
+  return x ? cutAtWord(nameWords(x), 36) : "";
 }
 
 /** The tasks before and after this one in On hand's order. */

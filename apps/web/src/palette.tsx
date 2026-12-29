@@ -17,6 +17,7 @@ import { storyOf, switchList } from "./onhand.tsx";
 import { dateOf, Glyph, Marked, openPast } from "./past.tsx";
 import { askSteps, forgetSteps, PV, startRedo } from "./past-preview.tsx";
 import { attention, placeOf, projectGroupOf, projectNameOf, projectOf, reportOf, title, type Task } from "./store.ts";
+import { nameOf, nameShort, RoleWord, roleWord, wholeTitle } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { stateLabel } from "./views.tsx";
 import { computerName, manyComputers } from "./where.ts";
@@ -78,7 +79,7 @@ export function onPaletteFrame(f: PastRes | MadeRes | ConvRes) {
 }
 
 /** One task, as a row: from what the client holds or from the home's Past index. */
-type TaskRow = { k: "task"; id: string; title: string; harness: string; line?: string; hit?: { label: string; text: string }; facts: (string | JSX.Element | undefined)[]; state?: { word: string; tone?: string }; done: boolean; place?: import("@ducter/protocol").Place; item: () => PastItem };
+type TaskRow = { k: "task"; id: string; title: string; role?: string; harness: string; line?: string; hit?: { label: string; text: string }; facts: (string | JSX.Element | undefined)[]; state?: { word: string; tone?: string }; done: boolean; place?: import("@ducter/protocol").Place; item: () => PastItem };
 
 /** D456: a task the client holds, as the Past index would say it (for the peek beside the list). */
 function itemOfTask(x: Task): PastItem {
@@ -123,10 +124,12 @@ function liveRow(x: Task): TaskRow {
   return {
     k: "task",
     id: x.id,
-    title: shortTitle(title(x)),
+    title: nameShort(x),
+    role: roleWord(x),
     harness: x.card?.harness ?? x.open?.harness ?? "",
     facts: [projectNameOf(x) || (p.kind === "repo" ? p.repoPath.split("/").pop() : ""), p.kind === "repo" && p.branch ? <span class="k-mono">{p.branch}</span> : undefined, manyComputers() && dev ? computerName(dev) : undefined],
     state: { word: stateLabel(a), ...(a === "needs_you" ? { tone: "needs" } : a === "failed" ? { tone: "failed" } : {}) },
+    ...(wholeTitle(x) !== nameOf(x) ? { line: shortTitle(wholeTitle(x)) } : {}),
     done: !ACTIVE.has(a),
     place: p,
     item: () => itemOfTask(x),
@@ -460,6 +463,7 @@ function RowView({ r, on, q, hover, touch, peek }: { r: Row; on: boolean; q: str
             <span class="t">
               <Marked text={r.title} q={q} />
             </span>
+            <RoleWord word={r.role} />
             {r.state && <b class={`st ${r.state.tone ?? ""}`}>{r.state.word}</b>}
           </span>
           {r.hit ? (

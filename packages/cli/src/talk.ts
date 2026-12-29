@@ -13,7 +13,7 @@ import { realGit, repoTop, type GitRun } from "@ducter/core/src/newtask.ts";
 import { connect, type Conn } from "./client.ts";
 import { plainStyle, type Style } from "./doctor.ts";
 import type { T } from "./i18n.ts";
-import { openDecisions, pickTask } from "./status.ts";
+import { openDecisions, called, pickTask } from "./status.ts";
 import { homeJson, whyUnreached, type Target } from "./home.ts";
 import { thisComputer } from "@ducter/core/src/this-computer.ts";
 
@@ -338,7 +338,7 @@ export async function cmdTail(c: TalkCtx): Promise<number> {
   if (name) {
     const found = pickTask(k.onHand.tasks, name);
     if (!found.length) return k.close(), p(t("tail.none", { name })), 1;
-    if (found.length > 1) return k.close(), p(t("merge.many", { name, titles: found.map((x) => x.title).join(" · ") })), 1;
+    if (found.length > 1) return k.close(), p(t("merge.many", { name, titles: found.map((x) => called(x, t.lang)).join(" · ") })), 1;
     const card = found[0]!;
     stream = `task:${card.taskId}`;
     k.send({ t: "task_history", taskId: card.taskId, limit: 300 });
@@ -422,7 +422,7 @@ export async function cmdOpenTask(c: TalkCtx): Promise<number> {
   try {
     const found = pickTask(k.onHand.tasks, name);
     if (!found.length) return p(t("tail.none", { name })), 1;
-    if (found.length > 1) return p(t("merge.many", { name, titles: found.map((x) => x.title).join(" · ") })), 1;
+    if (found.length > 1) return p(t("merge.many", { name, titles: found.map((x) => called(x, t.lang)).join(" · ") })), 1;
     const card = found[0]!;
     k.send({ t: "open_task", taskId: card.taskId });
     const r = await k.next((f): f is Extract<ServerFrame, { t: "open_result" }> => f.t === "open_result" && f.taskId === card.taskId, 5000);

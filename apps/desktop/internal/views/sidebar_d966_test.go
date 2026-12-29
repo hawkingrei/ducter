@@ -92,7 +92,7 @@ func TestSidebarAutoRows(t *testing.T) {
 			if r.keep == nil {
 				continue
 			}
-			_, right, second, _ := app.sbRowWords(r)
+			_, _, right, second, _ := app.sbRowWords(r)
 			if second != "" {
 				t.Errorf("%s has a second line %q while it asks nothing", r.keep.Title, second)
 			}
@@ -103,7 +103,7 @@ func TestSidebarAutoRows(t *testing.T) {
 	}
 	ask := app.S.OnHand.Keeps[1]
 	ask.Asks = 2
-	if _, _, second, _ := app.sbRowWords(sbItem{keep: &ask}); second != "2 个待你处理" {
+	if _, _, _, second, _ := app.sbRowWords(sbItem{keep: &ask}); second != "2 个待你处理" {
 		t.Fatalf("an asking Auto says so: %q", second)
 	}
 }

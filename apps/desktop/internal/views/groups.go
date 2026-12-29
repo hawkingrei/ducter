@@ -116,7 +116,7 @@ func (a *App) boardGroups(b store.Board) []boardGroup {
 			r := groupRow{part: part, taskID: m.TaskID, key: m.Key, title: m.Title, device: m.Device}
 			if m.TaskID != "" {
 				if t := a.S.Task(m.TaskID); t != nil {
-					r.att, r.title = t.Attention(), t.Title()
+					r.att, r.title = t.Attention(), a.nameWords(t)
 				}
 				if l := laneOf(m.TaskID); l >= 0 {
 					bg.ids[m.TaskID] = true

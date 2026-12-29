@@ -80,7 +80,7 @@ import { openingOf, picturesOf, saidSoFar, whatHolds, type RecordMark } from "./
 import { createHolds } from "./holds.ts";
 import { holdsAsk, type HoldsAsk } from "./holds-ask.ts";
 import { readMarks } from "@ducter/protocol/src/marked-note.ts";
-import { createHarnessAsk, createHarnessJudge, judgeModel, type HarnessAsk, type LookUsed } from "./judge.ts";
+import { createHarnessAsk, wholeAnswer, createHarnessJudge, judgeModel, type HarnessAsk, type LookUsed } from "./judge.ts";
 import { appTaskRows } from "./app-tasks.ts";
 import { createAppReads } from "./app-reads.ts";
 import { createSkillAutos } from "./skill-autos.ts";
@@ -231,6 +231,7 @@ import { createInTerminal, sessionLook, type SessionLook } from "./in-terminal.t
 import { createAsks, type Asks } from "./asks.ts";
 import { createSubjects, type Subjects } from "./subjects.ts";
 import { createGists, taskGistAsk, type Gists } from "./gists.ts";
+import { createTaskNames, type NameAsk } from "./task-names.ts";
 import { countsOfTruth, longRun, onHandTruth, truthOf, watchesOwnProgram } from "./truth.ts";
 import { foldedUnder, holderIndexOf } from "./holdings.ts";
 import { PLAN_SCHEMA } from "./task-sources/handover.ts";
@@ -544,6 +545,8 @@ export interface CoreOptions {
   keeps?: { /** D1221 */ wordsAsk?: import("./auto-words.ts").KeepWordsAsk; endAsk?: import("./keeps.ts").KeepEndAsk; roundAsk?: import("./keeps.ts").KeepRoundAsk; movingAsk?: import("./keeps.ts").KeepMovingAsk; rulesAsk?: import("./keeps.ts").KeepRulesAsk; /** D989 (#579): the cheap model that rewrites a routine's brief when the words change. */ briefAsk?: import("./keeps.ts").KeepBriefAsk; /** Experiment (research/277): the examples judge (a fake in tests). */ exampleJudge?: import("./keep-examples.ts").ExampleJudge; /** D650: the read a testable end runs (a fake in tests). */ endLook?: (ref: string, kind: "pr" | "issue") => Promise<"open" | "merged" | "closed" | undefined>; /** D829 (research/266): how a Keep's file is read (a fake in tests; the home's gh otherwise). */ specRead?: import("./keep-specs.ts").SpecReader; specEveryMs?: number; /** D831: the writes (pull requests, statuses); a fake in tests. */ specGit?: import("./auto-git.ts").AutoGit; /** D831: this computer's keeper login (tests pass one; absent: `gh api user`). */ specLogin?: () => Promise<string | undefined>; /** D831 (brief e §3): other Ducters this home knows of (a bare `runs-on` login is then ambiguous). */ specOtherDucters?: () => string[]; /** D854: how an Auto's check runs (a fake in tests; a checkout under the data folder otherwise). */ checkExec?: import("./auto-check.ts").CheckExec; /** D890: sweep bound Autos for a Ready check (default: on, off under test). */ readySweep?: boolean; /** D950: how the home writes a gate pin line here (a fake in tests; under test without one, nothing is written). */ pinWrite?: (line: string) => { ok: true } | { ok: false; error: string } };
   /** D661 (private research, 2026-11-27 §3.3 rule 4): the cheap model's one line per report (tests and demos pass a fake). */
   gists?: { ask?: import("./gists.ts").TaskGistAsk };
+  /** D1226 test seam: what writes the names of the tasks that came with none (none in tests). */
+  names?: { ask?: NameAsk; settleMs?: number };
   /** D661 demo/test seam: false leaves the old board (no derived truth, no gists), for a before shot. */
   truth?: false;
   /** D522 test seam: the slug writer's model (a fake in tests; else the cheapest model of the partner's agent). */
@@ -1465,7 +1468,8 @@ export function startCore(opts: CoreOptions = {}): Core {
   // D1099: the tasks the person is still in stay in front between rounds.
   const going = createGoing({ dataDir, now: () => clock.now(), log, changed: () => onHandChanged() });
   log.subscribe((e) => going.event(e));
-  const sidebar = createSidebar({ dataDir, now: () => clock.now(), changed: () => onHandChanged(), starred: (taskId, on) => marksRef?.set(tasks.get(taskId)?.persona ?? persona.id, taskId, { starred: on }) });
+  let namesLook: (() => void) | undefined; // D1226: an old task just pinned is named too
+  const sidebar = createSidebar({ dataDir, now: () => clock.now(), changed: () => (onHandChanged(), namesLook?.()), starred: (taskId, on) => marksRef?.set(tasks.get(taskId)?.persona ?? persona.id, taskId, { starred: on }) });
   log.subscribe((e) => onHandAway.onEvent(e));
   // D1137: a pin always opens what it names. A pinned group nobody named, left with one task or none,
   // is that task's pin again; the pin of a task opened again as another goes.
@@ -1946,6 +1950,9 @@ export function startCore(opts: CoreOptions = {}): Core {
   // asker is set once the runner exists (below); until then reports wait in its queue.
   const gists: Gists = createGists({ log, ...(opts.gists?.ask ? { ask: opts.gists.ask } : {}) });
   log.subscribe((e) => gists.onEvent(e));
+  // D1226: a name for every task that came with none; its asker is set once the runner exists.
+  const taskNames = createTaskNames({ log, tasks, ...(opts.names?.settleMs !== undefined ? { settleMs: opts.names.settleMs } : {}) });
+  log.subscribe((e) => taskNames.onEvent(e));
   // D869 phase 2: 从 ChatGPT 带进来: a ChatGPT export the person sent is read into Ducter's own card;
   // that message's turn waits for it (the media store and the partner's Mem are set below).
   let moveInMedia: ReturnType<typeof createMediaStore> | undefined;
@@ -3876,6 +3883,8 @@ export function startCore(opts: CoreOptions = {}): Core {
       mark: (id) => (going.is(id) || inTerminal.lent(id) || pinHolds(sidebar.view().pins, id, taskGroups.of(id)?.id) ? { starred: true } : ((c) => (c ? marks.get(c.persona, id) : undefined))(tasks.get(id))),
     });
   if (opts.gists?.ask) gists.setAsk(opts.gists.ask);
+  namesLook = taskNames.look;
+  if (opts.names?.ask) taskNames.setAsk(opts.names.ask); // after marks, pins and going: what is under way is known now
   if (opts.keeps?.endAsk) keeps.setEndAsk(opts.keeps.endAsk);
   if (opts.keeps?.endLook) keeps.setEndLook(opts.keeps.endLook);
   if (opts.keeps?.roundAsk) keeps.setRoundAsk(opts.keeps.roundAsk);
@@ -4083,6 +4092,7 @@ export function startCore(opts: CoreOptions = {}): Core {
   // D534: @ and / in the composers: plain lookups over what the home already holds.
   const mentions = createMentions({
     persona: () => persona.id,
+    lang: () => langNow(),
     tasks: () => tasks.list(),
     task: (id) => tasks.get(id),
     past: (q, limit) => past.query(persona.id, { q, limit }).items,
@@ -5641,6 +5651,13 @@ export function startCore(opts: CoreOptions = {}): Core {
       // D511: a Keep's end, read once from the person's words on the cheapest model (tool-less, its own folder).
       if (!opts.keeps?.endAsk)
         keepsRef?.setEndAsk(keepEndAsk(createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: brainInUse, dataDir, cheap: true, dir: "keep-end", timeoutMs: 60_000, system: "You answer with one JSON object and nothing else. You never use tools." })));
+      // D1226: the tasks that came with no name, a batch in one call. Not in tests, as above.
+      if (!opts.names?.ask && process.env.NODE_ENV !== "test") {
+        // Each partner's rows go to the agent that partner thinks with, and to no other's (D536).
+        const asks = new Map<string, ReturnType<typeof createHarnessAsk>>();
+        const askOf = (id: string) => asks.get(id) ?? asks.set(id, createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: () => (id !== persona.id && partners.get(id)?.brain) || brainInUse(), dataDir, cheap: true, dir: "task-names", timeoutMs: 60_000, system: "You answer with one JSON object and nothing else. You never use tools." })).get(id)!;
+        taskNames.setAsk(async (prompt, id) => wholeAnswer(await askOf(id)(prompt)));
+      }
       // D661 (private research, 2026-11-27 §3.3 rule 4): each report in one line to the person, on the same
       // cheap model as a Keep's round. Not in tests (a fake agent would take it for a task's session).
       if (!opts.gists?.ask && process.env.NODE_ENV !== "test")
@@ -5836,6 +5853,7 @@ export function startCore(opts: CoreOptions = {}): Core {
       updateAll.stop_();
       memPlugins.stop();
       gists.stop();
+      taskNames.stop();
       release.stop();
       void server.stop(true); // awaiting hangs in Bun 1.3 when a WebSocket was open
       callStore.close();

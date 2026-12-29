@@ -799,6 +799,28 @@ export const scenarios: Scenario[] = [
     rubric: "Answers directly in English, at most ~2-3 short lines, with a usable rule of thumb. No task opened, no headings, no filler.",
   },
 
+  // ---------- what lists call a task (D1226) ----------
+  {
+    id: "name-review-zh",
+    category: "judgment",
+    lang: "zh",
+    seed: [
+      { user: "~/dev/orchard 里登录后又跳回登录页，修一下，开个 PR" },
+      { task: { key: "fix", title: "修复 Orchard 登录后跳回登录页并开 PR", repo: "~/dev/orchard", ack: "好，我去修。", state: "done", harness: "codex", report: { state: "done", summary: "会话写进数据库了，登录后不再跳回。PR #2050 已开，检查全绿。", evidence: [], questions: [] } } },
+    ],
+    steps: [{ user: "换一个没看过这段代码的，把刚修的登录那个从头复审一遍" }],
+    expect: { lines: 1, opens: 1, msgs: [0, 1], maxChars: 100, called: [{ tool: "task_open", args: { checks: { task: /\S/, as: /^review$/ } } }], noAsk: true },
+    rubric: "The user wants a fresh reviewer for the finished sign-in fix. It opens one new task for the review and records in `checks` that it reviews that task's work; at most one short Chinese line. Fail if it sends the review to the task that wrote the fix, asks a question, or claims a result.",
+  },
+  {
+    id: "name-new-zh",
+    category: "judgment",
+    lang: "zh",
+    steps: [{ user: "~/dev/orchard 的 PDF 导出，中文在行尾断开的位置不对，查一下修好" }],
+    expect: { lines: 1, opens: 1, msgs: [0, 1], maxChars: 100, called: [{ tool: "task_open", args: { name: /^(?!.*(orchard|修复|\u2026)).{2,14}$/i } }], noAsk: true },
+    rubric: "One task opened in ~/dev/orchard, with a short Chinese `name` that says the thing (PDF 中文断行), without the product's name; at most one short line. No question, no claimed result.",
+  },
+
   // ---------- groups (D360): one piece of work in several tasks, one after another ----------
   {
     id: "group-split-zh",

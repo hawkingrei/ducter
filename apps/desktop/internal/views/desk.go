@@ -193,7 +193,7 @@ func sameCols(x, y [][]string) bool {
 // deskTabName is a tab's few words.
 func (a *App) deskTabName(id string) string {
 	if x := a.S.Task(id); x != nil {
-		if s := wordCut(shortTitle(x.Title()), 26); s != "" {
+		if s := wordCut(a.nameWords(x), 26); s != "" {
 			return s
 		}
 	}
@@ -439,9 +439,9 @@ func (a *App) pairName(x, y string) string {
 	if p := first.ProjectName(); p != "" && second != nil && second.ProjectName() == p {
 		return p
 	}
-	one, two := shortTitle(first.Title()), ""
+	one, two := shortTitle(first.Name()), ""
 	if second != nil {
-		two = shortTitle(second.Title())
+		two = shortTitle(second.Name())
 	}
 	if one == "" || two == "" {
 		return firstNonEmpty(cutAtWord(one+two, deskNameMax), a.L.T("task.unknown"))
@@ -763,7 +763,7 @@ func (a *App) deskTabOne(c *ui.Context, d *desk, col int, id string, front bool,
 	x := a.S.Task(id)
 	full := a.L.T("task.unknown")
 	if x != nil {
-		full = x.Title()
+		full = x.WholeTitle()
 	}
 	dr := &a.dsk.drag
 	held := dr.on && dr.id == id
