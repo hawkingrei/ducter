@@ -5692,6 +5692,14 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
   with it.
 - **A clock that drifts after the install (D1223).** Your devices could say when a computer's clock and the home's differ, from the times they already exchange. Trigger: a second case like hel's, or two computers whose times disagree in one task.
 
+## Ducter's browser in its container, after D1228
+
+- **A second partner's Chrome over a pipe.** Each Chrome's DevTools port is open to the container's loopback,
+  so a page that broke out of one partner's Chrome could drive another's. Chrome can speak DevTools over a pipe
+  instead (`--remote-debugging-pipe`). *Trigger:* partners leave preview, or the next change to `browser/cdp.ts`.
+- **An older command line in a newer container** says "didn't answer in time, try again": it can't know the
+  key. *Trigger:* somebody meets it (the image holds one command line, its own).
+
 ## Hand-overs between tasks, after D1225
 
 - **Two tasks that write a new file for every answer** are never held: each new file counts as something made. *Trigger:* a pair that
