@@ -55,9 +55,10 @@ jobs:
         working-directory: apps/site
       - run: bun run build:web
       - run: |
-          files=$(git diff --name-only --diff-filter=AM caa642519 HEAD -- '*.test.ts' '*.test.tsx'; ls packages/core/test/channel*.test.ts)
+          files=$(git diff --name-only --diff-filter=AM caa642519 HEAD -- '*.test.ts' '*.test.tsx'; ls packages/core/test/channel*.test.ts packages/runner/test/workbench.test.ts)
+          set +e
           for i in 1 2 3 4 5; do bun test --timeout 20000 --parallel=4 $(echo "$files" | sort -u) >> out.log 2>&1; echo "exit $?" >> out.log; done
-          grep -a "^(fail)\|^exit\|^\[chrome\]" out.log
+          grep -a "^(fail)\|^exit\|^\[chrome\]" out.log; true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
