@@ -36,7 +36,7 @@ test("the first words carry one line listing the partners; a name at the start t
   // The line is in channels.json as said, and the thread is written down with 小家.
   expect(await rec(rig, "telegram")).toMatchObject({ hinted: true, with: { id: "home" } });
   // Quiet for 20 minutes: no silent fall-back; words without a name are still 小家's.
-  clock.advance(20 * 60_000);
+  await rig.later(20 * 60_000);
   tg.says(PERSON, "顺便把水费也加上");
   await waitFor(() => msgsIn(rig!, "channel:home").length === 2);
   log.append({ stream: "channel:home", origin: "partner", kind: "ai_msg", body: { text: "加上了。", replyTo: msgsIn(rig, "channel:home")[1]!.seq } });
@@ -92,7 +92,7 @@ test("with several partners every partner's words lead with its name, the defaul
   log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text: "PR 看过了。", replyTo: d!.seq } });
   // The default's own words carry its name too, or who answers is a guess.
   await waitFor(() => tg.sent("sendMessage").some((m) => m.text === "Ducter：PR 看过了。"));
-  clock.advance(60_000);
+  await rig.later(60_000);
   // Replying to 多比's message goes to 多比, and the thread is with it from then on.
   tg.says(PERSON, "下周目标四次", { reply_to_message: { message_id: tg.idOf("多比：三次") } });
   await waitFor(() => msgsIn(rig!, "channel:dobby").length === 2);
@@ -117,7 +117,7 @@ test("asking for a partner switches the thread by passing the words; it answers 
   log.append({ stream: "channel:dobby", origin: "partner", kind: "ai_msg", body: { text: "在，想聊什么？", replyTo: p.seq } });
   await waitFor(() => tg.sent("sendMessage").some((m) => String(m.text).startsWith("多比：在，想聊什么？")));
   expect((await rec(rig, "telegram")).with?.id).toBe("dobby");
-  clock.advance(20 * 60_000);
+  await rig.later(20 * 60_000);
   tg.says(PERSON, "这周跑了几次步？");
   await waitFor(() => msgsIn(rig!, "channel:dobby").length === 2);
   expect(rig.userMsgs().length).toBe(1); // the first words only; the next ones are 多比's

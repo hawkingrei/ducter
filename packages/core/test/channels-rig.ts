@@ -86,9 +86,12 @@ export function channelRig(o: { quiet?: Quiet | null; openUrl?: string; zh?: boo
     set?.(rig.hub);
     await rig.hub.start();
   };
+  /** Time passes after what was just said: the hub notes when it sent something once the app has shown it. */
+  const later = async (ms: number) => (await rig.hub.idle(), clock.advance(ms));
   const rig = {
     saved,
     restart,
+    later,
     dir: t.dir,
     clock,
     log,

@@ -133,7 +133,7 @@ test("it writes on its own only inside the window: not before their words, not a
   await waitFor(() => rig!.userMsgs().length === 2);
   rig.say("好的。", rig.userMsgs()[1]!.seq);
   await waitFor(() => wx.texts().includes("好的。"));
-  clock.advance(24 * 3600_000);
+  await rig.later(24 * 3600_000);
   const n = wx.texts().length;
   log.append({ stream: "channel", origin: "partner", kind: "finds", body: { noteId: "n3", opening: "早上好。", finds: [{ text: "今天下雨。" }] } as never });
   await new Promise((r) => setTimeout(r, 50));
@@ -178,7 +178,7 @@ test("no buttons there: a question says which words answer it, and a typed 好 d
   // A long job gets no status line there (it couldn't be brought up to date).
   log.append({ stream: "channel", origin: "partner", kind: "ack", body: { jobId: "job_1", text: "我去跑全部测试。", replyTo: u.seq } });
   await waitFor(() => wx.texts().includes("我去跑全部测试。"));
-  clock.advance(61_000);
+  await rig.later(61_000);
   await new Promise((r) => setTimeout(r, 50));
   expect(wx.texts().some((t) => t.startsWith("还在做"))).toBe(false);
 });

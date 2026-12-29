@@ -156,11 +156,17 @@ test("too little room there is said before a byte is sent; silence and a goodbye
   await until(() => to.seen.some((e) => e.at === "lost"));
   expect(to.seen.at(-1)).toMatchObject({ why: "broke_off" });
   expect(to.r.busy()).toBe(false);
-  const second = await channel(to);
-  await second.ready(1);
-  expect(await first.send(file(), meta)).toMatchObject({ error: "broke_off" });
-  await second.bye();
-  expect(to.seen.at(-1)).toEqual({ at: "lost", why: "bye" });
+  expect((await (await channel(to)).ready(1)).ok).toBe(true); // the wait is back
+
+  // With the product's own silence: 60 ms of it is also a slow machine between two lines here.
+  const calm = receiver();
+  const older = await channel(calm);
+  await older.ready(1);
+  const newest = await channel(calm);
+  await newest.ready(1);
+  expect(await older.send(file(), meta)).toMatchObject({ error: "broke_off" });
+  await newest.bye();
+  expect(calm.seen.at(-1)).toEqual({ at: "lost", why: "bye" });
 });
 
 test("an answer that isn't the new one's own is not believed", async () => {
