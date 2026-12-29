@@ -197,6 +197,7 @@ test("A task's result it had only looked something up for is told once the accou
  * the person ends without a word (turn-lives.test.ts holds the same three to random lives).
  */
 const LINES: [string, RegExp][] = [
+  ["reminder", /^It's time: |^到点了：/], // with why it waits, when that wasn't said yet
   ["again", /starting over once|先停下重来一次/],
   ["once", /I'll try once more|过几分钟我再试一次/],
   ["stop", /so I've stopped here|我先停在这里/],
@@ -204,7 +205,6 @@ const LINES: [string, RegExp][] = [
   ["untold", /couldn't tell you about it|我没能讲给你听/],
   ["rest", /anything I left out|没讲到的，点开任务就能看/],
   ["unfinished", /I couldn't finish with|没能办完/],
-  ["reminder", /^A reminder: |^提醒你：/],
   ["group", /asked for me in a group|在群里找过我/],
   ["held", /as soon as it works|and answer then|好了我就接着回你|我过几分钟再试/],
 ];
@@ -240,12 +240,12 @@ const CONTRACT: [Did, "refused" | "out of time" | "died", string[], string[]][] 
   ["looked up", "died", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
   ["acted", "died", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
 ];
-/** What is meant for the person ends as a result does, by its own name; a reminder that would wait for an AI is told and done; an agent's message and a group's are Ducter's own wakes. */
-const inWords = (who: string, cell: string, end: string) => {
+/** What is meant for the person ends as a result does, by its own name; a timer that waits is said to be due, then runs; an agent's message and a group's are Ducter's own wakes. */
+const inWords = (who: string, cell: string) => {
   if (who === "group") return cell.replace("unfinished", "group");
   if (who === "wake" || who === "check" || who === "routine") return cell.replace(/untold|rest/, "unfinished");
   if (who !== "reminder") return cell;
-  return /held|once/.test(cell) ? (end === "died" ? "2 reminder" : "1 reminder") : cell.replace(/untold|rest/, "reminder");
+  return /held|once/.test(cell) ? cell.replace(/held|once/, "reminder").replace("untold", "unfinished") : cell.replace(/untold|rest/, "reminder");
 };
 /** Once the partner spoke, whatever else it did: never run again, and what of it was told is not for code to read: a line true either way. */
 const SPOKE = ["1 words partway", "1 words rest", "1 words unfinished", "1 words"];
@@ -278,7 +278,7 @@ for (const [did, end, always, once] of CONTRACT)
     expect(got).toEqual(
       cells.map(({ who, spoke, twice }) => {
         const col = ["result", "wake", "check", "routine", "reminder"].includes(who) ? 1 : who === "agent" || who === "group" ? 2 : who === "round" ? 3 : 0;
-        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", inWords(who, (spoke ? SPOKE : twice ? always : once)[col]!, end)].join(", ");
+        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", inWords(who, (spoke ? SPOKE : twice ? always : once)[col]!)].join(", ");
       }),
     );
   }, 20_000);
@@ -473,17 +473,56 @@ test("Killed while it waits for money: the reason it was told is not an answer b
   expect(b.said().map(lineOf)).toEqual(["held", "held", "words"]); // twice at worst, and then the answer
 });
 
-test("A reminder due while the AI refuses is told right then and is done, and so is the next one", async () => {
+test("A timer due while the AI refuses is said at once, once, and the partner does what it asks once it can", async () => {
   for (const before of [false, true]) {
-    const w = world({ turn: (s) => fail(s, "Connection error.") });
+    let up = false;
+    const woken: string[] = [];
+    const w = world({ turn: (s) => (up ? (woken.push(s.inputs.at(-1)!), s.say("It is 420 now."), s.end()) : fail(s, "Connection error.")) });
     if (before) await w.ask("hello"), await w.later();
     const said = w.said().length;
-    await w.wake(...timer("Call Mom"));
-    expect(w.said().slice(said)).toEqual([before ? "A reminder: Call Mom." : "提醒你：Call Mom。"]);
-    const ran = w.ran();
-    await w.wake("waiter", { ...timer("Water the plants")[1], waiterId: "w2" });
-    expect(w.said().slice(said + 1)).toEqual([before ? "A reminder: Water the plants." : "提醒你：Water the plants。"]);
-    if (!before) await w.night(), expect(w.ran()).toBe(ran); // nothing of it waits any more
+    await w.wake(...timer("Check the flight price again"));
+    const first = w.said().slice(said);
+    expect(first).toHaveLength(1);
+    // Why it waits goes with it, unless that was said already.
+    if (before) expect(first[0]).toBe("It's time: Check the flight price again.");
+    else expect(first[0]).toMatch(/^到点了：Check the flight price again。连不上 .*好了我就接着回你。$/);
+    await w.wake("waiter", { ...timer("Call Mom")[1], waiterId: "w2" });
+    for (let i = 0; i < 6; i++) await w.later();
+    expect(w.said().slice(said + 1)).toEqual([before ? "It's time: Call Mom." : "到点了：Call Mom。"]);
+    up = true;
+    await w.night();
+    const input = woken.find((x) => x.includes("[timer fired] Check the flight price again"))!;
+    expect(input).toContain("[timer fired] Call Mom");
+    expect(input).toMatch(/\[note\] No AI could answer.*"Check the flight price again"; "Call Mom"/);
+    expect(w.said().at(-1)).toBe("It is 420 now.");
+  }
+});
+
+test("A timer said to be due is not said again after a restart, and its note still goes with it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+  const a = world({ dir, turn: (s) => fail(s, BALANCE) });
+  await a.wake(...timer("Call Mom"));
+  await a.stop();
+  let input = "";
+  const b = world({ dir, core: a.fc, turn: (s) => ((input = s.inputs.at(-1)!), s.end()) });
+  await b.settle();
+  await b.night();
+  expect(b.said().filter((l) => l.includes("Call Mom"))).toHaveLength(1);
+  expect(input).toContain("[note] No AI could answer when this came due");
+});
+
+test("What others do while a turn fails is not this turn's: it runs again", async () => {
+  const mail = { callId: "c1", connectionId: "g", connection: "Gmail", action: "gmail.send_email", op: "write", state: "done", summary: "Sent" };
+  for (const other of [
+    { origin: "partner", persona: "p2", kind: "connection_call", body: mail },
+    { origin: "partner", kind: "connection_call", body: { ...mail, staged: true, decisionId: "d1" } },
+    { origin: "system", kind: "source_write", body: { state: "done", op: "comment", by: "rule", text: "hi", item: { kind: "github", where: "a/b", label: "#7", title: "Fix it", ref: "a/b#7" } } },
+  ]) {
+    let w: ReturnType<typeof world>;
+    w = world({ turn: (s, n) => (n > 1 ? (s.say("At nine."), s.end()) : (w.fc.core.log.append({ stream: "channel", ...other } as never), fail(s, "Connection error."))) });
+    await w.ask("When is my train?");
+    await w.night();
+    expect([w.ran(), ...w.said().map(lineOf)]).toEqual([2, "held", "words"]);
   }
 });
 
@@ -510,7 +549,6 @@ test("A turn carried on after a restart is told everything the cut-off one did o
       put("task:tk2", "task", "connection_call", { ...call, callId: "c4", state: "done", taskId: "tk2", summary: "The task's own mail" });
       put("channel", "partner", "bridge_msg", { direction: "out", messageId: "m1", opId: "o1", to: "Reviewer", text: "Please look at the plan", state: "sent" });
       put("task:tk3", "task", "task_event", { taskId: "tk3", role: "user", from: "partner", conversation: true, text: "Use this one", media: [{ id: "f1", name: "plan.pdf" }] });
-      put("channel", "system", "source_write", { state: "done", op: "comment", by: "rule", text: "On it", item: { kind: "github", where: "a/b", label: "#7", title: "Fix it", ref: "a/b#7" } });
       put("channel", "partner", "memory_noted", { title: "Lina is the landlord" });
       used(s, "mcp__ducter__connection_call");
       a.partner.stop();
@@ -524,8 +562,9 @@ test("A turn carried on after a restart is told everything the cut-off one did o
   await b.settle();
   const note = input.split("\n").find((l) => l.startsWith("[note] Your last turn"))!;
   const [did, unsure] = note.split("It may or may not have done this");
-  for (const x of ["Sent to Lina: running late", "Please look at the plan", "Use this one", "plan.pdf", "On it", "Lina is the landlord"]) expect(did).toContain(x);
+  for (const x of ["Sent to Lina: running late", "Please look at the plan", "Use this one", "plan.pdf", "Lina is the landlord"]) expect(did).toContain(x);
   expect(unsure).toContain("Omar");
+  expect(did).toContain("unless a newer line of theirs asks for it again");
   for (const x of ["Looked for Lina", "The task's own mail"]) expect(note).not.toContain(x);
 });
 

@@ -64,7 +64,7 @@ const W = {
     untoldRest: "说{titles}的时候我停在了半路，没讲到的，点开任务就能看。{why}",
     // A reminder, a routine, a message from an agent: named by its own words.
     untoldThing: "{titles}没能办完。{why}",
-    untoldReminder: "提醒你：{what}。",
+    due: "到点了：{what}。",
     /** What stands between two of these sentences. */
     untoldNext: "",
     // Others who wrote in a group while no AI could answer: who, never their words.
@@ -154,7 +154,7 @@ const W = {
     untoldNews: "There's news on {titles} I couldn't tell you about. Open the task to see it. {why}",
     untoldRest: "I stopped partway while on {titles}. Open the task to see anything I left out. {why}",
     untoldThing: "I couldn't finish with {titles}. {why}",
-    untoldReminder: "A reminder: {what}.",
+    due: "It's time: {what}.",
     untoldNext: " ",
     groupOne: "{a} asked for me in a group, and I haven't answered yet.",
     groupTwo: "{a} and {b} asked for me in a group, and I haven't answered yet.",

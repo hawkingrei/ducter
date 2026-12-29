@@ -4,7 +4,7 @@
 // or a stop under it gives it one more); (3) no line says something untrue about what was told; (4) no hold is said twice without an
 // answer between, a kill, or a message of the person's that found none of theirs waiting; (5) whatever is meant
 // for the person and has to wait has its line at once: a message of theirs its reason, or it joined one that did; a
-// reminder is told itself; for a result or a routine the reason was said since an answer last got through.
+// timer is said to be due, once (twice only over a kill), and the partner is still woken for it once an AI answers; for a result or a routine the reason was said since an answer last got through.
 // DUCTER_LIVES=<first>-<last> runs other seeds.
 import { expect, test } from "bun:test";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -26,11 +26,12 @@ const REFUSED = ['401: {"message":"no","type":"invalid_authentication_error"}', 
 const DID = ["nothing", "thought", "looked up", "acted", "led in", "told one"] as const;
 /** counted: a group's line had them among its others; stopped: a line said its last run stopped; unsure: Ducter was killed around that run, so it may still wait;
  *  since: how many lines there were when it last began to wait; from: at its last run; chain: when it came, or what it joined did. */
-type Item = { kind: "message" | "result" | "routine" | "reminder" | "card" | "group"; name: string; worked: number; may: number; last: boolean; stopped?: boolean; counted?: boolean; unsure?: boolean; since: number; from: number; chain: number };
+type Item = { kind: "message" | "result" | "routine" | "reminder" | "card" | "group"; name: string; worked: number; may: number; last: boolean; stopped?: boolean; counted?: boolean; unsure?: boolean; woken?: boolean; since: number; from: number; chain: number };
 
 const HOLD = /as soon as it works|as soon as it eases|I'll keep trying|try again in a few minutes|I'll try once more|is answering you|好了我就接着回你|我过几分钟再试|过几分钟我再试一次|先用.*答你/;
 const STOPPED = /What I was doing stopped partway|stopped here|停了。|我先停在这里/;
 const OTHERS = /and \d+ others asked|和另外 \d+ 个人/; // a group's line names the first, and counts the rest
+const isDue = (l: string, name: string) => l.includes(`It's time: ${name}`) || l.includes(`到点了：${name}`);
 const UNTOLD = /couldn't tell you about|没能讲给你听/;
 
 async function life(seed: number): Promise<string[]> {
@@ -49,6 +50,7 @@ async function life(seed: number): Promise<string[]> {
   const answers: number[] = [0]; // how many lines there were when an answer got through
   let sick = 0.75;
   const fresh: number[] = []; // how many lines there were when a message of theirs found none waiting, or Ducter was killed
+  const killed: number[] = [];
   const said = () => events.filter((e) => e.kind === "ai_msg" && e.origin === "partner").map((e) => (e.body as Bodies["ai_msg"]).text);
   const fail = (s: FakeSession) => s.emit({ role: "system", text: "turn failed", turnEnd: true, raw: { kind: "turn_ended", outcome: "failed", failure: "unknown", reason: pick(REFUSED) } });
   const theirs = (i: Item) => i.kind === "message" || i.kind === "card";
@@ -63,6 +65,7 @@ async function life(seed: number): Promise<string[]> {
       i.stopped = i.unsure = false;
     }
     if (r() >= sick) {
+      for (const i of mine) i.woken = true;
       if (/^\[system\] You told the user .*\[\[later\]\]/m.test(input)) return s.say("OK"), s.end(), void answers.push(said().length + 1); // it needed no tool: the held line goes out
       story.push(`answers ${mine.map((i) => i.name)}`);
       const text = `Answer to ${mine.map((i) => i.name).join(" and ") || "that"}.`;
@@ -82,7 +85,7 @@ async function life(seed: number): Promise<string[]> {
     if (did === "looked up" || did === "led in") s.emit({ role: "tool", tool: { name: "mcp__ducter__task_read" }, raw: { kind: "tool_call_started" } });
     if (did === "acted") s.emit({ role: "tool", tool: { name: "mcp__ducter__task_send" }, raw: { kind: "tool_call_started" } });
     for (const i of mine) {
-      if (did !== "nothing" || cut) i.worked++;
+      if (did !== "nothing" || cut) i.worked++, (i.woken = true);
       if (i.worked > i.may) bad.push(`${i.name} did something in ${i.worked} runs`);
       if (did === "acted" || did === "led in" || did === "told one" || (did === "looked up" && mine.some(theirs))) i.last = true;
     }
@@ -105,7 +108,7 @@ async function life(seed: number): Promise<string[]> {
       me.dead = true;
       dirs.push(`${dir}k`);
       cpSync(dir, dirs.at(-1)!, { recursive: true });
-      fresh.push(said().length);
+      fresh.push(said().length), killed.push(said().length);
       while (answers.at(-1)! > said().length) answers.pop(); // killed before it was in the Log
       for (const i of items) (i.last = false), i.may++;
       for (const i of running) (i.since = said().length), (i.unsure = true);
@@ -214,10 +217,15 @@ async function life(seed: number): Promise<string[]> {
   const all = said();
   for (const i of items) {
     const named = all.some((l) => l.includes(i.name));
+    if (i.kind === "reminder" && !i.woken) bad.push(`${i.name} was said to be due, and the partner never woken for it`);
     if (!named && !i.counted && !(theirs(i) && i.stopped)) bad.push(`${i.name} ended without a word`);
   }
   all.forEach((l, n) => {
-    if (UNTOLD.test(l)) for (const i of items) if (l.includes(i.name) && all.slice(0, n).some((x) => x.includes(i.name))) bad.push(`"${l}" but ${i.name} was told`);
+    if (UNTOLD.test(l)) for (const i of items) if (i.kind !== "reminder" && l.includes(i.name) && all.slice(0, n).some((x) => x.includes(i.name))) bad.push(`"${l}" but ${i.name} was told`);
+    for (const i of items.filter((x) => x.kind === "reminder" && isDue(l, x.name))) {
+      const first = all.findIndex((x) => isDue(x, i.name));
+      if (first < n && !killed.some((k) => k > first && k <= n)) bad.push(`${i.name} was said to be due twice`);
+    }
     if (!HOLD.test(l)) return;
     const before = all.lastIndexOf(l, n - 1);
     if (n > 0 && before >= 0 && ![...answers, ...fresh].some((a) => a > before && a <= n)) bad.push(`said twice with no answer between: "${l}"`);

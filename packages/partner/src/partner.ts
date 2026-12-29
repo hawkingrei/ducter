@@ -927,19 +927,21 @@ const TOLD_APART = new Set<EventKind>(["ai_msg", "ack", "job_status", "task_open
  * D1224: what the partner did since `from`: what went out as Done for you lists it, what may have (a send whose answer
  * never came), what it handed its tasks, and any other record of its own, whatever its kind. A task's acts are the task's.
  */
-export function doneSince(log: CoreApi["log"], from: number): Did {
+export function doneSince(log: CoreApi["log"], from: number, mine: (e: LogEvent) => boolean = () => true): Did {
   const evs = log.read({ fromSeq: from + 1, limit: 5000 });
   const bySeq = new Map(evs.map((e) => [e.seq, e]));
-  const own = (e: LogEvent) => e.origin === "partner" && (e.body as { by?: unknown }).by !== "task";
-  // Written by core for it (a to-do's comment, a call); never what a task or the person's own tap did.
-  const byCore = (e: LogEvent) => e.origin === "system" && !(e.body as { taskId?: string }).taskId && !["go", "undo", "you", "user"].includes(String((e.body as { by?: unknown }).by));
+  // Its own only: not a task's, another partner's, or what a tap on a card set off.
+  const own = (e: LogEvent) => {
+    const b = e.body as { by?: unknown; staged?: unknown; decisionId?: unknown };
+    return e.origin === "partner" && b.by !== "task" && !b.staged && !b.decisionId && mine(e);
+  };
   const quoted = (x: unknown) => (typeof x === "string" && x.trim() ? ` "${clipLine(redactSecrets(x), 160)}"` : "");
-  const listed = createDid({ log: { ...log, read: (q) => log.read({ ...q, fromSeq: Math.max(q.fromSeq ?? 0, from + 1) }) }, tasks: { get: () => undefined } as unknown as CoreApi["tasks"] });
+  const listed = createDid({ log: { ...log, read: (q) => log.read({ ...q, fromSeq: Math.max(q.fromSeq ?? 0, from + 1) }).filter(own) }, tasks: { get: () => undefined } as unknown as CoreApi["tasks"] });
   const seen = new Set<number>();
   const did: Did = { outside: [], unsure: [], here: [] };
   for (const it of listed.query({ since: new Date(0).toISOString(), before: "9999-01-01T00:00:00.000Z", limit: 60 }).items.reverse()) {
     const e = bySeq.get(Number.parseInt(it.id.slice(1), 10));
-    if (!e || it.kind === "read" || !(own(e) || byCore(e))) continue;
+    if (!e || it.kind === "read") continue;
     seen.add(e.seq);
     (it.unsure ? did.unsure : did.outside).push(`${it.kind} (${it.cal ?? it.step ?? it.sub})${it.to ? ` to ${it.to}` : ""}${it.via ? ` through ${it.via}` : ""}${quoted(it.line)}`);
   }
@@ -956,7 +958,7 @@ export function doneSince(log: CoreApi["log"], from: number): Did {
       if (ways.get(b.opId ?? `${e.seq}`) === e && b.direction === "out" && b.state === "sending") did.unsure.push(`message to ${b.to ?? b.agent ?? "an agent"}${quoted(b.text)}`);
     } else if (e.kind === "task_event") {
       const b = e.body as Bodies["task_event"];
-      if (b.role === "user" && b.from === "partner" && b.conversation) did.here.push(`told task ${b.taskId}${quoted(b.text)}${b.media?.length ? ` with ${b.media.map((m) => m.name ?? "a file").join(", ")}` : ""}`);
+      if (b.role === "user" && b.from === "partner" && b.conversation && mine(e)) did.here.push(`told task ${b.taskId}${quoted(b.text)}${b.media?.length ? ` with ${b.media.map((m) => m.name ?? "a file").join(", ")}` : ""}`);
     } else if (!seen.has(e.seq) && !TOLD_APART.has(e.kind) && e.stream !== "partner") {
       const b = e.body as Record<string, unknown>;
       did.here.push(`${e.kind.replaceAll("_", " ")}${quoted([b.title, b.text, b.what, b.question, b.name, b.id].find((x) => typeof x === "string" && x))}`);
@@ -965,9 +967,9 @@ export function doneSince(log: CoreApi["log"], from: number): Did {
   return did;
 }
 
-export function carriedFrom(log: CoreApi["log"], inflight: Flight): Carried | undefined {
+export function carriedFrom(log: CoreApi["log"], inflight: Flight, mine?: (e: LogEvent) => boolean): Carried | undefined {
   const evs = log.read({ stream: "channel", fromSeq: inflight.from + 1, limit: 2000 });
-  const c: Carried = { flight: inflight, seqs: new Set(inflight.seqs), tasks: [], waits: new Set(), asks: new Map(), said: new Set(), did: doneSince(log, inflight.from), note: "" };
+  const c: Carried = { flight: inflight, seqs: new Set(inflight.seqs), tasks: [], waits: new Set(), asks: new Map(), said: new Set(), did: doneSince(log, inflight.from, mine), note: "" };
   for (const e of evs) {
     if (e.kind === "job_status" && e.origin === "partner") {
       const b = e.body as Bodies["job_status"];
@@ -994,7 +996,7 @@ export function carriedFrom(log: CoreApi["log"], inflight: Flight): Carried | un
   ];
   const unsure = c.did.unsure.length ? ` It may or may not have done this, so look before you do it again: ${c.did.unsure.join("; ")}.` : "";
   if (!done.length && !unsure) return { ...c, note: "" };
-  c.note = `[note] Your last turn on the lines below was cut off before it finished.${done.length ? ` It had already done: ${done.join("; ")}. Don't do those again; do only what is left.` : ""}${unsure}`;
+  c.note = `[note] Your last turn on the lines below was cut off before it finished.${done.length ? ` It had already done: ${done.join("; ")}. Don't do those again, unless a newer line of theirs asks for it again; do only what is left.` : ""}${unsure}`;
   return c;
 }
 
@@ -1218,6 +1220,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   // D312: with more than one partner, only its own tasks and events (a view's are already its own).
   const myTasks = () => (core.mine ? core.tasks.list().filter(core.mine.task) : core.tasks.list());
   const stateFile = join(cwd, "state.json");
+  const ownEvent = (e: LogEvent) => (core.mine ? core.mine.event(e) : e.persona === core.persona.id);
   try {
     mkdirSync(cwd, { recursive: true });
   } catch (err) {
@@ -1341,7 +1344,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   // in the Log (handledSeq), or by name when something newer was done (`late`), and holds them again.
   const deferred: LogEvent[] = [];
   const defer = (es: LogEvent[]) => {
-    deferred.push(...tellReminders(sayHeldBack(es)));
+    const batch = sayHeldBack(es);
+    tellDue(batch);
+    deferred.push(...batch);
     saveState();
   };
   const saveState = () => {
@@ -3170,7 +3175,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     // D669 (#4): 别记这个's undo is Mem's to answer. Hold this turn's input until it has, so the
     // fact under the person's words is the truth and never a guess; every other message resolves at once.
     for (const e of userEvents) await core.takenBackSettled?.(e.seq).catch(() => {});
-    const input = buildInput(batch, fresh, redo?.note);
+    const input = buildInput(batch, fresh, [redo?.note, dueNote(batch)].filter(Boolean).join("\n"));
     contextTokens += estTokens(input);
     // A turn woken only by task questions: its words become each question's words (D129), and
     // anything more is dropped (eval: a second line restated it in 4 of 4 runs).
@@ -3275,7 +3280,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
         // The line a correction round holds back is not this turn's own.
         const wrote = !!turn.pending?.trim() && !(held && turn.pending === held.text);
         // What nobody is waiting on in words runs again after a lookup; the person's own message doesn't.
-        const went = doneSince(core.log, turnFrom); // by the Log too: its tool call may never have reached us
+        const went = doneSince(core.log, turnFrom, ownEvent); // by the Log too: its tool call may never have reached us
         const acted = went.outside.length + went.unsure.length > 0;
         const looked = !said && !wrote && !acted && !awaited(batch) && [...(turn.toolsUsed ?? [])].every((n) => LOOKUP_RE.test(n));
         const partway = !looked && (!!turn.acted || acted || said || wrote);
@@ -3434,10 +3439,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     // already waiting only hears what is new.
     const mine = [...deferred, ...waiting].filter(theirs);
     const first = !!h.waits && mine.length > 0 && !mine.some((e) => toldWaiting.has(e.seq));
-    if (first || core.brainHold!.owed()) {
-      tellUser(heldWords(h), undefined, h.trouble);
-      core.brainHold!.told();
-    }
+    const why = first || core.brainHold!.owed() ? { text: heldWords(h), ...(h.trouble ? { trouble: h.trouble } : {}) } : undefined;
+    if (!(h.waits && tellDue(waiting, why)) && why) tellUser(why.text, undefined, why.trouble);
+    if (why) core.brainHold!.told();
     if (h.waits) for (const e of mine) toldWaiting.add(e.seq);
     if (mine.length) tellGroup();
     saveState();
@@ -3451,26 +3455,32 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     tellUser(said(lang, who.length === 1 ? "groupOne" : who.length === 2 ? "groupTwo" : "groupMany", { a: who[0]!, b: who[1] ?? "", n: who.length - 1 }));
     saveState();
   };
-  /** The person's own reminder: the thing to tell, which needs no AI. */
-  function isReminder(e: LogEvent): boolean {
+  /** A timer that came due: the person's reminder, or something for the partner to do. */
+  function isTimer(e: LogEvent): boolean {
     const w = e.body as Bodies["waiter"];
     return e.kind === "waiter" && w.state === "fired" && (w.kind ?? "timer") === "timer" && !w.check && !w.event && !w.limit && !!w.reason.trim();
   }
-  const reminderWords = (es: LogEvent[], lang: LangTag) => es.map((e) => said(lang, "untoldReminder", { what: redactSecrets((e.body as Bodies["waiter"]).reason).trim().replace(/[.。]+$/, "") }));
-  /** D1224: a reminder that would have to wait for an AI is said now, by code, and done. Gives back the rest. */
-  function tellReminders(batch: LogEvent[]): LogEvent[] {
-    const due = batch.filter(isReminder);
-    if (!due.length) return batch;
+  const dueWords = (es: LogEvent[], lang: LangTag) => es.map((e) => said(lang, "due", { what: redactSecrets((e.body as Bodies["waiter"]).reason).trim().replace(/[.。]+$/, "") }));
+  /**
+   * D1224: a timer that has to wait is said to have come due, once, by code: it may be the person's reminder or work
+   * of the partner's own, which code can't tell, so the partner is still woken for it (`dueNote`). why: what goes with it.
+   */
+  function tellDue(waiting: LogEvent[], why?: { text: string; trouble?: AiTrouble }): boolean {
+    const due = waiting.filter((e) => isTimer(e) && !toldWaiting.has(e.seq));
+    if (!due.length) return false;
     const lang = userLang() ?? NO_WORDS_YET;
-    tellUser(reminderWords(due, lang).join(said(lang, "untoldNext")));
-    for (const e of due) ranOnce.delete(e.seq);
-    handledSeq = Math.max(handledSeq ?? 0, ...due.map((e) => e.seq));
-    return batch.filter((e) => !due.includes(e));
+    tellUser([...dueWords(due, lang), ...(why ? [why.text] : [])].join(said(lang, "untoldNext")), undefined, why?.trouble);
+    for (const e of due) toldWaiting.add(e.seq);
+    return true;
   }
+  const dueNote = (batch: LogEvent[]) => {
+    const told = batch.filter((e) => isTimer(e) && toldWaiting.has(e.seq)).map((e) => `"${clipLine((e.body as Bodies["waiter"]).reason, 160)}"`);
+    return told.length ? `[note] No AI could answer when this came due, so Ducter already told the user that it's time: ${told.join("; ")}. If it asks for work, do it now and tell them what came of it. If it only reminds them of something, they have it: say nothing more about it.` : "";
+  };
   /** Ducter's own business: an agent's message, a task it looks into, a group's chatter it may stay silent on. */
   const OWN_WAKES = new Set<EventKind>(["bridge_msg", "chat_other", "next_step", "owned_news", "keep_stuck"]);
-  /** Meant for the person, who hears at once why it waits. Its own wakes leave the reason owed; a reminder is told itself (`defer`). */
-  const meant = (batch: LogEvent[]) => batch.some((e) => e.seq > 0 && !OWN_WAKES.has(e.kind) && !isReminder(e));
+  /** Meant for the person, who hears at once why it waits. Its own wakes leave the reason owed. */
+  const meant = (batch: LogEvent[]) => batch.some((e) => e.seq > 0 && !OWN_WAKES.has(e.kind));
   const theirs = (e: LogEvent) => e.seq > 0 && (e.kind === "user_msg" || e.kind === "decision_resolved" || e.kind === "web_look");
   /** Someone waits for this turn's words: the person's message, their answer to a card, a web look they asked for. Never a round of Ducter's own (seq below 0). */
   const awaited = (batch: LogEvent[]) => batch.some(theirs);
@@ -3517,9 +3527,9 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     const n = (tries.get(key) ?? 0) + 1;
     tries.set(key, n);
     if (r.now?.waits || (r.now && n >= HOLD_TRIES)) {
-      const rest = tellReminders(batch); // with the turn still known: a line of code's is never taken for its answer
+      tellDue(batch); // with the turn still known: a line of code's is never taken for its answer
       inflight = undefined;
-      return defer(rest);
+      return defer(batch);
     }
     // Another agent answers now (or the hold isn't on what it thinks with: tried again as it is).
     if (n < HOLD_TRIES) {
@@ -3596,8 +3606,10 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
   }
   /** D1224: what a given-up turn leaves untold: a sentence for the tasks, one for the rest, and each reminder itself (bare: nothing but reminders, which need no reason). */
   function untoldLines(events: LogEvent[], spoke: boolean, lang: LangTag): { lines: string[]; bare: boolean } {
-    const reminders = reminderWords(events.filter(isReminder), lang);
-    const about = events.filter((e) => !isReminder(e)).map(aboutWake);
+    // Said to have come due while it waited: what is left to say is that nothing came of it.
+    const due = (e: LogEvent) => isTimer(e) && !toldWaiting.has(e.seq);
+    const reminders = dueWords(events.filter(due), lang);
+    const about = events.filter((e) => !due(e)).map(aboutWake);
     const names = (xs: string[]) => [...new Set(xs)].map((title) => said(lang, "untoldTitle", { title })).join(said(lang, "untoldAnd"));
     const tasks = about.flatMap((a) => (a.task ? [core.tasks.get(a.task)?.title ?? jobs.get(a.task)?.title ?? a.task] : []));
     const things = about.flatMap((a) => (a.what ? [a.what] : []));
@@ -3617,11 +3629,12 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
    * there). Not said again while the last thing the partner said is this line.
    */
   const tellBlind = (batch: LogEvent[]) => {
-    if (!batch.some((e) => e.kind === "user_msg")) return;
+    const asked = batch.some((e) => e.kind === "user_msg");
+    if (!asked && !batch.some(isTimer)) return;
     const line = said(userLang() ?? NO_WORDS_YET, "blind", {});
-    const last = core.log.read({ stream: "channel", kinds: ["ai_msg"], beforeSeq: core.log.head() + 1, limit: 1 }).at(-1);
-    if ((last?.body as Bodies["ai_msg"] | undefined)?.text === line) return;
-    tellUser(line);
+    const last = core.log.read({ stream: "channel", kinds: ["ai_msg"], beforeSeq: core.log.head() + 1, limit: 1 }).at(-1)?.body as Bodies["ai_msg"] | undefined;
+    const known = asked ? last?.text === line : !!last?.text?.endsWith(line) || !!last?.first?.blindLine;
+    if (!tellDue(batch, known ? undefined : { text: line }) && !known) tellUser(line);
   };
   async function drain() {
     const tries = new Map<number, number>();
@@ -9166,7 +9179,7 @@ export function createPartner(core: CoreApi, runner: Runner, opts: PartnerOption
     const cut = new Set(flights.flatMap((x) => x.seqs));
     const todo = triggers.filter((e) => cut.has(e.seq) || !(e.kind === "user_msg" && replied.has(e.seq)));
     const again = todo.map((e) => e.seq).filter((n) => cut.has(n));
-    if (again.length) carried = carriedFrom(core.log, { seqs: again, from: Math.min(...flights.map((x) => x.from)), code: flights.flatMap((x) => x.code ?? []) });
+    if (again.length) carried = carriedFrom(core.log, { seqs: again, from: Math.min(...flights.map((x) => x.from)), code: flights.flatMap((x) => x.code ?? []) }, ownEvent);
     inflight = undefined;
     // All at once, so a cut-off turn runs again as one turn (not one per trigger).
     if (todo.length)

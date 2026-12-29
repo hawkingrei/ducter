@@ -74,6 +74,22 @@ test("nothing to think with: the message is kept, said once, and answered first 
   expect(out[1]).toContain("最好不用排队");
 });
 
+test("nothing to think with: a timer that comes due is said once, with why, and a message after it still hears", async () => {
+  const w = world();
+  const due = () => w.partner.onTrigger(w.fc.core.log.append({ stream: "channel", origin: "system", kind: "waiter", body: { waiterId: "w1", at: "2026-11-21T09:00:00.000Z", reason: "给妈妈打电话", state: "fired" } }));
+  due();
+  await settle(w.partner);
+  expect(partnerSaid(w.fc.events)).toEqual([`${said("zh", "due", { what: "给妈妈打电话" })}${said("zh", "blind")}`]);
+  w.user("周末去哪儿吃饭好？");
+  await settle(w.partner);
+  expect(partnerSaid(w.fc.events).slice(1)).toEqual([said("zh", "blind")]);
+  w.home[1] = { harness: "pi", installed: true, loggedIn: true };
+  w.hold.seen();
+  await settle(w.partner);
+  expect(w.ran.length).toBeGreaterThan(0);
+  expect(partnerSaid(w.fc.events).filter((l) => l.includes("到点了"))).toHaveLength(1);
+});
+
 test("in English, and a home that can think never hears the line", async () => {
   const w = world();
   w.fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "warm up" } });

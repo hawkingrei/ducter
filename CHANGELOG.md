@@ -19,7 +19,8 @@ en: When your partner's AI can't answer, it says why and what to do
 - If Ducter restarts in the middle of an answer, your message is taken up again, and your partner knows what it had already
   done for it. If the AI's own program crashes, it is taken up again too, or, when your partner had already looked something
   up or done something, you are told that it stopped.
-- A reminder that comes due while the AI is down reaches you right then. A routine or a task's result that has to wait says why.
+- When something you set a time for comes due while the AI is down, you are told right then that it's time. If it asked for
+  work, your partner does it once it can. A routine or a task's result that has to wait says why.
 - A backup file made while your partner is working no longer fails because a file changed under it.
 - If work stops partway, you hear that it did and why. When a task's result couldn't be told, one line points to the task.
 

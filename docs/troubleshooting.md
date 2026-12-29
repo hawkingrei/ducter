@@ -33,9 +33,10 @@ The Mac app runs the same check-up by itself when it starts, and shows only what
 
 The line says what went wrong and the one thing to do; **See why** under it shows what the AI
 service itself said, without anything that could be a key or an address. What you sent is kept, and
-answered in order once it works. A reminder that comes due meanwhile reaches you right then. When it
-stops after it already looked something up or did something, it says so and doesn't start over by
-itself: tell it when to carry on.
+answered in order once it works. A reminder that comes due meanwhile reaches you right then ("It's
+time: …"), and if it asked for work, your partner does it once it can. When it stops after it
+already looked something up or did something, it says so and doesn't start over by itself: tell it
+when to carry on.
 
 - **Didn't accept the API key.** Paste a new one in **Settings › Partner**. A key from the same service is used at
   once. A key from another service takes over when no other AI can answer; otherwise it's kept for tasks, and
@@ -56,7 +57,7 @@ itself: tell it when to carry on.
 - **It stopped partway.** Something ended it in the middle: the AI refused, or its program closed. Say
   "carry on" and it takes it up again, or tells you why it still can't.
 - **It couldn't finish with something.** The line names it: ask your partner to take it up again. Your own
-  reminders still reach you, in plain words.
+  reminders still reach you: "It's time: …".
 - **Someone wrote in a group and has no answer yet.** The line says who: ask your partner to answer them.
 - **Signed out.** Sign in again in **Settings › Your devices**.
 
