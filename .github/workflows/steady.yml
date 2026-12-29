@@ -1,0 +1,38 @@
+# Temporary (branch ducter/steady-tests only): the suite many times over, to count what fails by itself.
+name: steady
+on:
+  push:
+    branches: [ducter/steady-tests]
+    paths: [.github/workflows/steady.yml]
+permissions:
+  contents: read
+jobs:
+  whole:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        side: [4]
+        include:
+          - { n: 11, side: 10 }
+          - { n: 12, side: 10 }
+          - { n: 13, side: 10 }
+          - { n: 14, side: 10 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: apps/site
+      - run: bun run build:web
+      - run: bun run test --parallel=${{ matrix.side }} > out.log 2>&1; echo "exit $?" >> out.log; grep -a "^(fail)" out.log | sort -u; tail -8 out.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whole-${{ matrix.n }}-${{ matrix.side }}
+          path: out.log
