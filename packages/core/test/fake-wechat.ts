@@ -29,11 +29,10 @@ export function fakeWechat(o: { token?: string; botId?: string } = {}) {
   const uploadRets: number[] = []; // the next CDN upload HTTP statuses
   const sentIds: string[] = [];
   let qrN = 0;
-  let polls = 0;
-  let wake: (() => void) | undefined;
+  const wakes = new Set<() => void>();
   let stale = false;
   let nextId = 7000000000000000001n; // uint64, beyond a JS number's exact range
-  let buf = 0;
+  let at = 0;
   let configDelayMs = 0;
   let sendDelayMs = 0;
   let downloadDelayMs = 0;
@@ -84,13 +83,15 @@ export function fakeWechat(o: { token?: string; botId?: string } = {}) {
           if (configDelayMs) await new Promise((r) => setTimeout(r, configDelayMs));
           return Response.json({ ret: 0, typing_ticket: "dHlwaW5n" });
         case "getupdates": {
-          const mine = ++polls;
-          if (!msgs.length) await new Promise<void>((r) => ((wake = r), setTimeout(r, 300)));
-          // A poll whose hub has stopped, or that a newer one took over from, takes no message with it.
-          const out = req.signal.aborted || mine !== polls ? [] : msgs.splice(0);
-          if (out.length) buf++;
+          // As WeChat does: a message comes until a poll's cursor says the one that brought it was handled, so a poll
+          // that died with its hub loses nothing. With no cursor, from where the last one stood.
+          const from = Number(/^buf-(\d+)$/.exec(body.get_updates_buf ?? "")?.[1] ?? at);
+          if (from >= msgs.length) await new Promise<void>((r) => (wakes.add(r), setTimeout(r, 300)));
+          if (req.signal.aborted) return Response.json({ ret: 0 });
+          const out = msgs.slice(from);
+          at = msgs.length;
           // message_id goes out as a bare uint64, as WeChat sends it.
-          const json = JSON.stringify({ ret: 0, msgs: out, get_updates_buf: `buf-${buf}`, longpolling_timeout_ms: 35000 }).replace(/"message_id":"(\d+)"/g, '"message_id":$1');
+          const json = JSON.stringify({ ret: 0, msgs: out, get_updates_buf: `buf-${at}`, longpolling_timeout_ms: 35000 }).replace(/"message_id":"(\d+)"/g, '"message_id":$1');
           return raw(json);
         }
         case "sendmessage": {
@@ -112,7 +113,8 @@ export function fakeWechat(o: { token?: string; botId?: string } = {}) {
   const push = (m: any) => {
     const id = String(nextId++);
     msgs.push({ message_id: id, message_type: 1, context_token: `ctx-${nextId}`, ...m });
-    wake?.();
+    for (const w of wakes) w();
+    wakes.clear();
     return id;
   };
 
@@ -221,7 +223,8 @@ export function fakeWechat(o: { token?: string; botId?: string } = {}) {
     },
     goStale() {
       stale = true;
-      wake?.();
+      for (const w of wakes) w();
+      wakes.clear();
     },
     stop: () => server.stop(true),
   };
