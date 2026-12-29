@@ -15,7 +15,9 @@ en: When your partner's AI can't answer, it says why and what to do
   so once and answers the same message. Kimi charges two to two and a half times as much for it. A model you picked stays yours: you
   are told, and you decide.
 - A key pasted or a model picked to fix it answers what was waiting right away.
-- When no answer comes in time, it tries once more and then tells you, instead of trying all night on your account.
+- When no answer comes in time, it tries once more and then tells you. Before, the message could end without a word.
+- If the AI's own program crashes or Ducter restarts in the middle of an answer, your message is no longer lost: it is taken up
+  again. A reminder that comes due while the AI is down still reaches you.
 - If work stops partway, you hear that it did and why. When a task's result couldn't be told, one line points to the task.
 
 **Updates that check themselves**
