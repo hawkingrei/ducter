@@ -6,8 +6,9 @@
 import type { Bodies, HandoffBody, LogEvent } from "@ducter/protocol";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { prIdentity } from "@ducter/protocol/src/owned.ts";
+import { toolPushes } from "@ducter/protocol/src/pushes.ts";
 import { prNumbersIn } from "./decisions.ts";
-import { handsOver, namesPr } from "./hands-over.ts";
+import { handsOver, mayNamePr, namesPr } from "./hands-over.ts";
 
 /** Someone put it on hold: theirs to lift, so the person is asked. */
 export const HOLD = /(^|\/)hold$/i;
@@ -52,31 +53,42 @@ export interface ReviewDeps {
   log: LogStore;
   handoffs: () => HandoffBody[];
   branchOf: (taskId: string) => string | undefined;
+  /** The repository a task's own bare numbers are about; undefined: not known. */
+  repoOf?: (taskId: string) => string | undefined;
 }
 
-/** A command that sends commits, or changes the pull request's branch some other way. */
-const PUSHES = /\bgit\b[^\n|;&]*\b(push|send-pack)\b|\b(gt|jj|git-spice|gs|hub)\b[^\n|;&]*\b(push|submit)\b|\bgh\b[^\n|;&]*\bpr\b[^\n|;&]*\b(create|merge|update-branch)\b|createCommitOnBranch|updatePullRequestBranch|\/git\/refs|\/update-branch\b/;
-const SHELL = /bash|shell|exec|command|terminal/i;
-/** Did it push, by its own record? Undefined: its record holds no work at all, or a command that wasn't kept whole. */
+/** Did it push, by its own record? Undefined: its record holds no work at all, or a command that wasn't kept whole (one from before the runner noted it). */
 function pushed(log: LogStore, id: string): boolean | undefined {
   let known = false;
   let unsure = false;
-  for (const e of log.read({ stream: `task:${id}`, kinds: ["task_event"], text: '"tool"', limit: Number.MAX_SAFE_INTEGER })) {
-    const t = (e.body as Bodies["task_event"]).tool;
-    if (!t) continue;
+  for (const e of log.read({ stream: `task:${id}`, kinds: ["task_event"], limit: Number.MAX_SAFE_INTEGER })) {
+    const b = e.body as Bodies["task_event"];
+    if ((b.raw as { kind?: string } | undefined)?.kind === "sub_pushed") return true; // a subagent of its own did
+    if (!b.tool) continue;
     known = true;
-    const input = typeof t.input === "string" ? t.input : JSON.stringify(t.input ?? "");
-    if (PUSHES.test(input)) return true;
-    // A long command is kept with its end left out: one that uses git or gh may push there.
-    if (SHELL.test(t.name) && /\[truncated \d+ chars\]/.test(input) && /\bg(it|h)\b/.test(input)) unsure = true;
+    const p = toolPushes(b.tool);
+    if (p === "yes") return true;
+    if (p === "cut") unsure = true;
   }
   if (log.read({ stream: "asks", kinds: ["ask_read"], text: id, limit: 500 }).some((e) => ((b) => b.taskId === id && b.done && (b.acts ?? []).some((a) => a === "push_own_branch" || a === "open_pr"))(e.body as Bodies["ask_read"]))) return true;
   return known && !unsure ? false : undefined;
 }
 
+/** What another task than the reviewer says about it as it is now. */
+export interface TaskWords {
+  taskId: string;
+  part: "wrote it, or looks after it" | "was given it" | "spoke of it";
+  /** Each with when it was said, oldest first. */
+  words: { at: string; text: string }[];
+  /** Its silence isn't enough: it was given it to review, or it spoke after the review passed. The reading has to clear it by name. */
+  must: boolean;
+}
+
 export interface Independent extends Reviewed {
   /** How it was given the pull request, in the giver's words. */
   handed: string;
+  /** Every other task's words about the pull request as it is now. */
+  others: TaskWords[];
 }
 
 /**
@@ -84,9 +96,10 @@ export interface Independent extends Reviewed {
  * (a hand-off from another task here, or the brief it was opened with, naming it with its repository); before that it
  * never spoke of it; it never looked after it; it isn't the one whose branch it is or who opened it; it never pushed; and
  * it neither goes on from a task that did nor was gone on from by one. Whether it was given it to review, and whether the
- * review passed, are words: a model reads them.
+ * review passed, are words: a model reads them. With it comes what every other task says of the pull request as it is now
+ * (`since`: when its head was written): the writer's own words, other reviewers', and whoever spoke later.
  */
-export function independentReview(o: ReviewDeps, pr: string, head: string, branch: string, now?: Bodies["report"]): Independent | undefined {
+export function independentReview(o: ReviewDeps, pr: string, head: string, branch: string, now?: Bodies["report"], since?: string): Independent | undefined {
   const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(pr);
   if (!m || !/^[0-9a-f]{40}$/.test(head) || !branch) return undefined;
   const [, repo, n] = m as unknown as [string, string, string];
@@ -122,7 +135,37 @@ export function independentReview(o: ReviewDeps, pr: string, head: string, branc
     const h = given(by);
     if (!h || before(by, h) || wrote(by) || pushed(log, by) !== false || kin(by).some((k) => wrote(k) || before(k, h))) continue;
     const reviews = wordsOnPr(o, by, n, now?.taskId === by ? now : undefined);
-    if (reviews.length) return { by, reviews, handed: h.said };
+    if (reviews.length) return { by, reviews, handed: h.said, others: others(by) };
   }
   return undefined;
+
+  function others(by: string): TaskWords[] {
+    // Every task with a link to it that code knows, and every one that ever named its number.
+    const ids = new Set([...spoke.map(taskOf), ...opened, ...owns.map(taskOf), ...o.handoffs().filter((h) => handsOver(h, repo, n)).flatMap((h) => [h.taskId, h.from.task]).filter((x): x is string => !!x)]);
+    const all = [...ids].flatMap((id) => log.read({ stream: `task:${id}`, kinds: ["report", "checkpoint"], limit: Number.MAX_SAFE_INTEGER, fromSeq: 0 })).sort((a, b) => a.seq - b.seq);
+    const reviewedAt = all.filter((e) => taskOf(e) === by && prNumbersIn(say(e)).includes(n) && named(say(e))).at(-1)?.seq ?? Infinity;
+    // Words are about it as it is now when they name its commit, or came since that was written; GitHub's time not known, since anyone named it.
+    const from = all.find((e) => prNumbersIn(say(e)).includes(n) && named(say(e)))?.seq ?? Infinity;
+    const isNow = (e: LogEvent) => named(say(e)) || (since ? e.ts >= since : e.seq >= from);
+    const out = new Map<string, TaskWords & { last: number }>();
+    const parts = new Map<string, TaskWords["part"] | undefined>();
+    const part = (id: string): TaskWords["part"] | undefined => {
+      if (!parts.has(id)) parts.set(id, opened.has(id) || owns.some((e) => taskOf(e) === id) || o.branchOf(id) === branch ? "wrote it, or looks after it" : given(id) || o.handoffs().some((h) => h.taskId === id && handsOver(h, repo, n)) ? "was given it" : undefined);
+      return parts.get(id);
+    };
+    const add = (id: string, x: { at: string; text: string }, seq: number) => {
+      const p = part(id);
+      const nums = prNumbersIn(x.text);
+      const its = o.repoOf?.(id)?.toLowerCase();
+      // It names it; or a bare number that isn't known to be another repository's; or it is a task of this one, and names no other.
+      if (!namesPr(x.text, repo, n) && !(mayNamePr(x.text, repo, n) && (!!p || !its || its === repo.toLowerCase())) && !(p && !nums.length)) return;
+      const had = out.get(id) ?? { taskId: id, part: p ?? "spoke of it", words: [], must: p === "was given it", last: 0 };
+      had.words.push(x);
+      had.last = seq;
+      out.set(id, had);
+    };
+    for (const e of all) if (taskOf(e) !== by && isNow(e)) add(taskOf(e), { at: e.ts, text: say(e) }, e.seq);
+    if (now && now.taskId !== by) add(now.taskId, { at: "now", text: sayReport(now) }, Infinity);
+    return [...out.values()].map(({ last, ...t }) => ({ ...t, must: t.must || last > reviewedAt }));
+  }
 }

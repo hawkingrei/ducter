@@ -14,16 +14,20 @@ export const some = (...nodes: J[]) => ({ totalCount: nodes.length, nodes });
 export const note = (id: string, body: string, x: J = {}) => ({ id, author: { login: "rin" }, createdAt: "2026-05-04T09:00:00Z", updatedAt: "2026-05-04T09:00:00Z", body, ...x });
 export const file = (text: string, x: J = {}) => ({ text, isTruncated: false, isBinary: false, ...x });
 
-export interface World { repo: J; pull: J; commit: J; way: J; reads: number; comments: number; merges: string[]; posts: string[]; onRead?: (n: number) => void; onPost?: (body: string) => void; dead?: boolean }
+export interface World { patches: J[]; repo: J; pull: J; commit: J; way: J; reads: number; comments: number; merges: string[]; posts: string[]; onRead?: (n: number) => void; onPost?: (body: string) => void; dead?: boolean }
 export const world = (): World => ({
   repo: { nameWithOwner: "acme/board", viewerPermission: "WRITE", defaultBranchRef: { name: "main" }, workflows: { entries: [{ name: "ci.yml", object: file("on: pull_request") }] }, deployments: { nodes: [] }, f0: file("Changes need a review.") },
   pull: {
     title: "Fix the export", body: "Guards against null.", url: URL_, state: "OPEN", isDraft: false, headRefOid: HEAD, headRefName: "fix/a", baseRefName: "main", isCrossRepository: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null,
     author: { login: "me" }, autoMergeRequest: null, mergedBy: null, mergeCommit: null, baseRef: { refUpdateRule: null }, labels: some(), latestOpinionatedReviews: some(), reviewRequests: { totalCount: 0 }, reviews: some(), reviewThreads: some(), comments: some(), timelineItems: { nodes: [] },
+    createdAt: "2026-05-04T08:00:00Z", files: some({ path: "src/export.ts", changeType: "MODIFIED" }), changedFiles: 1, turns: { nodes: [] },
   },
   commit: { oid: HEAD, ...roll("SUCCESS", run1("test")) },
+  patches: [],
   way: hand(), reads: 0, comments: 0, merges: [], posts: [],
 });
+/** A reading that finds nothing open in any other task's words. */
+export const clearAll = (prompt: string) => ({ clear: [...prompt.matchAll(/<task id="(T\d+)"/g)].map((m) => m[1]!) });
 export const merged = (x: J = {}) => ({ author: { login: "me" }, mergedBy: { login: "me", __typename: "User" }, comments: { nodes: [] }, timelineItems: { nodes: [] }, ...x });
 export const hand = (): J => ({ autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => merged()) } });
 export const byBot = (x: J = {}, type = "Bot", bot = "tidy-bot") => merged({ mergedBy: { login: bot, __typename: type }, comments: { nodes: [{ author: { login: "me" }, createdAt: "2026-05-01T10:00:00Z", body: "/lgtm" }] }, timelineItems: { nodes: [{ createdAt: "2026-05-01T10:00:09Z", label: { name: "lgtm" }, actor: { login: bot } }] }, ...x });
@@ -48,8 +52,9 @@ export function gh(w: World, now: () => number): GhRun {
     if (line.includes("defaultBranchRef")) {
       w.onRead?.(++w.reads);
       if (w.dead) return bad;
-      return out({ data: { viewer: { login: "me" }, repository: { ...w.repo, pullRequest: { ...w.pull, commits: { nodes: [{ commit: w.commit }] } } } } });
+      return out({ data: { viewer: { login: "me" }, repository: { ...w.repo, pullRequest: { ...w.pull, every: some({ commit: { message: w.commit.message ?? "Guard the export against null" } }), commits: { nodes: [{ commit: { committedDate: "2026-05-04T09:30:00Z", ...w.commit } }] } } } } });
     }
+    if (line.includes("/pulls/41/files")) return out(w.patches);
     if (line.startsWith("pr merge")) {
       const at = args[args.indexOf("--match-head-commit") + 1]!;
       if (at !== w.pull.headRefOid) return bad;

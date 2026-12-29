@@ -1196,7 +1196,7 @@ export interface SessionSpec {
 export interface HarnessEvent {
   role: "assistant" | "user" | "tool" | "system";
   text?: string;
-  tool?: { name: string; input?: unknown; output?: string; ok?: boolean };
+  tool?: { name: string; input?: unknown; output?: string; ok?: boolean; /** D-PENDING-FIN: it sends commits to GitHub (pushes.ts), read while the call was whole; absent: read it from the input. */ pushes?: boolean };
   thinking?: string[]; // the headings of a stretch of thinking (D127)
   // Totals are the session's running bill. contextTokens is what the context held at the turn's
   // last model call, as the harness reported it (input + cache read + cache write), when it did.

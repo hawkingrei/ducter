@@ -88,7 +88,7 @@ type DidCorrect struct {
 }
 
 // DidFinish (D-PENDING-FIN) is how a pull request Ducter finished ended:
-// merged | approved | going | taken_back | not_taken | newer; Review the
+// merged | posted | approved | closed | other | going | taken_back | not_taken | newer; Review the
 // title of the task whose review it rests on.
 type DidFinish struct {
 	State  string `json:"state"`

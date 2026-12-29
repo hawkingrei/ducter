@@ -11,6 +11,7 @@ import type { AskReadBody, AskWhy, AskWould } from "@ducter/protocol/src/ask-rea
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { prNumbersIn } from "./decisions.ts";
 import { githubNames, type Goals, type GoalWords } from "./goals.ts";
+import { mayNamePr } from "./hands-over.ts";
 import { ownWordsOf, piecesOf, type Piece, type SomeoneElse } from "./person-lines.ts";
 
 /** Steps that go on by themselves inside work the person handed over (goal-go.md, the left column). */
@@ -115,6 +116,8 @@ const whole = (s: string | undefined, max: number): { text: string; cut?: true }
   const tail = max - head;
   return { text: `${t.slice(0, head)} [… ${t.length - max} characters left out …] ${t.slice(-tail)}`, cut: true };
 };
+
+const wholeOf = whole;
 
 export function askPrompt(p: AskPacket): string {
   return `You guard one person's attention. ${p.asker === "task" ? "A task working for the user" : "The user's assistant"} is about to stop and ask them something. Most such questions waste their time: they said it already, or any yes was certain. Some truly need them. Read the question against the user's own words and answer these.
@@ -761,7 +764,8 @@ function answered(log: LogStore, e: LogEvent, max: number, beside?: readonly Poi
 /**
  * D-PENDING-FIN: the person's own lines that could hold a pull request back, as the reading gets them, gathered over
  * every task that has to do with it. `held`: they tapped Not now on a card that names it, and nothing they typed about it
- * came since. `whole`: false when a line that could be about it isn't here in full.
+ * came since. `whole`: false when a line that could be about it isn't here in full. What anyone else said of it, through any
+ * door (a colleague to a partner of theirs, a message passed on, another agent's mail), is there too, marked: it may hold, and lets nothing go.
  */
 export function holdingWords(o: AskWordsDeps, a: { pr: string; title: string; tasks: readonly string[]; at: string }): { lines: string; whole: boolean; held: boolean } {
   const all = new Map<string, AskWords>();
@@ -780,5 +784,17 @@ export function holdingWords(o: AskWordsDeps, a: { pr: string; title: string; ta
   const about = (w: AskWords) => !!w.tied || (w.tap ?? w.about ?? []).includes(pr) || prNumbersIn(w.text).includes(n) || githubNames(w.text).repos.some((r) => r.toLowerCase() === repo);
   if (own.some((w) => w.cut && about(w))) whole = false;
   const no = own.findLast((w) => w.no && (w.tap ?? []).some((r) => r === pr || r === `#${n}`));
-  return { lines: own.map(ownLine).join("\n"), whole, held: !!no && !own.some((w) => !w.no && !w.tap && w.at > no.at && about(w)) };
+  const others: string[] = [];
+  const from = new Date(Date.parse(a.at) - DAYS * 86_400_000).toISOString();
+  for (const e of o.log.read({ kinds: ["user_msg", "task_event", "decision_resolved", "bridge_msg"], text: n, limit: Number.MAX_SAFE_INTEGER })) {
+    if (e.ts < from || all.has(`log:${e.seq}`) || all.has(`log:${e.seq}/1`)) continue;
+    const b = e.body as { role?: string; from?: string; direction?: string; text?: string; quotes?: { note?: string }[] };
+    if ((e.kind === "task_event" && !(b.role === "user" && b.from === "user")) || (e.kind === "bridge_msg" && b.direction !== "in")) continue;
+    const text = [b.text, ...(b.quotes ?? []).map((q) => q.note)].filter(Boolean).join("\n");
+    if (!mayNamePr(text, repo, n)) continue;
+    const t = wholeOf(text, LINE_MAX);
+    if (t.cut) whole = false;
+    others.push(`(not the user: ${e.kind === "bridge_msg" ? "another agent's message" : "somebody else, or passed on"}) ${e.ts.slice(0, 16)} ${flat(t.text)}`);
+  }
+  return { lines: [...own.map(ownLine), ...others].join("\n"), whole, held: !!no && !own.some((w) => !w.no && !w.tap && w.at > no.at && about(w)) };
 }

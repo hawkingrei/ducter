@@ -886,7 +886,7 @@ export interface Bodies {
     text?: string;
     clientId?: string; // a user's task_send carries the client's id (resends are deduped by it)
     media?: MediaRef[]; // D206: pictures sent into the task with the text
-    tool?: { name: string; input?: unknown; output?: string; ok?: boolean };
+    tool?: { name: string; input?: unknown; output?: string; ok?: boolean; /** D-PENDING-FIN: it sends commits to GitHub (pushes.ts), read while the call was whole; absent: read it from the input. */ pushes?: boolean };
     thinking?: string[]; // a stretch of the model's thinking: its headings only, never its text (D127)
     usage?: Usage; // present on turn ends
     raw?: unknown;

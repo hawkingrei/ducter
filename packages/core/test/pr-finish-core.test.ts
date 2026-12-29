@@ -13,7 +13,7 @@ import { AGAIN_MS, SETTLE_MS } from "../src/next-step.ts";
 import type { FinishRead } from "../src/pr-finish.ts";
 import { wordsAlone } from "./ask-words.ts";
 import { tempDir, tick } from "./helpers.ts";
-import { gh, HEAD, PR, roll, run1, URL_, world, type World } from "./pr-finish-world.ts";
+import { botWorld, clearAll, gh, HEAD, PR, roll, run1, URL_, world, type World } from "./pr-finish-world.ts";
 
 const stops: (() => unknown)[] = [];
 afterEach(async () => {
@@ -32,7 +32,7 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
     dataDir: join(t.dir, "data"), port: 0, push: false, batchMs: 5, clock,
     askRead: async (p: string) => wordsAlone(p) ?? { text: JSON.stringify({ acts: ["approve_or_merge_by_hand"], person: null, handed: null, settled: null, held: null, same: null, changed: null, can: "ducter", kind: "merge", way: null, undo: null, outside: false, finding: false, theirs: true, limit: false }) },
     nextAsk: async (f: NextFacts) => (facts.push(f), { steps: [{ who: "person", what: "your yes to merge #41", pr: PR, act: "merge" }] }),
-    prFinish: { gh: gh(w, () => clock.now()), judge: async (p: string) => (prompts.push(p), { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, ...o.judge }) },
+    prFinish: { gh: gh(w, () => clock.now()), judge: async (p: string) => (prompts.push(p), { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, ...clearAll(p), ...o.judge }) },
     work: {
       ownedEveryMs: 24 * 3_600_000,
       exec: async (argv: string[]) => {
@@ -193,4 +193,70 @@ test("a resting task isn't told to ask for a merge that is Ducter's; when it tur
   await rest("Still not merged.", AGAIN_MS);
   expect(h.sent.filter((m) => m.text.includes("needs_input")).map((m) => m.id)).toContain("t1");
   expect(w.merges).toEqual([]);
+});
+
+// What the second independent check found, through the core.
+test("C1 the writer waits for the person's answer about this very pull request: not merged meanwhile", async () => {
+  const h = boot();
+  await h.work(); h.allow();
+  // Any plain question of its own that the reading leaves with the person.
+  h.core.log.append({ stream: "task:t1", origin: "task", kind: "decision", body: { decisionId: "d_q1", taskId: "t1", question: `${PR} drops the old column. Keep it or drop it?`, goLabel: "Drop it", defaultOption: "hold", reversible: false } } as never);
+  await h.flush();
+  h.clock.advance(31_000); await h.flush(120);
+  expect({ open: h.core.decisions.isPending("d_q1"), merges: h.w.merges, seen: h.prompts[0]?.includes("old column") }).toEqual({ open: true, merges: [], seen: true });
+});
+test("C2 two reviewers through the core, one failed it", async () => {
+  const h = boot({ judge: { clear: undefined } });
+  await h.work();
+  h.say("task_open", "bad", { title: "Second review", project: "", place: { kind: "none" }, harness: "codex", brief: `Review ${PR} and change nothing` });
+  h.say("task_event", "bad", { type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41" }, ok: true } });
+  // it spoke first, then the pass, then its finding
+  h.say("report", "bad", { state: "progress", summary: `Reviewed ${PR} at ${HEAD.slice(0, 7)}: must not merge, it deletes rows.`, evidence: [], questions: [] });
+  h.say("task_open", "rev3", { title: "Third", project: "", place: { kind: "none" }, harness: "codex", brief: `Review ${PR} and change nothing` });
+  h.say("task_event", "rev3", { type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41" }, ok: true } });
+  h.say("report", "rev3", { state: "progress", summary: `Reviewed ${PR} at ${HEAD.slice(0, 7)}: passes.`, evidence: [], questions: [] });
+  h.allow();
+  h.clock.advance(31_000); await h.flush(120);
+  expect({ merges: h.w.merges, seen: h.prompts.at(-1)?.includes("deletes rows") }).toEqual({ merges: [], seen: true });
+});
+test("C3 the reading fails once: what the card says, then the next look", async () => {
+  const h = boot({ judge: new Proxy({}, { ownKeys() { throw new Error("no model"); } }) as never });
+  await h.work(); h.allow();
+  const said = await h.ask();
+  expect(h.cards().at(-1)!.question).not.toMatch(/didn't go through|没合成/);
+});
+test("C4 closed without a merge after the /lgtm: Done for you", async () => {
+  const w = botWorld(); const h = boot({ world: w });
+  await h.work(); h.allow();
+  h.clock.advance(31_000); await h.flush(120);
+  h.clock.advance(6 * 60_000); await h.flush(200);
+  h.clock.advance(4 * 60_000); await h.flush(200);
+  w.pull.state = "CLOSED";
+  h.clock.advance(30_000); await h.flush(200);
+  const it = h.core.did.query({}).items.find((x) => x.sub === "approve");
+  expect(it?.finish?.state).not.toBe("approved");
+});
+test("C5 GitHub unread when asked: no card, and Ducter merges it once it can", async () => {
+  const w = world(); w.dead = true;
+  const h = boot({ world: w });
+  await h.work(); h.allow();
+  await h.ask();
+  w.dead = false;
+  h.clock.advance(31_000); await h.flush(200);
+  expect(h.cards()).toHaveLength(1);
+  expect(w.merges).toEqual([HEAD]);
+});
+test("C5 a card that is up already closes when Ducter finishes it after all; a question about it doesn't", async () => {
+  const w = world();
+  w.pull.labels = { totalCount: 1, nodes: [{ name: "hold" }] };
+  const h = boot({ world: w });
+  await h.work();
+  h.allow();
+  await h.ask();
+  const id = h.cards().at(-1)!.decisionId;
+  expect(h.core.decisions.isPending(id)).toBe(true);
+  w.pull.labels = { totalCount: 0, nodes: [] };
+  h.clock.advance(31_000);
+  await h.flush(200);
+  expect([w.merges, h.core.decisions.isPending(id)]).toEqual([[HEAD], false]);
 });

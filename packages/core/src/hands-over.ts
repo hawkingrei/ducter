@@ -8,6 +8,11 @@ export function namesPr(text: string, repo: string, n: string): boolean {
   return new RegExp(`(?<![\\w./-])(?:${owner}/)?${name}#${n}(?!\\d)|github\\.com/${owner}/${name}/pull/${n}(?!\\d)`, "i").test(text);
 }
 
+/** Named, or by a bare number that no other repository's name stands before. */
+export function mayNamePr(text: string, repo: string, n: string): boolean {
+  return namesPr(text, repo, n) || [...text.matchAll(new RegExp(`([\\w./-]*)#${n}(?!\\d)`, "g"))].some((m) => /^(pr|pull|mr|issue)?$/i.test(m[1]!));
+}
+
 /** One hand-off often gives several pull requests; its record's item is only the first. */
 export function handsOver(h: HandoffBody, repo: string, n: string): boolean {
   if (h.item.kind === "pr" && h.item.ref.toLowerCase() === `${repo}#${n}`.toLowerCase()) return true;

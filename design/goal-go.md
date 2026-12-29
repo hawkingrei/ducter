@@ -185,18 +185,28 @@ stand in their words by its whole name (`acme` isn't in `acme-labs`, and `acme/b
 card goes up whose words are code's (`core/src/finish-card.ts`): whose pull requests, where, how, what still asks. Only
 their own tap on that card keeps it, for exactly those owners: no words, no other card, no default, no relayed yes.
 
-**What is checked** (`protocol/src/pr-finish.ts`, `core/src/pr-finish.ts`). One look reads everything about the pull
-request fresh and answers "all of this is true", or why it is the person's. Unknown, cut off, slow or unsure: it asks.
+**What is checked** (`protocol/src/pr-finish.ts`, `core/src/pr-finish.ts`, `core/src/pr-reviewed.ts`). One function puts
+together the whole **file on this pull request**, fresh, from GitHub and from Ducter itself, and answers "all of this is
+true", or why it is the person's. Unknown, cut off or unsure: it asks.
 
 | Who says | What has to be true |
 |---|---|
-| GitHub (code) | opened by the person's account, from the repository itself, into its default branch, where they can write; open, not a draft; no label that says to wait; no changes asked for, no reviewer awaited, no open thread, no review the repository still wants; not set to merge by itself; it can be merged now |
-| GitHub's checks (code) | GitHub's own word on all of them is success, at least one really succeeded, every required one is there. The newest run of each counts, a queued one as the newest; two apps or events with one name are two checks. The one exception: the merging bot's own line that waits only for the approval |
-| the record (code) | another task reviewed this very commit: it was handed this pull request (a hand-off, or the brief it was opened with), never spoke of it before, doesn't look after it, never pushed by its own record, and neither goes on from a task that did nor the other way round. One that carries outside words is no reviewer |
-| the words (a model) | the review passed and changed nothing; nothing the person said may hold it; nobody asks to wait or for a change, in the title, description, labels, reviews, threads or comments; the repository's rules want no named person; merging it neither is a release nor releases or deploys by itself |
+| GitHub (code) | opened by the person's account, from the repository itself, into its default branch, where they can write; open, not a draft; no label that says to wait, no title or commit that says not to merge; no changes asked for, no reviewer awaited, no open thread, no review the repository still wants; not set to merge by itself; it can be merged now |
+| its paths (code) | no workflow, no version, no release file or changelog among them, and the list is whole. A manifest such as `package.json` counts when its version line changed |
+| its checks (code) | GitHub's own word on all of them is success, at least one really succeeded, every required one is there. The newest run of each counts, a queued one as the newest; two apps or events with one name are two checks. One skipped while it was a draft, and not run since, is still to come. The one exception: the status named `tide`, set by the merging bot, when it waits only for the approval |
+| time (code) | it has been as it is for five minutes: its opening, its last push, leaving draft, a new title or base, whichever was last, by GitHub's times and by what Ducter saw. GitHub gives no time for a plain push: the head's commit time and its first check stand for it |
+| the reviewer (code) | another task reviewed this very commit: it was handed this pull request (a hand-off, or the brief it was opened with), never spoke of it before, doesn't look after it, never pushed, and neither goes on from a task that did nor the other way round. One that carries outside words is no reviewer |
+| every other task (code finds, a model reads) | the words, since this commit was written, of every task with a link to it: who wrote it, who was given it, who looks after it, whoever named it. The model clears each by name; one given it to review, or that spoke after the pass, and isn't cleared stops it, whatever else the model says |
+| open questions (code) | none about it waits for the person: then it waits too, however long. The question whether to merge it isn't one |
+| the words (a model) | the review passed; nothing the person or anyone else told Ducter, through any door, may hold it; nobody asks to wait or for a change, in the title, description, labels, commits, reviews, threads or comments; the repository's rules want no named person; merging it neither is a release nor releases or deploys by itself |
 
-Then everything is read a second time. It has to say the very same words and facts, the permission has to stand, and
-the person must have said nothing meanwhile. More on the page than is read, asks: nothing is cut and judged.
+**"Pushed" is read from the command, not from its text** (`protocol/src/pushes.ts`): the git subcommand a shell really runs, in
+any nesting, GitHub's API writes, GitHub's own tools. The runner notes it while the call is whole, before it is cut for the
+Log, and says when a subagent pushed. A long call from before that, cut between commands with git in it, counts as unknown.
+
+Then everything is gathered a second time. It has to say the very same words and facts, the permission has to stand, and
+nobody may have said a word about it meanwhile. More on the page than is read, asks: nothing is cut and judged. When
+GitHub or the reading doesn't answer, it is tried again at once, then every three minutes; after ten minutes it asks.
 
 **How it is finished is read from the repository** (its last 20 merges, and its settings). One account, not the person's,
 merged four in five of them and answered the person's own `/lgtm` with its label on two or more: Ducter posts `/lgtm`.
@@ -204,27 +214,34 @@ The person merged two or more, nobody who merged is a robot (a robot on a person
 nothing by itself there: Ducter merges, pinned to the reviewed commit, never bringing the branch up to date first. Anything
 else, or a merge queue: it asks.
 
-**The window that stays, accepted.** `/lgtm` can't name a commit. Ducter posts it only after seeing the same head for five
-minutes (from its own looks, so a restart waits again), looks right before and right after, and when the head moved, or
-GitHub can't be read, or the person said something in that moment, posts `/lgtm cancel` at once and tells them. A bot that
-merges within those seconds can still take a commit nobody reviewed; that is said too, and one merged although the approval was taken back is said as merged (looked at for ten more
+**After `/lgtm`, until it is merged or closed**, the same file is looked at every 20 seconds, every minute once the bot took it,
+and right after anything is said or asked. Whatever in it now says no takes the approval back at once (`/lgtm cancel`) and the
+person hears why: a push, a failed check, a hold, a finding by any task, a question, their word, the permission taken back.
+What the approval itself changed (the bot's label, line and comments) and a check that runs again don't count. Approved
+there already by the person: Ducter does nothing.
+
+**The window that stays, accepted.** `/lgtm` can't name a commit. Ducter posts it only after seeing it stand still itself for
+five minutes (so a restart waits again), and looks right before and right after. A bot that merges in the seconds before the
+approval is taken back can still take a commit nobody reviewed; that is said too, and one merged although the approval was taken back is said as merged (looked at for ten more
 minutes). The same holds for a comment that
 lands in the last second before a merge.
 
 **Once, and after a stop.** Each act is one id on the `asks` stream: going (written before it goes), then merged, or posted
-and accepted, refused (the bot didn't take it in ten minutes) or taken back. At the next start one left open is settled from
-GitHub alone. One act for one commit, ever. "Approved" is said only once the bot put its label on.
+and accepted, and at last merged by the bot, merged by somebody else, closed, refused (the bot didn't take it in ten minutes) or
+taken back. At the next start one left open is settled from
+GitHub alone. One act for one commit, ever. Done for you and the card say what GitHub says
+happened, never what was meant: "its bot took it" only once the label is on, "merged" only when the bot did it.
 
 **When.** When a task asks for the merge, and every three minutes by itself. What passes by itself (checks running, a push a
 moment ago) makes no card: the task is told Ducter looks again, and hears if it turns out to be the person's, after two hours
-at the latest. Otherwise the card says why it still asks: **你让我收尾自己的 PR，这个还是问你：… / You let me finish your own
+at the latest (an open question about it waits as long as it is open). A card that asks to merge it closes when Ducter finishes it. Otherwise the card says why it still asks: **你让我收尾自己的 PR，这个还是问你：… / You let me finish your own
 pull requests. I still ask about this one because …**. "Ask me first" about any task that has to do with it holds it, also after
 that task ended.
 
 ## What the person sees
 
 - **No card, and nothing at the time.** **Done for you** lists the step, with **你交代过：「…」 / You handed this over: “…”**, **你之前说过行 / You said Go to it before**, **你上次就是这么答的 / Your own answer when asked before** or **做法它自己定的 / Its own choice of method**, and how to take it back: **要改回：… / To undo: …**, or **不合适就说一声，照你说的改 / Not what you wanted? Say so and it gets changed**.
-- **Settings › Partner:** a switch, **在你交代的事里直接做 / Goes ahead inside what you handed over**.
+- **Settings › Partner:** a switch, **在你交代的事里直接做 / Goes ahead inside what you handed over**. While `pr_finish` is kept, its line says those pull requests are merged either way, and that other merges ask.
 - **"先问我" / "ask me first"**, about one task or everything, holds at once and stays until taken back. It
   also stops every kept permission it covers, an Auto's kept mark-ready, the stand-in, and a card whose Go
   would go by itself (its countdown is taken off, and it waits). Only the person ends it, never a task's state. It

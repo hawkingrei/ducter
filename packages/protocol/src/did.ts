@@ -143,7 +143,7 @@ export interface DidItem {
   step?: DidStep;
   /**
    * D-PENDING-FIN, sub merge and approve: a pull request (`to`) Ducter finished on the permission the person kept (`go`,
-   * their words). merged; approved: its repository's bot merges it; going: asked of GitHub, its answer not read yet;
+   * their words). merged; posted: approved, and its repository's bot hasn't answered; approved: the bot took it and hasn't merged it yet; closed: closed without a merge after that; other: merged after that, not by the bot; going: asked of GitHub, its answer not read yet;
    * taken_back: the approval was withdrawn at once; not_taken: the bot didn't take it; newer: merged with a commit
    * nobody reviewed. review: the title of the task whose review it rests on. How to turn it off is said with each.
    */
@@ -162,7 +162,7 @@ export interface DidItem {
 export const DID_STEPS = ["open_pr", "mark_ready", "push_own_branch"] as const;
 export type DidStep = (typeof DID_STEPS)[number];
 
-export type DidFinish = "merged" | "approved" | "going" | "taken_back" | "not_taken" | "newer";
+export type DidFinish = "merged" | "posted" | "approved" | "closed" | "other" | "going" | "taken_back" | "not_taken" | "newer";
 
 export const DID_LINE = 140;
 

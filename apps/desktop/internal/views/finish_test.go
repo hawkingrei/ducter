@@ -74,11 +74,12 @@ func TestFinishOnTheMac(t *testing.T) {
 				Go: &protocol.DidGo{By: "said", Words: said}, Finish: &protocol.DidFinish{State: state, Review: review}}
 		}
 		items := []protocol.DidItem{item("a", "41", "merge", "merged", 50), item("b", "42", "approve", "approved", 40), item("c", "43", "approve", "taken_back", 30),
-			item("d", "44", "approve", "not_taken", 20), item("e", "45", "approve", "newer", 10), item("f", "46", "merge", "going", 5)}
+			item("d", "44", "approve", "not_taken", 20), item("e", "45", "approve", "newer", 10), item("f", "46", "merge", "going", 5),
+			item("g", "48", "approve", "posted", 4), item("h", "49", "approve", "closed", 3), item("i", "50", "approve", "other", 2)}
 		app.OpenDid()
 		app.did.focusField = false
 		app.Receive(didResult(items, items, ""))
-		tt.SetSize(1000, 1500)
+		tt.SetSize(1000, 2100)
 		frames()
 		for _, it := range items {
 			if want := L.T("did.l.finish."+it.Finish.State, it.To); !hasText(tt, want) {
@@ -92,5 +93,62 @@ func TestFinishOnTheMac(t *testing.T) {
 			t.Errorf("%s: a line doesn't say its review or how to stop it: %q", lang, tt.Texts())
 		}
 		shots("did")
+	}
+}
+
+// While they let Ducter finish their own pull requests, the switch for handed-over work says those are
+// merged either way: "merging still asks" would be untrue.
+func TestFinishHandedSwitchLine(t *testing.T) {
+	for _, lang := range []i18n.Lang{i18n.ZH, i18n.EN} {
+		L := i18n.New(lang)
+		for _, kept := range []bool{false, true} {
+			app, _ := iaApp(t, lang)
+			app.OpenPartner()
+			fr := settingsFrame()
+			on := true
+			fr.Settings.HandedGo = &on
+			app.Receive(fr)
+			app.Receive(protocol.ServerFrame{T: "partners", Shown: "default", Partners: d513Partners(lang)})
+			app.Receive(readyFrame())
+			app.Receive(protocol.ServerFrame{T: "first_screen", First: &protocol.FirstScreen{Visit: "returning"}})
+			if kept {
+				app.S.Standing = []protocol.StandingView{{ID: "s", Action: "pr_finish", Orgs: []string{"acme"}, Text: "acme"}}
+			}
+			tt := ui.NewTesterWith(app.View, 1000, 2400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetScale(2)
+			for i := 0; i < 4; i++ {
+				tt.Frame()
+			}
+			if err := tt.Click(L.T("partner.trust.title")); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 3; i++ {
+				tt.Frame()
+			}
+			want, not := L.T("handed.row.line"), L.T("handed.row.line.finish")
+			if kept {
+				want, not = not, want
+			}
+			if !hasText(tt, want) || hasText(tt, not) {
+				t.Errorf("%s kept=%v: the switch's line is wrong: %q", lang, kept, tt.Texts())
+			}
+			if dir := os.Getenv("DUCTER_FINISH_SHOTS"); dir != "" && kept {
+				for _, dark := range []bool{false, true} {
+					tt.SetDark(dark)
+					for i := 0; i < 4; i++ {
+						tt.Frame()
+						tt.Advance(200 * time.Millisecond)
+					}
+					f, err := os.Create(filepath.Join(dir, "mac-handed-1000-"+string(lang)+map[bool]string{true: "-dark"}[dark]+".png"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := png.Encode(f, tt.Image()); err != nil {
+						t.Fatal(err)
+					}
+					f.Close()
+				}
+			}
+		}
 	}
 }

@@ -103,19 +103,20 @@ export const sinceLine = (changed: string, lang: LangTag | undefined) => `${word
 
 /** A yes to these is a yes to finishing the pull request and to nothing else. */
 const FINISH_ACTS = ["approve_or_merge_by_hand", "own_work", "hand_to_own_agent"];
+export const onlyFinishes = (acts: readonly string[]) => acts.includes("approve_or_merge_by_hand") && acts.every((x) => FINISH_ACTS.includes(x));
 /** Said on the card when they let Ducter finish such pull requests and this one isn't one: why it asks all the same. */
 const BECAUSE: Record<"zh" | "en", { line: string; why: Record<FinishWhy, string> }> = {
   zh: { line: "你让我收尾自己的 PR，这个还是问你：{why}。", why: {
-    unread: "GitHub 上没读全", over: "它已经不在开着了", draft: "它是草稿", author: "它不是你开的", fork: "它来自别的仓库", access: "你在那个仓库没有写权限", base: "它不是合进默认分支",
+    unread: "GitHub 试了几次都没读全", unanswered: "复查和评论我试了几次都没读成", renamed: "它的仓库改名了", paths: "它改了工作流、版本号或发版文件", objects: "另一个任务说它还有问题没解决", question: "关于它还有一个问题在等你回答", over: "它已经不在开着了", draft: "它是草稿", author: "它不是你开的", fork: "它来自别的仓库", access: "你在那个仓库没有写权限", base: "它不是合进默认分支",
     hold: "有标签要求先别合", changes: "有人要求修改", awaiting: "还有人没评审", threads: "还有没解决的讨论", review: "仓库要求先有人评审", cut: "上面写的东西太多，我没读全", auto: "它已经设了自动合并", way: "看不准这个仓库是怎么合并的",
-    conflict: "它和目标分支有冲突", failing: "有检查没过", unchecked: "有检查没跑", blocked: "GitHub 不让合", not_reviewed: "当前提交还没有另一个任务独立复查通过", held: "你说过的话可能是要先等等", asks: "有人要求等等或修改", named: "仓库规定要由人来批准",
-    ships: "合并后可能会发版或部署", refused: "仓库的机器人没收下 /lgtm", failed: "没合成", taken_back: "我收回了刚发的 /lgtm", checks: "检查一直没跑完", pushed: "刚有新的提交", moved: "我看的时候它变了", bot: "机器人一直没合",
+    conflict: "它和目标分支有冲突", failing: "有检查没过", unchecked: "有检查没跑", blocked: "GitHub 不让合", not_reviewed: "当前提交还没有另一个任务独立复查通过", held: "你或别人跟我说过的话，可能是要先等等", asks: "有人要求等等或修改", named: "仓库规定要由人来批准",
+    ships: "合并后可能会发版或部署", refused: "仓库的机器人没收下 /lgtm", failed: "我在 GitHub 上没做成", taken_back: "我收回了刚发的 /lgtm", checks: "检查一直没跑完", pushed: "刚有新的提交", moved: "我看的时候它变了", bot: "机器人一直没合",
   } },
   en: { line: "You let me finish your own pull requests. I still ask about this one because {why}.", why: {
-    unread: "I couldn't read all of it on GitHub", over: "it isn't open any more", draft: "it's a draft", author: "you didn't open it", fork: "it comes from another repository", access: "you can't write to that repository", base: "it doesn't go into the default branch",
+    unread: "I tried several times and couldn't read all of it on GitHub", unanswered: "I tried several times and couldn't get its review and comments read", renamed: "its repository was renamed", paths: "it changes a workflow, a version or a release file", objects: "another task says something on it is still open", question: "you still have a question about it to answer", over: "it isn't open any more", draft: "it's a draft", author: "you didn't open it", fork: "it comes from another repository", access: "you can't write to that repository", base: "it doesn't go into the default branch",
     hold: "a label says to hold it", changes: "someone asked for changes", awaiting: "someone hasn't reviewed it yet", threads: "a discussion on it is still open", review: "the repository wants a review first", cut: "there is more written on it than I could read", auto: "it's already set to merge by itself", way: "I can't tell how this repository merges",
-    conflict: "it conflicts with its base branch", failing: "a check failed", unchecked: "a check didn't run", blocked: "GitHub blocks the merge", not_reviewed: "no other task has independently reviewed and passed this commit", held: "something you said may mean to wait", asks: "someone asks to wait or for a change", named: "the repository wants a person to approve it",
-    ships: "merging it may release or deploy something", refused: "the repository's bot didn't take /lgtm", failed: "the merge didn't go through", taken_back: "I took back the /lgtm I had just posted", checks: "its checks still haven't finished", pushed: "it was just pushed to", moved: "it changed while I was looking", bot: "the bot hasn't merged it",
+    conflict: "it conflicts with its base branch", failing: "a check failed", unchecked: "a check didn't run", blocked: "GitHub blocks the merge", not_reviewed: "no other task has independently reviewed and passed this commit", held: "something you or someone else told me may mean to wait", asks: "someone asks to wait or for a change", named: "the repository wants a person to approve it",
+    ships: "merging it may release or deploy something", refused: "the repository's bot didn't take /lgtm", failed: "what I tried on GitHub didn't go through", taken_back: "I took back the /lgtm I had just posted", checks: "its checks still haven't finished", pushed: "it was just pushed to", moved: "it changed while I was looking", bot: "the bot hasn't merged it",
   } },
 };
 
@@ -265,7 +266,7 @@ export function createAskDoor(o: AskDoorDeps): AskDoor {
     // Finishing a reviewed pull request is always the person's, but for the permission they kept: then Ducter does it
     // itself, by its own look at everything (pr-finish.ts); this reading only says the question is that and no more.
     const finish = o.finish?.();
-    if (finish && v.why === "never" && acts.includes("approve_or_merge_by_hand") && acts.every((x) => FINISH_ACTS.includes(x)) && !still()) {
+    if (finish && v.why === "never" && onlyFinishes(acts) && !still()) {
       const prs = prsOf(text, taskId ?? "", r.facts.repos);
       const pr = prs?.length === 1 ? prs[0]! : undefined;
       if (pr && taskId) taking(acts);
@@ -286,7 +287,7 @@ export function createAskDoor(o: AskDoorDeps): AskDoor {
         v = w;
         if (!asks()) {
           if (taskId) finish.tell(pr!, taskId);
-          return { ...out(), said: `Not sent to the user: they let Ducter finish their own reviewed pull requests, and ${pr} is one. It can't go in this minute (its checks are running, it was just pushed to, or its bot has it), so Ducter looks again by itself every few minutes${taskId ? " and tells you if it turns out to be the user's to decide" : ""}. Don't merge or approve it yourself. Go on with the rest; if nothing is left, end your turn.` };
+          return { ...out(), said: `Not sent to the user: they let Ducter finish their own reviewed pull requests, and ${pr} is one. It can't go in this minute (its checks are running, it was just pushed to, its bot has it, the user has a question about it open, or it couldn't be read just now), so Ducter looks again by itself every few minutes${taskId ? " and tells you if it turns out to be the user's to decide" : ""}. Don't merge or approve it yourself. Go on with the rest; if nothing is left, end your turn.` };
         }
       } else if (f) return { ...out(), because: f.why };
     }

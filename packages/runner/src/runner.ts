@@ -17,7 +17,7 @@ import { keepAwake } from "./awake.ts";
 import { RESUME_OPEN_MS, slowOpen } from "./open-wait.ts";
 import { TIDY_DROPPED_MS, TIDY_FINISHED_MS, copyVerdict, taskVerdict, type CopyFacts, type TaskTidyFacts, type TidyPlan, type TidyRow, type TidyVerdict, type TidyWhy, type TidyWindows } from "@ducter/protocol/src/tidy.ts";
 import { codexComputerBrief, computerUseGuard, type BrowserGuardHit, type BrowserOptions, type BrowserSidecar, type BrowserTool, type SidecarInput } from "./browser.ts";
-import { PREVIEW_MAX, preview } from "./normalize.ts";
+import { notedPushes, PREVIEW_MAX, preview } from "./normalize.ts";
 import { diskLow } from "@ducter/protocol/src/room.ts";
 import { copiesNote, type CopiesBack } from "./copy-tidy.ts";
 import { createDiskRoom, diskShortWords, type DiskSeen } from "./disk-room.ts";
@@ -3507,6 +3507,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     }
     if (early === "tool_call_started" || early === "tool_call_title" || early === "tool_call_head") return; // the ended event logs the call
     if (early === "background") return onBackground(t, ev);
+    if (early === "sub_pushed") return void logEvent(t, { role: "system", raw: { kind: "sub_pushed" } });
     // D325: the agent took words in (its own echo): a steer of the person's was read.
     if (early === "input_dropped" && own) inputDropped(t, ev.raw as { reason?: string; message?: string; inputId?: string });
     if (early === "user_echo") {
@@ -3575,7 +3576,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     if (!ev.text && !ev.tool && !ev.turnEnd && !ev.thinking?.length) return; // usage-only or empty
     const raw = ev.turnEnd ? { turnEnd: true, ...(ev.raw as object | undefined) } : undefined;
     const tool = ev.tool
-      ? { ...ev.tool, output: preview(ev.tool.output, PREVIEW_MAX), input: capInput(ev.tool.input) }
+      ? { ...ev.tool, output: preview(ev.tool.output, PREVIEW_MAX), input: capInput(ev.tool.input), ...(ev.tool.pushes === undefined ? notedPushes(ev.tool.name, ev.tool.input) : {}) }
       : undefined;
     const body: Omit<Bodies["task_event"], "taskId"> = { role: ev.role };
     if (ev.text != null) body.text = preview(ev.text, 16 * 1024);

@@ -32,7 +32,7 @@ import { reportMayWake } from "@ducter/protocol/src/report-wake.ts";
 import { outwardOf } from "@ducter/protocol/src/outward.ts";
 import { migrateKeys, readKeys, scrubKeysFromEnv } from "@ducter/protocol/src/keys.ts";
 import { HeldClock, realClock, type Clock } from "./clock.ts";
-import { createDecisions, forwardFrom, plainAsk, readyOnGo, type Decisions } from "./decisions.ts";
+import { createDecisions, forwardFrom, plainAsk, prNumbersIn, readyOnGo, type Decisions } from "./decisions.ts";
 import { createStandIn } from "./stand-in.ts";
 import { createStandInAgent } from "./stand-in-agent.ts";
 import { standInSame, standInSamePrompt } from "@ducter/protocol";
@@ -167,13 +167,13 @@ import { identityIdFor, readMemIdentity } from "./mem-identity.ts";
 import { keepSaidAtOnce, keepSaidOnGo, openSaid, type SaidStore } from "./said.ts";
 import { openStanding, prFirstLine, type StandingStore } from "./standing.ts";
 import { createReadyGo, readyJudge, type ReadyJudge } from "./ready-go.ts";
-import { ASK_READ_MS, createAskDoor, type AskDoor } from "./ask-door.ts";
+import { ASK_READ_MS, createAskDoor, onlyFinishes, type AskDoor } from "./ask-door.ts";
 import { ownWordsOf, personTurn, type SomeoneElse } from "./person-lines.ts";
 import { createStill } from "./still-true.ts";
 import { createFinishCard, type FinishCard } from "./finish-card.ts";
 import { createPrFinish, FINISH_WHY, finishJudge, type FinishJudge, type PrFinish } from "./pr-finish.ts";
 import { independentReview } from "./pr-reviewed.ts";
-import { handsOver } from "./hands-over.ts";
+import { handsOver, mayNamePr } from "./hands-over.ts";
 import { holdingWords } from "./ask-gate.ts";
 import { approvePr, finishFacts, mergeWay, unapprovePr } from "@ducter/protocol/src/pr-finish.ts";
 import { ghRunEnv, realGhRun, type GhRun } from "@ducter/protocol/src/git-login.ts";
@@ -3173,6 +3173,14 @@ export function startCore(opts: CoreOptions = {}): Core {
       ...handoffs.all().filter((h) => handsOver(h, repo, n)).flatMap((h) => [h.taskId, h.from.task]).filter((x): x is string => !!x),
     ])];
   };
+  /** What the person is being asked about it: named, or asked by a task of it that names no other. */
+  const openAbout = (pr: string) => {
+    const [repo, n] = pr.split("#") as [string, string];
+    const its = new Set(tasksOnPr(pr));
+    return decisions.openIds().map((id) => decisions.get(id)).filter((d): d is NonNullable<typeof d> => !!d && (mayNamePr(d.question, repo, n) || (!!d.taskId && its.has(d.taskId) && !prNumbersIn(d.question).length)));
+  };
+  /** A card that asks only whether to merge it, as it was read when it was made. */
+  const asksToFinish = (d: { askRead?: string }) => !!d.askRead && log.read({ stream: "asks", kinds: ["ask_read"], text: d.askRead, limit: 20 }).some((e) => ((b) => b.id === d.askRead && onlyFinishes(b.acts ?? []))(e.body as Bodies["ask_read"]));
   finishRef = createPrFinish({
     log,
     clock: workClock,
@@ -3181,7 +3189,9 @@ export function startCore(opts: CoreOptions = {}): Core {
     used: (id) => void standing.firstUse(id),
     facts: (pr) => finishFacts(pr, finishGh),
     way: (repo) => mergeWay(repo, finishGh),
-    review: (pr, head, branch, now) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask }, pr, head, branch, now),
+    review: (pr, head, branch, now, since) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf }, pr, head, branch, now, since),
+    questions: (pr) => openAbout(pr).filter((d) => !asksToFinish(d)).map((d) => ({ by: d.taskId ? `the task "${tasks.get(d.taskId)?.title ?? d.taskId}"` : "the partner", text: d.question })),
+    finished: (pr) => openAbout(pr).filter(asksToFinish).forEach((d) => decisions.close(d.decisionId)),
     from: (id) => tasks.get(id)?.untrusted?.from ?? [],
     own: (pr, title, by) => holdingWords(askWords, { pr, title, tasks: [...new Set([...tasksOnPr(pr), by])], at: new Date(clock.now()).toISOString() }),
     judge: () => finishJudgeRef,

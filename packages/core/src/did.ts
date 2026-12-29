@@ -407,7 +407,7 @@ export function createDid(d: DidDeps): Did {
 
       for (const [id, { at, b, went }] of finishes) {
         if (!inRange(at) || (b.stage === "none" && !went)) continue; // it never went out
-        const state = b.stage === "taken_back" ? "taken_back" : b.stage === "refused" ? "not_taken" : b.late === "commit" ? "newer" : b.stage === "going" ? "going" : b.stage === "merged" ? "merged" : "approved";
+        const state = b.stage === "taken_back" ? "taken_back" : b.stage === "refused" ? "not_taken" : b.late === "commit" ? "newer" : b.stage === "none" ? (b.why === "closed" ? "closed" : b.why === "other" ? "other" : "not_taken") : b.stage === "going" || b.stage === "posted" || b.stage === "merged" ? b.stage : "approved";
         const title = d.tasks.get(b.review)?.title;
         items.push({ id: `f${id}`, kind: "changed", sub: b.how, at, to: b.pr, who: who(b.review), go: { by: "said", at, words: b.words }, finish: { state, ...(title ? { review: title } : {}) }, taskId: b.review, link: b.ref && /^https:/.test(b.ref) ? b.ref : b.url });
       }

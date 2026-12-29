@@ -129,3 +129,22 @@ test("D1024: a tool call still ends the words before it", () => {
   ];
   expect(out.some((e) => e.role === "assistant" && e.text === "我去开个任务。")).toBe(true);
 });
+
+// D-PENDING-FIN: whether a call sends commits is noted while it is whole, since what is kept of a long one can't tell.
+test("a push is noted from the whole command, before it is cut; a long one that pushes nothing is noted too; a subagent's push is said", () => {
+  const n = new Normalizer(() => undefined);
+  const call = (command: string, x: object = {}) => {
+    n.push({ kind: "tool_call_started", callId: "p", tool: "Bash", ...x });
+    const early = n.push({ kind: "tool_call_input", callId: "p", input: JSON.stringify({ command }), ...x });
+    return [...early, ...n.push({ kind: "tool_call_ended", callId: "p", result: "ok", content: [], ...x })];
+  };
+  const long = `cat > a.test.ts <<'EOF'\n${"x\n".repeat(3000)}EOF\n`;
+  const cut = call(`${long}git push`)[0]!.tool!;
+  expect(cut).toMatchObject({ pushes: true });
+  expect(JSON.stringify(cut.input)).not.toContain("git push");
+  expect(call(`${long}git status`)[0]!.tool).toMatchObject({ pushes: false });
+  expect(call("git push")[0]!.tool).toMatchObject({ pushes: true });
+  expect(call("git status")[0]!.tool!.pushes).toBeUndefined();
+  expect(call("git push", { agentPath: ["sub"] })).toEqual([{ role: "system", raw: { kind: "sub_pushed" } }]);
+  expect(call("git status", { agentPath: ["sub"] })).toEqual([]);
+});
