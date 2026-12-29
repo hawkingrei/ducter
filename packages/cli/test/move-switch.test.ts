@@ -478,12 +478,15 @@ test("from the app, over a slow line that keeps breaking: every page asks one do
   await talk("old", "#soak task t1 where nodone count=600 every=100 slow=0");
   await until("the task takes steps", () => events("old").some((e) => e.includes("t1 step 3")));
   const seen = new Set<string>();
-  const look = (async () => {
-    while (!(await isHome("new").catch(() => false))) {
-      for (const s of ["old", "new"] as const) seen.add(`${s} ${await stage(s).catch(() => "quiet")}`);
-      await Bun.sleep(20);
+  // Each looked at on its own: an answer the one is slow to give, as it stops, hid a stage the other had for a moment.
+  let home = false;
+  const looks = (["old", "new"] as const).map(async (s) => {
+    while (!home) {
+      seen.add(`${s} ${await stage(s).catch(() => "quiet")}`);
+      if (s === "new") home = await isHome("new").catch(() => false);
+      await Bun.sleep(5);
     }
-  })();
+  });
   const v = await door("old", { do: "go", address: w2.address, code: w2.code });
   expect(v).toEqual({ leaving: { at: "finishing", running: ["soak t1"] } });
   await door("old", { do: "go_now" });
@@ -491,7 +494,7 @@ test("from the app, over a slow line that keeps breaking: every page asks one do
   // Stopped in the middle, it goes on where its folder is, by itself.
   await until("the task goes on", () => turns("new", "t1").length === 2);
   expect(new Set(turns("new", "t1").map((x) => x.replace(/^turn \d+ in /, ""))).size).toBe(1);
-  await look;
+  await Promise.all(looks);
   for (const s of ["old sending", "new receiving", "old gone", "new starting"]) expect([...seen]).toContain(s);
   expect(line.cuts()).toBeGreaterThan(1);
   expect((await door("new")).arriving).toMatchObject({ at: "arrived", from: expect.any(String) });

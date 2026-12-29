@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bodies, LogEvent } from "../../protocol/src/index.ts";
 import { buildSystemPrompt, createPartner, findPaths, resolvePlace, type PlaceFs } from "../src/index.ts";
+import { until } from "../../../scripts/test/wait.ts";
 import { FakeClock, fakeCore, fakeRunner, type Script } from "./fakes.ts";
 import { activityObject } from "../src/partner.ts";
 
@@ -471,12 +472,12 @@ describe("turn loop", () => {
     await p1.idle();
     hang = true;
     p1.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "second" } }));
-    await Bun.sleep(5);
+    await until("the second turn to begin", () => fr.sessions.some((x) => x.inputs.some((t) => t.includes("[user] second"))));
     // Restart: a new partner over the same Log and data dir.
     hang = false;
     const fc2 = { ...fc.core, mcp: fakeCore(clock, dir).core.mcp };
     const p2 = createPartner(fc2, fr.runner, { now: clock.now, onError: () => {} });
-    await Bun.sleep(5);
+    await until("the second message's answer", () => fc.events.filter((e) => e.kind === "ai_msg").length >= 2);
     await p2.idle();
     const last = fr.sessions.at(-1)!;
     expect(last.inputs.at(-1)).toContain("[user] second");
@@ -520,19 +521,19 @@ describe("restart mid-turn with two messages in one turn (soak regression)", () 
     fr.bindCards(fc.cards);
     const p1 = createPartner(fc.core, fr.runner, { now: clock.now, onError: () => {}, settleMs: 0 });
     p1.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "X" } }));
-    await Bun.sleep(5);
+    await until("the first turn to begin", () => fr.sessions[0]?.inputs.length);
     hang = true;
     p1.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "A" } }));
     p1.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "B" } }));
     release();
-    await Bun.sleep(50);
+    await until("A's task to be opened", () => fr.opened.length);
     expect(fr.opened.map((o) => o.title)).toEqual(["A"]);
     hang = false;
     const tools2 = fakeCore(clock, dir);
     call = tools2.callTool;
     const fc2 = { ...fc.core, mcp: tools2.core.mcp };
     const p2 = createPartner(fc2, fr.runner, { now: clock.now, onError: () => {}, settleMs: 0 });
-    await Bun.sleep(20);
+    await until("the cut turn to run again", () => fr.sessions.at(-1)!.inputs.at(-1)?.includes('opened task t1 "A"'));
     await p2.idle();
     expect(fr.opened.map((o) => o.title)).toEqual(["A"]);
     // B, cut off with it, is not lost: the turn runs again, told what already happened.
@@ -571,12 +572,12 @@ describe("restart inside task_open (soak regression)", () => {
     };
     const p1 = createPartner(fc.core, fr.runner, { now: clock.now, onError: () => {}, settleMs: 0 });
     p1.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "fix it" } }));
-    await Bun.sleep(60);
+    await until("the task's open to be written down", () => fc.events.some((e) => e.kind === "task_open"));
     die = false;
     const tools2 = fakeCore(clock, dir);
     call = tools2.callTool;
     const p2 = createPartner({ ...fc.core, mcp: tools2.core.mcp }, fr.runner, { now: clock.now, onError: () => {}, settleMs: 0 });
-    await Bun.sleep(30);
+    await until("the task to be handed back", () => fc.events.some((e) => e.kind === "job_status"));
     await p2.idle();
     expect(fr.opened).toHaveLength(0); // never through the real openTask: t9 was handed back
     const acks = fc.events.filter((e) => e.kind === "ack");

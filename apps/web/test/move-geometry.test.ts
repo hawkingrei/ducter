@@ -2,13 +2,12 @@
 // title and what is first under it stand at the same height in every state, nothing runs past the
 // column, no line ends on one character alone, an ordinary address and the code keep one line, and
 // everything to press is 44 px. A rule elsewhere in app.css can break any of these unseen.
-import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { keepClauses } from "../src/format.ts";
 import { arriveWords } from "../src/i18n-arrive.ts";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 // The app's own fonts, so a line wraps the same on every computer.
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8").replace(/url\("((?:fonts\/)?[\w-]+\.woff2?)"\)/g, (_, f) => `url("file://${join(import.meta.dir, "../static", f)}")`);
@@ -68,31 +67,17 @@ document.getElementById("result").textContent = JSON.stringify({ bad, tops, font
 });
 </script></body></html>`;
 
-const browser = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => p && existsSync(p));
-(browser ? test : test.skip)("the frame stands still from state to state, and everything fits (rendered in Chrome)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ducter-move-geometry-"));
-  try {
-    writeFileSync(join(dir, "move.html"), html);
-    const run = spawnSync(
-      browser!,
-      ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, "profile")}`, "--virtual-time-budget=2000", "--window-size=500,900", "--dump-dom", `file://${join(dir, "move.html")}`],
-      { encoding: "utf8", timeout: 30_000, maxBuffer: 32 * 1024 * 1024 },
-    );
-    const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(run.stdout ?? "");
-    if (!m) throw new Error(`Chrome drew no result (status ${run.status}): ${run.stderr?.slice(-800)}`);
-    const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { bad: string[]; tops: Record<string, (number | null)[]>; fonts: number };
-    expect(got.fonts).toBe(3);
-    expect(Object.keys(got.tops)).toHaveLength(PHONES.length);
-    expect(got.bad).toEqual([]);
-    // One height for the figure and the title, whatever the state, the language or the width.
-    expect(new Set(Object.values(got.tops).map((t) => t.slice(0, 2).join())).size).toBe(1);
-    // While it goes, the bar, its line, the note and the stop keep theirs too.
-    for (const at of ["390 zh", "390 en"]) {
-      const going = Object.entries(got.tops).filter(([id, t]) => id.startsWith(at) && t[2] !== null);
-      expect(going).toHaveLength(4);
-      expect({ at, rows: new Set(going.map(([, t]) => t.join())).size }).toEqual({ at, rows: 1 });
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+rendered("the frame stands still from state to state, and everything fits (rendered in Chrome)", async () => {
+  const got = await drawn<{ bad: string[]; tops: Record<string, (number | null)[]>; fonts: number }>(html, { width: 500, height: 900 });
+  expect(got.fonts).toBe(3);
+  expect(Object.keys(got.tops)).toHaveLength(PHONES.length);
+  expect(got.bad).toEqual([]);
+  // One height for the figure and the title, whatever the state, the language or the width.
+  expect(new Set(Object.values(got.tops).map((t) => t.slice(0, 2).join())).size).toBe(1);
+  // While it goes, the bar, its line, the note and the stop keep theirs too.
+  for (const at of ["390 zh", "390 en"]) {
+    const going = Object.entries(got.tops).filter(([id, t]) => id.startsWith(at) && t[2] !== null);
+    expect(going).toHaveLength(4);
+    expect({ at, rows: new Set(going.map(([, t]) => t.join())).size }).toEqual({ at, rows: 1 });
   }
 });

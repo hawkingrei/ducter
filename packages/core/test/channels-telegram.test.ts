@@ -274,7 +274,7 @@ test("a long job gets one status line after a minute, edited in place; the resul
   log.append({ stream: "channel", origin: "partner", kind: "ack", body: { jobId: "job_1", text: "我去跑全部测试。", replyTo: u.seq } });
   await waitFor(() => tg.sent("sendMessage").some((m) => m.text === "我去跑全部测试。"));
   log.append({ stream: "channel", origin: "partner", kind: "job_status", body: { jobId: "job_1", text: "跑全部测试", state: "running", taskId: "t1" } });
-  clock.advance(61_000);
+  await rig.later(61_000);
   const status = await waitFor(() => tg.calls.find((c) => c.method === "sendMessage" && c.body.text === "还在做：跑全部测试…"));
   expect(status.body.disable_notification).toBe(true);
   log.append({ stream: "channel", origin: "partner", kind: "job_status", body: { jobId: "job_1", text: "跑全部测试", state: "done", taskId: "t1" } });
@@ -292,7 +292,7 @@ test("with notifications off, nothing Ducter starts itself goes to the chat app;
   rig.setOff(true);
   rig.say("在。", u.seq);
   await waitFor(() => tg.sent("sendMessage").some((m) => m.text === "在。"));
-  clock.advance(20 * 60_000);
+  await rig.later(20 * 60_000);
   const before = tg.sent("sendMessage").length;
   const id = (rig.ask({ question: "顺便清理一下缓存？", goLabel: "清理" }).body as { decisionId: string }).decisionId;
   rig.say("昨天那个做完了。", u.seq);
@@ -312,7 +312,7 @@ test("an ack followed by a partner reply without starting a task cancels the sti
   await waitFor(() => tg.sent("sendMessage").some((m) => m.text === "我去查。"));
   rig.say("暂时没有能打开网页的 AI，先没法开始。", u.seq);
   await waitFor(() => tg.sent("sendMessage").some((m) => m.text === "暂时没有能打开网页的 AI，先没法开始。"));
-  clock.advance(61_000);
+  await rig.later(61_000);
   await new Promise((r) => setTimeout(r, 50));
   expect(tg.sent("sendMessage").some((m) => m.text.startsWith("还在做"))).toBe(false);
 });

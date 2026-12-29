@@ -6,11 +6,11 @@
 //   card's last line keeps the rows' one left edge; a state row's quiet 查看 stays beside its words.
 // - Import: an app not on this computer says so, never a question nobody can answer.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { rowApp } from "../src/accounts.tsx";
 import { TABLES } from "../src/i18n.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const src = (f: string) => readFileSync(join(import.meta.dir, "../src", f), "utf8");
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
@@ -83,16 +83,8 @@ describe("Import: an app that isn't here", () => {
 });
 
 describe("Settings on a phone, rendered in Chrome", () => {
-  test("a choice stays in its card, the last line keeps the rows' edge, 查看 stays beside (320 and 390)", async () => {
-    const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"].find((p) => existsSync(p));
-    if (!CHROME) return;
-    const { launchChrome } = await import("../../../packages/core/src/browser/chrome.ts");
-    const { connectCdp } = await import("../../../packages/core/src/browser/cdp.ts");
-    const chrome = await launchChrome({ chrome: CHROME, profileDir: mkdtempSync(join(tmpdir(), "settings-sweep-")), extra: ["--no-sandbox", "--disable-gpu"] });
-    const conn = (await connectCdp(chrome.wsUrl))!;
-    try {
-      const { targetId } = await conn.send("Target.createTarget", { url: "about:blank" });
-      const { sessionId } = await conn.send("Target.attachToTarget", { targetId, flatten: true });
+  rendered("a choice stays in its card, the last line keeps the rows' edge, 查看 stays beside (320 and 390)", () =>
+    withChrome(async (tab) => {
       // The shape the panes draw (GHead, GRow with Seg, GFoot; Memory's act-under row), with the
       // real stylesheet.
       const html = `<div class="set-page pushed"><section class="set">
@@ -106,8 +98,8 @@ describe("Settings on a phone, rendered in Chrome", () => {
           <div class="chat-row act-under" id="all"><span class="grow"><b>所有记忆都在 Nowledge Mem 里</b></span><button class="btn text sm" id="see">查看</button></div>
         </div></section></div>`;
       for (const w of [320, 390]) {
-        await conn.send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
-        const r = await conn.send(
+        await tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+        const r = await tab.send(
           "Runtime.evaluate",
           {
             returnByValue: true,
@@ -119,7 +111,6 @@ describe("Settings on a phone, rendered in Chrome", () => {
               const all = document.querySelector('#all .grow').getBoundingClientRect(), see = b('see');
               return { inLeft: seg.left - card.left, inRight: card.right - seg.right, edge: Math.round(note - words), beside: Math.abs((see.top + see.bottom) / 2 - (all.top + all.bottom) / 2) < 12 && see.left > all.left }; })()`,
           },
-          sessionId,
         );
         const v = r.result.value as { inLeft: number; inRight: number; edge: number; beside: boolean };
         expect(v.inLeft, `${w}: the choice's left inset`).toBeGreaterThan(0);
@@ -128,9 +119,5 @@ describe("Settings on a phone, rendered in Chrome", () => {
         expect(v.edge, `${w}: the last line on the rows' edge`).toBe(0);
         expect(v.beside, `${w}: 查看 beside its words`).toBe(true);
       }
-    } finally {
-      conn.close();
-      chrome.proc.kill();
-    }
-  }, 60000);
+    }));
 });

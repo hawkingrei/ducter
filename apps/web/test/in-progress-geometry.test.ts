@@ -1,10 +1,10 @@
 // D1122, D1154: 进行中 / In progress under the real app.css, in headless Chrome: a sidebar row's title and
 // time never touch and its words keep one line on the title's edge (256 at 1000, 288 at 1366 and 1400);
 // and on a phone one quiet line holds the arrangement and Find's glyph, and Find open takes the line's place.
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { CHROME, rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 const chev = '<svg width="12" height="12" viewBox="0 0 12 12" class="chev-g"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>';
@@ -26,7 +26,7 @@ rows:[...document.querySelectorAll(".sb-row")].map((e)=>({row:r(e),t:r(e.querySe
 lines:[...document.querySelectorAll(".strip-row")].map(r),targets:[...document.querySelectorAll(".strip-row .btn,.strip-row .icon-btn")].map(r),find:document.querySelector(".strip-row .find")&&r(document.querySelector(".strip-row .find"))}}</script></body></html>`;
 
 describe.skipIf(!CHROME)("进行中's rows, and Find's room", () => {
-  test("a title and its time never touch, the words keep one line on its edge; Find has its room on a phone", async () => {
+  rendered("a title and its time never touch, the words keep one line on its edge; Find has its room on a phone", async () => {
     await withChrome(async (tab) => {
       for (const zh of [false, true])
         for (const [w, pane] of [[256, false], [288, false], [320, true], [390, true], [744, true]] as const) {
@@ -48,5 +48,5 @@ describe.skipIf(!CHROME)("进行中's rows, and Find's room", () => {
           }
         }
     });
-  }, 90_000);
+  });
 });

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 // The web client's headless-Chrome probe: Chrome's own debugger port, a page read once it is there.
-import { CHROME, withChrome } from "../../web/test/chrome-probe.ts";
+import { CHROME, rendered, withChrome } from "../../web/test/chrome-probe.ts";
 
 const SITE = join(import.meta.dir, "..");
 const DIST = join(SITE, "dist");
@@ -56,7 +56,7 @@ describe.skipIf(!ready)("the Mac CPU pick on /download and /start", () => {
     expect(download).not.toContain("function leadWith");
   });
 
-  test("Intel leads on both pages; Apple silicon leads on both; unknown keeps both", async () => {
+  rendered("Intel leads on both pages; Apple silicon leads on both; unknown keeps both", async () => {
     // A build that couldn't reach the release (offline, rate-limited) has no Mac download at all,
     // only the releases link; there is nothing to order, so the pick is not under test there.
     if (!["download.html", "start.html"].every((p) => readFileSync(join(DIST, p), "utf8").includes('data-arch="arm"'))) return;
@@ -103,5 +103,5 @@ describe.skipIf(!ready)("the Mac CPU pick on /download and /start", () => {
     } finally {
       server.stop(true);
     }
-  }, 90_000);
+  });
 });

@@ -1,10 +1,10 @@
 // D663: 找设置 / Find a setting laid out under the real app.css in headless Chrome at 390 (a finger)
 // and 1180: the field under the title at least 44 tall under a finger, full-width found rows at
 // least 44 tall, the value never past the card, the pane its own line, nothing past the sheet.
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -60,8 +60,7 @@ window.__audit = (touch) => {
 };
 </script></body></html>`;
 
-test("the field, the found rows and the calm line hold at 390 and 1180 (D663)", async () => {
-  if (!CHROME) return;
+rendered("the field, the found rows and the calm line hold at 390 and 1180 (D663)", async () => {
   await withChrome(async (tab) => {
     for (const w of [390, 1180]) {
       const touch = w < 700;
@@ -72,4 +71,4 @@ test("the field, the found rows and the calm line hold at 390 and 1180 (D663)", 
       expect(bad, `${w}px: ${bad?.join("; ")}`).toEqual([]);
     }
   });
-}, 60000);
+});

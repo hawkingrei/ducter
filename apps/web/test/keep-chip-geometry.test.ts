@@ -3,10 +3,10 @@
 // .tag clips by construction (max-width of its container, ellipsis); the sheet's own chips wrap.
 // Rendered under the real app.css in headless Chrome at 1000, 1180 and 1400, zh and en, with the
 // real-length end sentence, and every chip on the page checked against its column's box.
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -122,8 +122,7 @@ window.__keepChips = () => {
 </script></body></html>`;
 
 describe("Keep chips stay in their column (tapnow)", () => {
-  test("every head and sheet chip at 1000, 1180 and 1400, zh and en", async () => {
-    if (!CHROME) return;
+  rendered("every head and sheet chip at 1000, 1180 and 1400, zh and en", async () => {
     await withChrome(async (tab) => {
       for (const w of [1000, 1180, 1400]) {
         for (const lang of ["zh", "en"] as const) {
@@ -134,5 +133,5 @@ describe("Keep chips stay in their column (tapnow)", () => {
         }
       }
     });
-  }, 60000);
+  });
 });

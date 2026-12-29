@@ -2,10 +2,10 @@
 // the whole row the act, 正在聊 and its chevron at the trailing edge), and 更多 has one left edge —
 // a row with no art starts on the card's text edge, and inside an opened row the note and lists
 // start on the row title's edge. Rendered under the real app.css in headless Chrome at 390 and 1180.
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -69,24 +69,20 @@ window.__partnerGeometry = () => {
 };
 </script></body></html>`;
 
-if (!CHROME) {
-  test.skip("the partner rows and More keep one geometry (no Chrome or Chromium here)", () => {});
-} else {
-  describe("the partner rows and More keep one geometry, at 390 and 1180", () => {
-    test("each partner row is one normal row; More's rows and opened blocks share one x", async () => {
-      await withChrome(async (tab) => {
-        for (const w of [390, 1180]) {
-          await tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 700, screenWidth: w, screenHeight: 900 });
-          await tab.show(probe(w), "__partnerGeometry");
-          const v = await tab.probe<{ heights: number[]; addHeight: number; title: number; plain: number; note: number; own: number; asks: number }>("window.__partnerGeometry()");
-          for (const h of v.heights) expect(Math.abs(h - v.addHeight), `${w}px: a partner row is a normal row (${h} vs ${v.addHeight})`).toBeLessThanOrEqual(1);
-          const near = (name: string, x: number) => expect(Math.abs(x - v.title), `${w}px: ${name} at ${x}, the title at ${v.title}`).toBeLessThanOrEqual(1);
-          near("a row with no art", v.plain);
-          near("More's note", v.note);
-          near("自己就做", v.own);
-          near("先问你", v.asks);
-        }
-      });
-    }, 60000);
+describe("the partner rows and More keep one geometry, at 390 and 1180", () => {
+  rendered("each partner row is one normal row; More's rows and opened blocks share one x", async () => {
+    await withChrome(async (tab) => {
+      for (const w of [390, 1180]) {
+        await tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 700, screenWidth: w, screenHeight: 900 });
+        await tab.show(probe(w), "__partnerGeometry");
+        const v = await tab.probe<{ heights: number[]; addHeight: number; title: number; plain: number; note: number; own: number; asks: number }>("window.__partnerGeometry()");
+        for (const h of v.heights) expect(Math.abs(h - v.addHeight), `${w}px: a partner row is a normal row (${h} vs ${v.addHeight})`).toBeLessThanOrEqual(1);
+        const near = (name: string, x: number) => expect(Math.abs(x - v.title), `${w}px: ${name} at ${x}, the title at ${v.title}`).toBeLessThanOrEqual(1);
+        near("a row with no art", v.plain);
+        near("More's note", v.note);
+        near("自己就做", v.own);
+        near("先问你", v.asks);
+      }
+    });
   });
-}
+});

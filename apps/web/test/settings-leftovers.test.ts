@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TABLES } from "../src/i18n.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const macI18n = (f: string) => readFileSync(join(import.meta.dir, "../../desktop/internal/i18n", f), "utf8");
 /** One key's words in a Mac table (`zhX` or `enX`), as Go writes them. */
@@ -105,35 +106,21 @@ describe("a refused move, in the screens' language", () => {
     }
   });
 
-  test("rendered narrow in Chrome, the name stays on one line (zh and en)", async () => {
-    const { existsSync, mkdtempSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"].find((p) => existsSync(p));
-    if (!CHROME) return;
-    const { launchChrome } = await import("../../../packages/core/src/browser/chrome.ts");
-    const { connectCdp } = await import("../../../packages/core/src/browser/cdp.ts");
-    const { strings } = await import("../src/i18n.ts");
-    const { moveRefusedWords } = await import("../src/move-refused.ts");
-    const chrome = await launchChrome({ chrome: CHROME, profileDir: mkdtempSync(join(tmpdir(), "move-name-")), extra: ["--no-sandbox", "--disable-gpu"] });
-    const conn = (await connectCdp(chrome.wsUrl))!;
-    try {
-      const { targetId } = await conn.send("Target.createTarget", { url: "about:blank" });
-      const { sessionId } = await conn.send("Target.attachToTarget", { targetId, flatten: true });
+  rendered("rendered narrow in Chrome, the name stays on one line (zh and en)", () =>
+    withChrome(async (tab) => {
+      const { strings } = await import("../src/i18n.ts");
+      const { moveRefusedWords } = await import("../src/move-refused.ts");
       for (const lang of ["zh", "en"] as const) {
         const L = strings(lang);
         const text = L.t("who.failed", moveRefusedWords(L, { why: "no_origin", to: "haswell", from: "MacBook Pro M3" }));
         // Every width from 160 to 520: the name's words share one line box.
-        const split = await conn.send("Runtime.evaluate", {
+        const split = await tab.send("Runtime.evaluate", {
           returnByValue: true,
           expression: `(() => { const out = []; for (let w = 160; w <= 520; w += 4) { const p = document.createElement('p'); p.style.cssText = 'width:' + w + 'px;font:700 13px system-ui;margin:0'; p.textContent = ${JSON.stringify(text)}; document.body.replaceChildren(p); const t = p.firstChild; const at = t.data.indexOf('MacBook'); const r = document.createRange(); r.setStart(t, at); r.setEnd(t, at + 'MacBook Pro M3'.length); if (r.getClientRects().length > 1 && new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(w); } return out; })()`,
-        }, sessionId);
+        });
         expect(split.result.value, `${lang}: widths where the name splits`).toEqual([]);
       }
-    } finally {
-      conn.close();
-      chrome.proc.kill();
-    }
-  }, 60000);
+    }));
 
   test("the app says a refusal by its code, and keeps the message only without one", () => {
     const src = readFileSync(join(import.meta.dir, "../src/app.ts"), "utf8");
