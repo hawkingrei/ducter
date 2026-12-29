@@ -139,7 +139,7 @@ const own = async (add: (b: ReturnType<typeof boot>) => void, tasks = ["t1", "re
   // Every message they typed is there with every line of it, one said again and again once; or its row says how much is left out.
   const rows = r.lines.split("\n");
   const typed = b.log.read({ kinds: ["user_msg", "task_event"], limit: 5000 }).filter((e) => e.origin === "user").map((e) => (e.body as J).text as string);
-  const bad = typed.filter((t) => { const [head, ...rest] = [...new Set(t.split("\n").map((l) => l.trim()).filter(Boolean))]; const row = rows.find((x) => x.includes(head!.slice(0, 60))); return !row || !(row.includes("left out") || rest.every((l) => row.includes(l))); });
+  const bad = typed.filter((t) => { const [head, ...rest] = [...new Set(t.split("\n").map((l) => l.trim()).filter(Boolean))]; const row = rows.find((x) => x.includes(head!.slice(0, 60))); return !row || !(row.includes("characters left out") || rest.every((l) => row.includes(l))); });
   return { whole: !bad.length && r.lines.length < 260_000, held: r.held };
 };
 const msg = (b: ReturnType<typeof boot>, text: string) => void b.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text } } as never);
@@ -147,5 +147,6 @@ const inTask = (b: ReturnType<typeof boot>, id: string, text: string) => void b.
 test("nothing said", async () => expect(await own(() => {})).toEqual({ whole: true, held: false }));
 test("a few days of ordinary words", async () => expect(await own((b) => { for (let i = 0; i < 300; i++) msg(b, `看一下首页的间距 ${i}，再看看按钮的颜色对不对，不对就改一改`); })).toEqual({ whole: true, held: false }));
 test("six pasted logs about other work since the task began", async () => expect(await own((b) => { for (let i = 0; i < 6; i++) msg(b, `为什么报错 ${i}\n${"at foo (bar.ts:1:1)\n".repeat(560)}`); })).toEqual({ whole: true, held: false }));
+test("forty pasted logs, every line its own: each cut one says so", async () => expect(await own((b) => { for (let i = 0; i < 40; i++) msg(b, `为什么报错 ${i}。\n${Array.from({ length: 300 }, (_, k) => `at foo${i} (bar.ts:${k}:1)`).join("\n")}`); })).toEqual({ whole: true, held: false }));
 test("450 lines typed into other tasks since", async () => expect(await own((b) => { open(b.say as Say, "o", "Other work"); for (let i = 0; i < 450; i++) inTask(b, "o", `继续 ${i}`); })).toEqual({ whole: true, held: false }));
 test("one long paste into the very task (a 30k log to fix from)", async () => expect(await own((b) => inTask(b, "t1", `修这个\n${"at foo (bar.ts:1:1)\n".repeat(1500)}`))).toEqual({ whole: true, held: false }));

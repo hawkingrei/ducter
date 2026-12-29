@@ -114,7 +114,7 @@ test("a hold in the middle of a long message, among a week's pasted logs, stays 
   user(b, `${"几件事。首页的间距再看看。".repeat(300)}\n${PR} 先别合，等周五。\n${"按钮的颜色也不对。".repeat(300)}`);
   const r = await own(b);
   expect(r.lines).toContain("先别合，等周五");
-  expect([r.lines.length < 260_000, /left out/.test(r.lines), r.cut]).toEqual([true, true, undefined]);
+  expect([r.lines.length < 260_000, r.lines.split("\n").filter((l) => l.includes("为什么报错")).every((l) => l.includes("characters left out")), r.cut]).toEqual([true, true, undefined]);
 });
 test("more of their words than fit one reading: asked, not guessed", async () => {
   expect(await boot({ own: () => ({ lines: "x", held: false, cut: true }) }).take()).toEqual({ why: "cut" });
