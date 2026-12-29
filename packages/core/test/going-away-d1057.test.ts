@@ -15,7 +15,8 @@ test("goingAway reaches a greeted client before the home stops", async () => {
   const t = tempDir();
   const core = startCore({ dataDir: t.dir, port: 0, batchMs: 5, platform: "linux", deviceProbes: { cua: async () => undefined, native: async () => undefined, harnesses: async () => [], kind: async () => "server" } });
   stops.push(t.cleanup, () => core.stop());
-  core.setPartner({ onTrigger: () => {} });
+  let stopped = 0;
+  core.setPartner({ onTrigger: () => {}, stop: () => void stopped++ });
   const frames: ServerFrame[] = [];
   const ws = new WebSocket(`ws://127.0.0.1:${core.port}/ws`);
   ws.onmessage = (m) => frames.push(JSON.parse(String(m.data)));
@@ -33,4 +34,5 @@ test("goingAway reaches a greeted client before the home stops", async () => {
   core.goingAway?.();
   await until((f) => f.t === "going_away");
   expect(frames.find((f) => f.t === "going_away")).toEqual({ t: "going_away", why: "restart" });
+  expect(stopped).toBe(1); // D1224: before its agent ends with the home
 });

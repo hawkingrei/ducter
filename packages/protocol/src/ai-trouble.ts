@@ -107,7 +107,7 @@ function shown(s: unknown, model?: string): string | undefined {
     .replace(AFTER_KEY, (all, word: string) => word + all.slice(word.length).replace(/=\S+/g, "=…").replace(/[!-~]{4,}/g, (r) => (secretLike(r) ? "…" : r)))
     .replace(/\S+@\S+/g, "…")
     .replace(/[a-z]{20,}/gi, "…")
-    .replace(/[\w+/=~*•-]{12,}/g, (r) => (/[a-z]/i.test(r) && /\d/.test(r) && !kept(r, model) ? "…" : r))
+    .replace(/[\w+/=~*\u2022-]{12,}/g, (r) => (/[a-z]/i.test(r) && /\d/.test(r) && !kept(r, model) ? "…" : r))
     .trim();
   if (!/\p{Script=Han}{4}|[a-z]{2,}\W+[a-z]{2,}/iu.test(t)) return undefined;
   return t.length > DETAIL_MAX ? `${t.slice(0, DETAIL_MAX - 1)}…` : t;

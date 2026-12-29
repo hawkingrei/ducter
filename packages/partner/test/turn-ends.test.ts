@@ -1,7 +1,7 @@
 // D1224 (#980): how a turn without its answer ended, judged in one place: no answer at all, one that took
 // too long, one that stopped partway, and what the person hears of each, once.
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { cpSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBrainHold } from "../../core/src/brain-hold.ts";
@@ -18,6 +18,8 @@ afterEach(async () => {
 
 const fail = (s: FakeSession, reason: string, extra: object = {}) => s.emit({ role: "system", text: "turn failed", turnEnd: true, raw: { kind: "turn_ended", outcome: "failed", failure: "unknown", reason, ...extra } });
 const think = (s: FakeSession) => s.emit({ role: "assistant", thinking: ["Weighing the plan"] } as never);
+/** Its agent's process ends under the turn: no turn end, the stream just stops. */
+const die = (s: FakeSession) => (s.emit({ role: "system", text: "harness exited", raw: { kind: "exited" } }), s.q.end());
 const KEY = '401: {"message":"no","type":"invalid_authentication_error"}';
 const BALANCE = '429: {"message":"no","type":"exceeded_current_quota_error"}';
 
@@ -30,7 +32,7 @@ function world(o: { turn: (s: FakeSession, n: number) => unknown; brain?: { harn
   fc.core.settings = { get: () => ({ brain, memory: true }) } as unknown as typeof fc.core.settings;
   const hold = createBrainHold({ log: fc.core.log, clock, base: () => brain.harness, home: () => (o.home ?? [brain.harness]).map((harness) => ({ harness, loggedIn: true })) });
   fc.core.brainHold = hold;
-  const partner = createPartner(fc.core, fr.runner, { now: () => clock.now(), persistState: !!o.dir, prewarm: false, settleMs: 0, turnTimeoutMs: o.patience ?? 30, onError: () => {}, memory: fakeMemory().memory, bridge: null });
+  const partner = createPartner(fc.core, fr.runner, { now: () => clock.now(), persistState: !!o.dir, prewarm: false, settleMs: 0, goneMs: 5, turnTimeoutMs: o.patience ?? 30, onError: () => {}, memory: fakeMemory().memory, bridge: null });
   const stop = async () => (await partner.close(), hold.stop());
   stops.push(stop);
   const settle = async () => {
@@ -38,7 +40,7 @@ function world(o: { turn: (s: FakeSession, n: number) => unknown; brain?: { harn
   };
   const said = () => fc.events.filter((e) => e.kind === "ai_msg" && e.origin === "partner").map((e) => (e.body as Bodies["ai_msg"]).text);
   return {
-    fc, hold, stop, settle, said, ran: () => ran, trigger: partner.onTrigger,
+    fc, hold, stop, partner, clock, settle, said, ran: () => ran, trigger: partner.onTrigger,
     ask: async (text: string) => (partner.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text } })), settle()),
     /** A task's result, with nobody's message beside it. */
     report: async () => {
@@ -199,8 +201,10 @@ const LINES: [string, RegExp][] = [
   ["partway", /stopped partway|做到一半停了/],
   ["untold", /couldn't tell you about it|我没能讲给你听/],
   ["rest", /anything I left out|没讲到的，点开任务就能看/],
-  ["unfinished", /I couldn't finish with|这件事我没能办完/],
-  ["held", /as soon as it works|好了我就接着回你/],
+  ["unfinished", /I couldn't finish with|没能办完/],
+  ["reminder", /^A reminder: |^提醒你：/],
+  ["group", /asked for me in a group|在群里找过我/],
+  ["held", /as soon as it works|and answer then|好了我就接着回你|我过几分钟再试/],
 ];
 const lineOf = (t: string) => LINES.find(([, re]) => re.test(t))?.[0] ?? "words";
 const WHO = {
@@ -209,11 +213,15 @@ const WHO = {
   look: (w: ReturnType<typeof world>) => w.wake("web_look", { lookId: "l1", question: "When does it open?", state: "found", answer: "At nine.", replyTo: 1 }),
   result: (w: ReturnType<typeof world>) => w.report(),
   wake: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "expired", reason: "The shop's reply", taskId: "tk9" }),
+  reminder: (w: ReturnType<typeof world>) => w.wake(...timer("Call Mom")),
+  group: (w: ReturnType<typeof world>) => w.wake(...inGroup("Ann")),
   round: (w: ReturnType<typeof world>) => w.ask("2+2, please"), // its first turn answers; the round after it is what fails
 };
+const timer = (reason: string) => ["waiter", { waiterId: "w1", at: "2026-12-29T01:00:00.000Z", reason, state: "fired" }] as const;
+const inGroup = (who: string) => ["chat_other", { kind: "slack", chat: "C1", who, text: "@Ducter the secret numbers, please", messageId: `m-${who}` }] as const;
 type Did = "nothing" | "thought" | "looked up" | "acted";
 /** [what it did, how it ended]: [always failing: person's, result, another wake, Ducter's own round], [failing once: the same]. */
-const CONTRACT: [Did, "refused" | "out of time", string[], string[]][] = [
+const CONTRACT: [Did, "refused" | "out of time" | "died", string[], string[]][] = [
   ["nothing", "refused", ["many held", "many held", "many", "1"], ["2 held words", "2 held words", "2 words", "1"]],
   ["nothing", "out of time", ["2 once stop", "2 untold", "2 unfinished", "1"], ["2 once words", "2 words", "2 words", "1"]],
   ["thought", "refused", ["2 held partway", "2 untold", "2 unfinished", "1"], ["2 held words", "2 words", "2 words", "1"]],
@@ -222,12 +230,18 @@ const CONTRACT: [Did, "refused" | "out of time", string[], string[]][] = [
   ["looked up", "out of time", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
   ["acted", "refused", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
   ["acted", "out of time", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
+  ["nothing", "died", ["many held", "many held", "many", "1"], ["2 words", "2 words", "2 words", "1"]],
+  ["thought", "died", ["2 partway", "2 untold", "2 unfinished", "1"], ["2 words", "2 words", "2 words", "1"]],
+  ["looked up", "died", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
+  ["acted", "died", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
 ];
+/** A reminder and a group's message end as any other wake does, each in its own words. */
+const inWords = (who: string, cell: string) => (who === "reminder" || who === "group" ? cell.replace("unfinished", who) : cell);
 /** Once the partner spoke, whatever else it did: never run again, and what of it was told is not for code to read: a line true either way. */
 const SPOKE = ["1 words partway", "1 words rest", "1 words unfinished", "1 words"];
 
 for (const [did, end, always, once] of CONTRACT)
-  test(`The contract: a turn that did ${did === "nothing" ? "nothing yet" : did} and was ${end === "refused" ? "refused" : "cut for time"}`, async () => {
+  test(`The contract: a turn that did ${did === "nothing" ? "nothing yet" : did} and ${end === "died" ? "whose agent died" : `was ${end === "refused" ? "refused" : "cut for time"}`}`, async () => {
     const cells = Object.keys(WHO).flatMap((who) => [false, true].flatMap((spoke) => (spoke && did === "nothing" ? [] : [false, true].map((twice) => ({ who: who as keyof typeof WHO, spoke, twice })))));
     const got = await Promise.all(
       cells.map(async ({ who, spoke, twice }) => {
@@ -242,6 +256,7 @@ for (const [did, end, always, once] of CONTRACT)
             if (did === "looked up") used(s, "mcp__ducter__task_read");
             if (did === "acted") used(s, "mcp__ducter__task_send");
             if (end === "refused") fail(s, BALANCE);
+            if (end === "died") die(s);
           },
         });
         await WHO[who](w);
@@ -252,8 +267,8 @@ for (const [did, end, always, once] of CONTRACT)
     );
     expect(got).toEqual(
       cells.map(({ who, spoke, twice }) => {
-        const col = who === "result" ? 1 : who === "wake" ? 2 : who === "round" ? 3 : 0;
-        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", (spoke ? SPOKE : twice ? always : once)[col]].join(", ");
+        const col = who === "result" ? 1 : who === "wake" || who === "reminder" || who === "group" ? 2 : who === "round" ? 3 : 0;
+        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", inWords(who, (spoke ? SPOKE : twice ? always : once)[col]!)].join(", ");
       }),
     );
   }, 20_000);
@@ -280,8 +295,6 @@ test("A result's one more run is counted over a restart, whatever stopped the fi
   expect(b.said().map(lineOf)).toEqual(["untold"]);
 });
 
-const timer = (reason: string) => ["waiter", { waiterId: "w1", at: "2026-12-29T01:00:00.000Z", reason, state: "fired" }] as const;
-
 test("A hold only a reminder met is told to the person's next message, hours, tries and a restart later", async () => {
   for (const restart of [false, true]) {
     const dir = restart ? mkdtempSync(join(tmpdir(), "ducter-turn-ends-")) : undefined;
@@ -298,12 +311,12 @@ test("A hold only a reminder met is told to the person's next message, hours, tr
   }
 });
 
-test("A reminder given up is named by its own reason", async () => {
+test("A reminder that couldn't be told is told", async () => {
   const w = world({ turn: (s) => (think(s), fail(s, "Connection error.")) });
   await w.wake(...timer("Call Mom"));
   await w.night();
   expect(w.ran()).toBe(2);
-  expect(w.said()).toEqual(["「Call Mom」，这件事我没能办完。连不上 Kimi（月之暗面）。看看运行 Ducter 的电脑能不能上网。"]);
+  expect(w.said()).toEqual(["提醒你：Call Mom。"]);
 });
 
 for (const [name, words, ids] of [["one of two results told", "Your train is booked: 9:40.", ["tk1", "tk2"]], ["only a lead-in said", "Let me check the details.", ["tk1"]]] as const)
@@ -332,4 +345,120 @@ test("Two answers each held back by a [[later]] both go out, in order", async ()
   await w.ask("The first?");
   await w.settle();
   expect(w.said()).toEqual(["Answer 1. I'll look further.", "Answer 3. I'll look further."]);
+});
+
+const REFUSED = "Your Kimi (Moonshot) account is out of credit. Top it up. I'll answer as soon as it works.";
+for (const [gap, restart] of [[1, false], [40, false], [300, true], [1440, false]] as const)
+  test(`"Carry on" always hears why it waits, ${gap} minutes on${restart ? " and a restart later" : ""}; what joins it stays quiet`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+    const turn = (s: FakeSession) => (think(s), fail(s, BALANCE));
+    let w = world({ dir, turn });
+    await w.ask("Plan the move, please");
+    await w.later();
+    expect(w.said().map(lineOf)).toEqual(["held", "partway"]);
+    w.clock.advance(gap * 60_000);
+    await w.settle();
+    if (restart) await w.stop(), (w = world({ dir, turn, core: w.fc })), await w.settle();
+    await w.ask("carry on");
+    expect(w.said().slice(2)).toEqual([REFUSED]);
+    await w.ask("hello?");
+    expect(w.said().slice(2)).toEqual([REFUSED]);
+  });
+
+test("Stopped with its agent: nothing is said or marked done, and the next start carries it on", async () => {
+  for (const order of ["agent first", "Ducter first"]) {
+    const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+    let a: ReturnType<typeof world>;
+    const turn = (s: FakeSession) => {
+      think(s);
+      if (order === "Ducter first") a.partner.stop();
+      die(s);
+      if (order === "agent first") a.partner.stop();
+    };
+    a = world({ dir, turn });
+    await a.ask("Plan the move, please");
+    await a.stop();
+    expect([a.ran(), ...a.said()]).toEqual([1]);
+    const b = world({ dir, core: a.fc, turn: (s) => (s.say("The plan."), s.end()) });
+    await b.settle();
+    expect([b.ran(), ...b.said()]).toEqual([1, "The plan."]);
+  }
+});
+
+test("An answer whole before its agent died stays the answer", async () => {
+  const w = world({ turn: (s) => (s.say("The answer."), s.end(), die(s)) });
+  await w.ask("hello there");
+  await w.night();
+  expect([w.ran(), ...w.said()]).toEqual([1, "The answer."]);
+});
+
+test("An answer held back for its [[later]] outlives a kill under the round that asks about it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+  let a: ReturnType<typeof world>;
+  const copy = `${dir}-killed`;
+  a = world({ dir, turn: (s, n) => (n === 1 ? (s.say("It's 4. I'll come back with the rest. [[later]]"), s.end()) : (cpSync(dir, copy, { recursive: true }), a.partner.stop(), die(s))) });
+  await a.ask("2+2, and check the rest");
+  expect(a.said()).toEqual([]);
+  const b = world({ dir: copy, core: a.fc, turn: nothing });
+  await b.settle();
+  expect([b.ran(), ...b.said()]).toEqual([0, "It's 4. I'll come back with the rest."]);
+});
+
+test("A night of messages in a group is one line with who wrote, never what", async () => {
+  let up = false;
+  const w = world({ turn: (s) => (up ? (s.say("ok"), s.end()) : (think(s), fail(s, "Connection error."))) });
+  await w.ask("Plan the move, please");
+  for (const who of ["Ann", "Bob", "Cat", "Ann"]) w.trigger(w.fc.core.log.append({ stream: "channel", origin: "user", kind: inGroup(who)[0], body: inGroup(who)[1] } as never));
+  await w.night();
+  expect(w.said().filter((l) => /group/.test(l))).toEqual(["Ann and 2 others asked for me in a group, and I haven't answered yet."]);
+  expect(w.said().join()).not.toContain("secret");
+  await w.wake(...inGroup("Dan"));
+  await w.night();
+  up = true;
+  await w.ask("and now?");
+  expect(w.said().filter((l) => /group/.test(l)).slice(1)).toEqual(["Dan asked for me in a group, and I haven't answered yet."]);
+});
+
+/** The home as its folder was right when a line of the partner's reached the Log: killed there. */
+function killedAtLine(turn: (s: FakeSession, n: number) => unknown) {
+  const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+  const killed = `${dir}-killed`;
+  const a = world({ dir, turn });
+  const append = a.fc.core.log.append.bind(a.fc.core.log);
+  const log: unknown[] = [];
+  a.fc.core.log.append = ((e: { kind: string }) => {
+    const ev = append(e as never);
+    if (e.kind === "ai_msg" && !log.length) cpSync(dir, killed, { recursive: true }), log.push(...a.fc.events), a.partner.stop();
+    return ev;
+  }) as never;
+  /** The next start: that folder, and the Log as it was. */
+  const next = (o: Parameters<typeof world>[0], from = killed) => {
+    const fc = fakeCore(new PartnerClock(), from);
+    fc.events.push(...(log as typeof fc.events));
+    return world({ ...o, dir: from, core: fc });
+  };
+  return { a, killed, next };
+}
+
+test("A message a turn began to answer outlives two kills before it is taken up again", async () => {
+  // The Log keeps the lead-in, said in reply to it: only the state knows it isn't answered.
+  const { a, killed, next } = killedAtLine((s) => (s.say("Let me check the details."), used(s, "mcp__ducter__task_read"), fail(s, BALANCE)));
+  await a.ask("Plan the move, please");
+  expect(a.bodies()[0]).toEqual({ text: "Let me check the details.", replyTo: a.fc.events[0]!.seq });
+  const b = next({ turn: nothing });
+  await Promise.resolve();
+  cpSync(killed, `${killed}-again`, { recursive: true }); // it took the message up, and no turn has begun
+  await b.stop();
+  const c = next({ turn: (s) => (s.say("The plan."), s.end()) }, `${killed}-again`);
+  await c.settle();
+  expect(c.said()).toEqual(["Let me check the details.", "The plan."]);
+});
+
+test("Killed while it waits for money: the reason it was told is not an answer begun", async () => {
+  const { a, next } = killedAtLine((s) => fail(s, BALANCE));
+  await a.ask("Plan the move, please");
+  const b = next({ turn: (s, n) => (n < 3 ? fail(s, BALANCE) : (s.say("The plan."), s.end())) });
+  await b.settle();
+  for (let i = 0; i < 4; i++) await b.later();
+  expect(b.said().map(lineOf)).toEqual(["held", "held", "words"]); // twice at worst, and then the answer
 });

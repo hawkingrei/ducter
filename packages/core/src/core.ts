@@ -5757,6 +5757,9 @@ export function startCore(opts: CoreOptions = {}): Core {
     /** D1057: every client hears the home is stopping on purpose, before it stops. */
     goingAway() {
       ws.broadcast({ t: "going_away", why: "restart" });
+      // D1224: before their agents end with the home, each partner knows a cut-off turn isn't done with.
+      partner?.stop?.();
+      for (const p of sessions.values()) p.stop?.();
     },
     async stop() {
       moveDoor?.stop();

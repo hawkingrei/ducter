@@ -1,14 +1,17 @@
-// D1224 (#980): random short lives of a partner whose AI fails in every way, on a fake clock. Whatever happens:
-// (1) every message and wake is answered or named in a line; (2) none runs more often than the rule allows;
-// (3) no line says something untrue about what was told, and who waits has heard why; (4) no hold is said twice without an answer in between.
+// D1224 (#980): random short lives of a partner whose AI fails in every way and dies, in a Ducter that restarts and
+// is killed at any moment, on a fake clock. Whatever happens:
+// (1) every message and wake is answered or named in a line; (2) none runs more often than the rule allows (a kill
+// or a stop under it gives it one more); (3) no line says something untrue about what was told; (4) no hold is said twice without an
+// answer between, a kill, or a message of the person's that found none of theirs waiting; (5) every message of
+// theirs gets a line or an answer at once, or joined one that did.
 // DUCTER_LIVES=<first>-<last> runs other seeds.
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBrainHold } from "../../core/src/brain-hold.ts";
 import { FakeClock } from "../../core/src/clock.ts";
-import type { Bodies, HarnessId } from "../../protocol/src/index.ts";
+import type { Bodies, HarnessId, LogEvent } from "../../protocol/src/index.ts";
 import { createPartner } from "../src/index.ts";
 import { FakeClock as PartnerClock, fakeCore, fakeMemory, fakeRunner, type FakeSession } from "./fakes.ts";
 
@@ -20,36 +23,43 @@ const rng = (seed: number) => () => {
 };
 const REFUSED = ['401: {"message":"no","type":"invalid_authentication_error"}', '429: {"message":"no","type":"exceeded_current_quota_error"}', "Connection error.", '403: {"message":"no"}', '400: {"message":"no"}', '429: {"message":"slow down","type":"rate_limit_reached_error"}'];
 const DID = ["nothing", "thought", "looked up", "acted", "led in", "told one"] as const;
-type Item = { kind: "message" | "result" | "reminder" | "card"; name: string; worked: number; last: boolean; from: number };
+/** counted: a group's line had them among its others; stopped: a line said its last run stopped; unsure: Ducter was killed around that run, so it may still wait;
+ *  since: how many lines there were when it last began to wait; from: at its last run; chain: when it came, or what it joined did. */
+type Item = { kind: "message" | "result" | "reminder" | "card" | "group"; name: string; worked: number; may: number; last: boolean; stopped?: boolean; counted?: boolean; unsure?: boolean; since: number; from: number; chain: number };
 
 const HOLD = /as soon as it works|as soon as it eases|I'll keep trying|try again in a few minutes|I'll try once more|is answering you|好了我就接着回你|我过几分钟再试|过几分钟我再试一次|先用.*答你/;
-const STOPPED = /stopped partway|stopped here|停了。|我先停在这里/;
+const STOPPED = /What I was doing stopped partway|stopped here|停了。|我先停在这里/;
+const OTHERS = /and \d+ others asked|和另外 \d+ 个人/; // a group's line names the first, and counts the rest
 const UNTOLD = /couldn't tell you about|没能讲给你听/;
 
 async function life(seed: number): Promise<string[]> {
   const r = rng(seed);
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
-  const dir = mkdtempSync(join(tmpdir(), "ducter-life-"));
+  const dirs = [mkdtempSync(join(tmpdir(), "ducter-life-"))];
   const clock = new FakeClock(Date.parse("2026-12-29T01:00:00Z"));
-  const fc = fakeCore(new PartnerClock(), dir);
+  const events: LogEvent[] = []; // the Log, over every start
   const brain = { harness: "pi" as HarnessId, model: "moonshotai-cn/kimi-k3" };
-  fc.core.settings = { get: () => ({ brain, memory: true }) } as unknown as typeof fc.core.settings;
   const titles = new Map<string, string>();
-  fc.core.tasks.get = ((id: string) => (titles.has(id) ? { taskId: id, title: titles.get(id) } : undefined)) as never;
   const both = r() < 0.4;
   const bad: string[] = [];
   const story: string[] = [];
   const items: Item[] = [];
+  let running: Item[] = []; // what the latest run was woken with
   const answers: number[] = [0]; // how many lines there were when an answer got through
   let sick = 0.75;
-  const said = () => fc.events.filter((e) => e.kind === "ai_msg" && e.origin === "partner").map((e) => (e.body as Bodies["ai_msg"]).text);
+  const fresh: number[] = []; // how many lines there were when a message of theirs found none waiting, or Ducter was killed
+  const said = () => events.filter((e) => e.kind === "ai_msg" && e.origin === "partner").map((e) => (e.body as Bodies["ai_msg"]).text);
   const fail = (s: FakeSession) => s.emit({ role: "system", text: "turn failed", turnEnd: true, raw: { kind: "turn_ended", outcome: "failed", failure: "unknown", reason: pick(REFUSED) } });
+  const theirs = (i: Item) => i.kind === "message" || i.kind === "card";
+  const open = (i: Item) => theirs(i) && !i.last && !said().slice(i.since).some((l) => l.startsWith("Answer to") && l.includes(i.name)) && (!i.stopped || !!i.unsure);
   const script = (input: string, s: FakeSession) => {
     // What it was woken with, never the background: each item's own trigger line.
     const mine = items.filter((i) => input.replace(/<conversation_so_far>[^]*<\/conversation_so_far>/, "").split("\n").some((l) => l.includes(i.name) && !/^#\d|^\[\d\d:\d\d|^\[Ducter told|^\[system\]|^\[note\]/.test(l)));
+    running = mine;
     for (const i of mine) {
       if (i.last) bad.push(`${i.name} ran again after its last run`);
       i.from = said().length;
+      i.stopped = i.unsure = false;
     }
     if (r() >= sick) {
       if (/^\[system\] You told the user .*\[\[later\]\]/m.test(input)) return s.say("OK"), s.end(), void answers.push(said().length + 1); // it needed no tool: the held line goes out
@@ -62,72 +72,126 @@ async function life(seed: number): Promise<string[]> {
       return;
     }
     const did = pick(DID);
-    const cut = r() < 0.3;
-    story.push(`${did}, then ${cut ? "out of time" : "refused"} (${mine.map((i) => i.name)})`);
+    const end = pick(["out of time", "refused", "refused", "died"] as const);
+    const cut = end === "out of time";
+    story.push(`${did}, then ${end} (${mine.map((i) => i.name)})`);
     if (did === "thought") s.emit({ role: "assistant", thinking: ["Weighing it"] } as never);
     if (did === "led in") s.say("Let me check the details.");
     if (did === "told one") s.say(`Told: ${mine[0]?.name ?? "it"}.`);
     if (did === "looked up" || did === "led in") s.emit({ role: "tool", tool: { name: "mcp__ducter__task_read" }, raw: { kind: "tool_call_started" } });
     if (did === "acted") s.emit({ role: "tool", tool: { name: "mcp__ducter__task_send" }, raw: { kind: "tool_call_started" } });
-    const theirs = mine.some((i) => i.kind === "message" || i.kind === "card");
     for (const i of mine) {
       if (did !== "nothing" || cut) i.worked++;
-      if (i.worked > 2) bad.push(`${i.name} did something in ${i.worked} runs`);
-      if (did === "acted" || did === "led in" || did === "told one" || (did === "looked up" && theirs)) i.last = true;
+      if (i.worked > i.may) bad.push(`${i.name} did something in ${i.worked} runs`);
+      if (did === "acted" || did === "led in" || did === "told one" || (did === "looked up" && mine.some(theirs))) i.last = true;
     }
-    if (!cut) fail(s);
+    if (end === "refused") fail(s);
+    if (end !== "died") return;
+    s.emit({ role: "system", text: "harness exited", raw: { kind: "exited" } });
+    s.q.end();
+    if (r() < 0.3) throw new Error("prompt rejected: runtime exited");
   };
-  let hold: ReturnType<typeof createBrainHold>;
-  let partner: ReturnType<typeof createPartner>;
-  const start = () => {
-    const fr = fakeRunner(async (input: string, s: FakeSession) => script(input, s));
-    const open = fr.runner.harness.start.bind(fr.runner.harness);
+  /** One start of Ducter: alive until it is stopped, or killed: then nothing it still does counts, and its folder is as it was. */
+  function begin() {
+    const dir = dirs.at(-1)!;
+    const fc = fakeCore(new PartnerClock(), dir);
+    fc.events.push(...events);
+    let dead!: () => void;
+    const me = { dead: false, died: new Promise<void>((res) => (dead = res)) };
+    const maybeKilled = () => {
+      if (me.dead || r() >= sick * 0.02) return;
+      story.push("(killed)");
+      me.dead = true;
+      dirs.push(`${dir}k`);
+      cpSync(dir, dirs.at(-1)!, { recursive: true });
+      fresh.push(said().length);
+      for (const i of items) (i.last = false), i.may++;
+      for (const i of running) (i.since = said().length), (i.unsure = true);
+      dead();
+    };
+    const append = fc.core.log.append.bind(fc.core.log);
+    fc.core.log.append = ((e: never) => {
+      const ev = append(e) as LogEvent;
+      if (me.dead) return ev;
+      events.push(ev);
+      if (ev.kind === "ai_msg" && STOPPED.test((ev.body as Bodies["ai_msg"]).text)) for (const i of running) i.stopped = true;
+      if (ev.kind === "ai_msg" && OTHERS.test((ev.body as Bodies["ai_msg"]).text)) for (const i of items) if (i.kind === "group" && i.worked) i.counted = true;
+      maybeKilled();
+      return ev;
+    }) as never;
+    fc.core.settings = { get: () => ({ brain, memory: true }) } as unknown as typeof fc.core.settings;
+    fc.core.tasks.get = ((id: string) => (titles.has(id) ? { taskId: id, title: titles.get(id) } : undefined)) as never;
+    const fr = fakeRunner(async (input: string, s: FakeSession) => {
+      maybeKilled();
+      if (!me.dead) script(input, s);
+      maybeKilled();
+    });
+    const opened = fr.runner.harness.start.bind(fr.runner.harness);
     fr.runner.harness.start = async (spec) => {
-      if (r() >= sick * 0.15) return open(spec);
+      if (me.dead || r() >= sick * 0.15) return opened(spec);
       story.push("wouldn't start");
       throw new Error("spawn failed");
     };
-    hold = createBrainHold({ log: fc.core.log, clock, base: () => "pi", home: () => (both ? ["pi", "codex"] : ["pi"]).map((harness) => ({ harness, loggedIn: true })) });
+    const hold = createBrainHold({ log: fc.core.log, clock, base: () => "pi", home: () => (both ? ["pi", "codex"] : ["pi"]).map((harness) => ({ harness, loggedIn: true })) });
     fc.core.brainHold = hold;
-    partner = createPartner(fc.core, fr.runner, { now: () => clock.now(), persistState: true, prewarm: false, settleMs: 0, turnTimeoutMs: 12, onError: () => {}, memory: fakeMemory().memory, bridge: null });
+    const partner = createPartner(fc.core, fr.runner, { now: () => clock.now(), persistState: true, prewarm: false, settleMs: 0, goneMs: 1, turnTimeoutMs: 12, onError: (e) => void (process.env.DUCTER_LIVES && story.push(`! ${(e as Error).message}`)), memory: fakeMemory().memory, bridge: null });
+    return { me, fc, hold, partner };
+  }
+  let d = begin();
+  const quiet = async () => {
+    for (;;) {
+      await Promise.race([d.partner.idle(), d.me.died]);
+      if (!d.me.dead) return;
+      const old = d;
+      old.partner.stop();
+      old.hold.stop();
+      d = begin();
+      await Bun.sleep(1);
+    }
   };
   const settle = async () => {
-    for (let i = 0; i < 3; i++) await partner.idle(), await Bun.sleep(1);
-    // Nobody can answer now: whoever waits for an answer has been told why.
-    if (!hold.now()?.waits) return;
-    for (const i of items.filter((x) => (x.kind === "message" || x.kind === "card") && !x.last))
-      if (!said().some((l) => l.includes(i.name)) && !said().slice(i.from).some((l) => STOPPED.test(l)) && !said().slice(answers.at(-1)).some((l) => HOLD.test(l))) bad.push(`${i.name} waits and nobody said why`);
+    for (let i = 0; i < 3; i++) await quiet(), await Bun.sleep(1);
+    for (const i of items) if (open(i) && said().length <= i.chain) bad.push(`${i.name} waits and nobody said why`);
   };
   const later = async (tries: number) => {
-    for (let i = 0; i < tries; i++) clock.advance(11 * 60_000), await partner.idle(), await Bun.sleep(0);
+    for (let i = 0; i < tries; i++) clock.advance(11 * 60_000), await quiet(), await Bun.sleep(0);
     await settle();
   };
   const add = (kind: Item["kind"]) => {
     const n = items.length + 1;
-    const name = { message: `question ${n}q`, result: `Errand ${n}e`, reminder: `Call number ${n}c`, card: `Plan ${n}p` }[kind];
-    items.push({ kind, name, worked: 0, last: false, from: said().length });
+    const name = { message: `question ${n}q`, result: `Errand ${n}e`, reminder: `Call number ${n}c`, card: `Plan ${n}p`, group: `Ann${n}g` }[kind];
+    const joined = items.find(open);
+    const it: Item = { kind, name, worked: 0, may: 2, last: false, since: said().length, from: said().length, chain: joined?.chain ?? said().length };
+    if (theirs(it) && (!joined || joined.unsure)) fresh.push(said().length);
+    items.push(it);
     story.push(`+ ${name}`);
-    const put = (origin: string, k: string, body: object) => partner.onTrigger(fc.core.log.append({ stream: "channel", origin, kind: k, body } as never));
+    const put = (origin: string, k: string, body: object) => ((e) => d.me.dead || d.partner.onTrigger(e))(d.fc.core.log.append({ stream: "channel", origin, kind: k, body } as never));
     if (kind === "message") put("user", "user_msg", { text: `Please answer my ${name}` });
     if (kind === "reminder") put("system", "waiter", { waiterId: `w${n}`, at: "2026-12-29T01:00:00.000Z", reason: name, state: "fired" });
     if (kind === "result") titles.set(`tk${n}`, name), put("worker", "report", { taskId: `tk${n}`, state: "done", summary: `${name} is done`, evidence: [] });
+    if (kind === "group") put("user", "chat_other", { kind: "slack", chat: "C1", who: name, text: "@Ducter the numbers, please", messageId: `m${n}` });
     if (kind === "card") {
-      fc.core.log.append({ stream: "channel", origin: "partner", kind: "decision", body: { decisionId: `d${n}`, question: name, goLabel: "Go", defaultOption: "hold" } } as never);
+      d.fc.core.log.append({ stream: "channel", origin: "partner", kind: "decision", body: { decisionId: `d${n}`, question: name, goLabel: "Go", defaultOption: "hold" } } as never);
+      if (d.me.dead) return void items.pop(); // killed with the card up: never answered
       put("user", "decision_resolved", { decisionId: `d${n}`, option: "go", by: "user" });
     }
   };
-  start();
+  await Bun.sleep(1);
   for (let i = 0, n = 3 + Math.floor(r() * 6); i < n; i++) {
     const x = r();
     if (x < 0.65) {
-      add(pick(["message", "message", "result", "reminder", "card"] as const));
-      if (r() < 0.6) await settle();
+      add(pick(["message", "message", "result", "reminder", "card", "group"] as const));
+      if (d.me.dead || r() < 0.6) await settle();
     } else if (x < 0.85) story.push("(time)"), await later(pick([1, 2, 6]));
     else {
       story.push("(restart)");
-      await partner!.close();
-      hold!.stop();
-      start();
+      await quiet();
+      if (r() < 0.5) add(pick(["message", "result"] as const)); // stopped under a turn
+      if (!d.me.dead) await Promise.race([d.partner.close(), d.me.died]);
+      d.hold.stop();
+      // The turn it was stopped under is carried on by the next start.
+      for (const i of items) if (!said().some((l) => l.includes(i.name)) && !i.stopped) (i.last = false), i.may++;
+      if (!d.me.dead) dirs.push(dirs.at(-1)!), (d = begin());
       await settle();
     }
   }
@@ -136,21 +200,23 @@ async function life(seed: number): Promise<string[]> {
   story.push("(all well)");
   await settle();
   await later(6);
+  add("message"); // whoever wrote in a group after the last line about it is in the next
+  await settle();
+  await later(2);
   const all = said();
   for (const i of items) {
     const named = all.some((l) => l.includes(i.name));
-    const theirs = i.kind === "message" || i.kind === "card";
-    if (!named && !(theirs && all.slice(i.from).some((l) => STOPPED.test(l)))) bad.push(`${i.name} ended without a word`);
+    if (!named && !i.counted && !(theirs(i) && i.stopped)) bad.push(`${i.name} ended without a word`);
   }
   all.forEach((l, n) => {
     if (UNTOLD.test(l)) for (const i of items) if (l.includes(i.name) && all.slice(0, n).some((x) => x.includes(i.name))) bad.push(`"${l}" but ${i.name} was told`);
     if (!HOLD.test(l)) return;
     const before = all.lastIndexOf(l, n - 1);
-    if (n > 0 && before >= 0 && !answers.some((a) => a > before && a <= n)) bad.push(`said twice with no answer between: "${l}"`);
+    if (n > 0 && before >= 0 && ![...answers, ...fresh].some((a) => a > before && a <= n)) bad.push(`said twice with no answer between: "${l}"`);
   });
-  await partner!.close();
-  hold!.stop();
-  rmSync(dir, { recursive: true, force: true });
+  await d.partner.close();
+  d.hold.stop();
+  for (const x of new Set(dirs)) rmSync(x, { recursive: true, force: true });
   return bad.length ? [`seed ${seed}`, ...bad, "--", ...story, "--", ...all] : [];
 }
 
