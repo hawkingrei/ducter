@@ -6,7 +6,6 @@
 import type { Bodies, HandoffBody, LogEvent } from "@ducter/protocol";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { prIdentity } from "@ducter/protocol/src/owned.ts";
-import { toolPushes } from "@ducter/protocol/src/pushes.ts";
 import { prNumbersIn } from "./decisions.ts";
 import { handsOver, mayNamePr, namesPr } from "./hands-over.ts";
 
@@ -60,168 +59,117 @@ export interface ReviewDeps {
   titleOf?: (taskId: string) => string | undefined;
 }
 
-/** Did it push, by its own record? Undefined: its record holds no work at all, or a command that wasn't kept whole (one from before the runner noted it). */
-function pushed(log: LogStore, id: string): boolean | undefined {
-  let known = false;
-  let unsure = false;
-  for (const e of log.read({ stream: `task:${id}`, kinds: ["task_event"], limit: Number.MAX_SAFE_INTEGER })) {
-    const b = e.body as Bodies["task_event"];
-    if ((b.raw as { kind?: string } | undefined)?.kind === "sub_pushed") return true; // a subagent of its own did
-    if (!b.tool) continue;
-    known = true;
-    const p = toolPushes(b.tool);
-    if (p === "yes") return true;
-    if (p === "cut") unsure = true;
-  }
-  if (log.read({ stream: "asks", kinds: ["ask_read"], text: id, limit: 500 }).some((e) => ((b) => b.taskId === id && b.done && (b.acts ?? []).some((a) => a === "push_own_branch" || a === "open_pr"))(e.body as Bodies["ask_read"]))) return true;
-  return known && !unsure ? false : undefined;
-}
-
-/** What another task than the reviewer says about it as it is now. */
+/** One line of a task's own, a report or a note of where it stands. `old`: from before the present commit was written. */
+export interface Said { at: string; text: string; old?: true }
+/** Another task than the reviewer with a part in it, and every word of it since it took that up. */
 export interface TaskWords {
   taskId: string;
-  part: "wrote it, or looks after it" | "was given it" | "spoke of it";
-  /** Each with when it was said, oldest first. */
-  words: { at: string; text: string }[];
-  /** Its silence isn't enough: it was given it to review, or it spoke after the review passed. The reading has to clear it by name. */
-  must: boolean;
   title: string;
+  part: "wrote it, or looks after it" | "was given it" | "spoke of it";
+  words: Said[];
   /** It hasn't ended. */
   live: boolean;
-  /** It was given it, and hasn't said what came of that: still under way, or it ended without a word. `asked`: what it was given. */
+  /** When it was last given it. */
+  askedAt?: string;
+  /** It was given it, and hasn't said a word since: still at work, or it ended without one. `asked`: what it was given. */
   quiet?: "going" | "ended";
   asked?: string;
 }
-
-export interface Independent extends Reviewed {
-  /** How it was given the pull request, in the giver's words. */
+export interface Independent {
+  /** The task whose review it is, how it was given the pull request, and all it said since. */
+  by: string;
   handed: string;
-  /** Every other task's words about the pull request as it is now. */
+  reviews: Said[];
   others: TaskWords[];
+  /** Where the one who took it up first began: what the person said since is about it, or may be. */
+  from: { seq: number; at: string };
+  /** Git's record doesn't show who made its commits: the tasks whose copies could still say. */
+  unproven?: string[];
 }
 
 /**
- * The latest review of `pr` at `head` that is independent by record. Its task was given this very pull request
- * (a hand-off from another task here, or the brief it was opened with, naming it with its repository); before that it
- * never spoke of it; it never looked after it; it isn't the one whose branch it is or who opened it; it never pushed; and
- * it neither goes on from a task that did nor was gone on from by one. Whether it was given it to review, and whether the
- * review passed, are words: a model reads them. With it comes what every other task says of the pull request as it is now
- * (`since`: when its head was written): the writer's own words, other reviewers', and whoever spoke later; and every
- * task that was given it and hasn't said what came of that.
+ * The latest review of `pr` at `head` by another task than those behind it, by record. It was given this very pull request
+ * (a hand-off, or the brief it was opened with, naming it with its repository) and hadn't spoken of it before; it doesn't look
+ * after it, didn't open it, made none of its commits (`commits_made`: git's own word, noted where each task works), has work on its record, and
+ * neither goes on from a task that did nor was gone on from by one. Whether that was a review, and whether it passed, are
+ * words. Every word goes along, the reviewer's and that of every other task with a part in it, since each took it up;
+ * code picks the tasks, never the words. `commits`: the pull request's own; `written`: when its head was.
  */
-export function independentReview(o: ReviewDeps, pr: string, head: string, branch: string, now?: Bodies["report"], since?: string): Independent | undefined {
+export function independentReview(o: ReviewDeps, pr: string, head: string, branch: string, now?: Bodies["report"], written?: string, commits: readonly string[] = [head]): Independent | undefined {
   const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(pr);
   if (!m || !/^[0-9a-f]{40}$/.test(head) || !branch) return undefined;
   const [, repo, n] = m as unknown as [string, string, string];
   const { log } = o;
-  const named = (x: string) => x.toLowerCase().includes(head.slice(0, 7));
-  const spoke = log.read({ kinds: ["report", "checkpoint"], text: n, limit: Number.MAX_SAFE_INTEGER }).filter((e) => prNumbersIn(say(e)).includes(n));
-  const openOf = (id: string) => log.read({ stream: `task:${id}`, kinds: ["task_open"], fromSeq: 0, limit: Number.MAX_SAFE_INTEGER });
-  const opened = new Set(log.read({ kinds: ["job_status"], text: "open_pr", limit: Number.MAX_SAFE_INTEGER }).map((e) => e.body as Bodies["job_status"]).filter((b) => b.act === "open_pr" && b.taskId && (b.ref ?? "").toLowerCase().endsWith(`/${repo.toLowerCase()}/pull/${n}`)).map((b) => b.taskId!));
-  const owns = log.read({ kinds: ["checkpoint"], text: '"owns"', limit: Number.MAX_SAFE_INTEGER }).filter((e) => (e.body as Bodies["checkpoint"]).owns?.some((x) => prIdentity(x)?.toLowerCase() === pr.toLowerCase()));
+  const ALL = Number.MAX_SAFE_INTEGER;
+  const memo = <T>(f: (id: string) => T) => ((had) => (id: string): T => (had.has(id) ? had.get(id)! : (had.set(id, f(id)), had.get(id)!)))(new Map<string, T>());
+  const of = (id: string, kinds: LogEvent["kind"][]) => log.read({ stream: `task:${id}`, kinds, fromSeq: 0, limit: ALL });
+  const opens = memo((id) => of(id, ["task_open"]).map((e) => ({ at: e.ts, seq: e.seq, b: e.body as Bodies["task_open"] })));
+  const title = (id: string) => o.titleOf?.(id) ?? opens(id)[0]?.b.title ?? id;
+  /** It names it, or by a bare number in a task that isn't known to be another repository's. */
+  const names = (id: string, text: string) => namesPr(text, repo, n) || (mayNamePr(text, repo, n) && ((its) => !its || its === repo.toLowerCase())(o.repoOf?.(id)?.toLowerCase()));
+  const has = (text: string) => text.toLowerCase().includes(head.slice(0, 7));
 
-  /** When it was given this pull request, and how. */
-  const given = (id: string): { at: string; seq?: number; said: string } | undefined => {
-    const h = o.handoffs().filter((x) => x.taskId === id && !!x.from.task && x.from.task !== id && !x.outside?.length && !["returned", "declined", "withdrawn", "unclaimed"].includes(x.state) && handsOver(x, repo, n)).sort((a, b) => a.givenAt.localeCompare(b.givenAt))[0];
-    if (h) return { at: h.givenAt, said: [h.said, h.ask, ...(h.adds ?? []).map((a) => a.text)].filter(Boolean).join("\n") };
-    const e = openOf(id)[0];
-    const b = e?.body as Bodies["task_open"] | undefined;
-    return e && b && namesPr(b.brief, repo, n) ? { at: e.ts, seq: e.seq, said: b.brief } : undefined;
-  };
-  const before = (id: string, g: { at: string; seq?: number }) => spoke.some((e) => taskOf(e) === id && (g.seq === undefined ? e.ts < g.at : e.seq < g.seq));
-  /** Wrote to it, or looks after it, as far as the record can tell. */
-  const wrote = (id: string) => opened.has(id) || owns.some((e) => taskOf(e) === id) || o.branchOf(id) === branch || pushed(log, id) === true;
-  const kin = (id: string): string[] => {
-    const all = log.read({ kinds: ["task_open"], fromSeq: 0, limit: Number.MAX_SAFE_INTEGER }).map((e) => e.body as Bodies["task_open"]);
-    const links = all.flatMap((b) => [b.from, b.replaces, ...all.filter((x) => b.outside && x.taskId !== b.taskId && x.outside?.sessionId === b.outside.sessionId).map((x) => x.taskId)].filter((x): x is string => !!x).map((x) => [b.taskId, x] as const));
+  const hands = o.handoffs().filter((h) => handsOver(h, repo, n));
+  const spoke = [...log.read({ kinds: ["report", "checkpoint"], text: n, fromSeq: 0, limit: ALL }).map((e) => ({ id: taskOf(e), at: e.ts, seq: e.seq, text: say(e) })), ...(now ? [{ id: now.taskId, at: "now", seq: ALL, text: sayReport(now) }] : [])].filter((x) => names(x.id, x.text));
+  const made = log.read({ kinds: ["commits_made"], fromSeq: 0, limit: ALL }).filter((e) => (e.body as Bodies["commits_made"]).commits.some((c) => commits.includes(c)));
+  const madeBy = (c: string) => made.filter((e) => (e.body as Bodies["commits_made"]).commits.includes(c)).map(taskOf);
+  const behind = new Set([
+    ...made.map(taskOf),
+    ...log.read({ kinds: ["job_status"], text: "open_pr", fromSeq: 0, limit: ALL }).map((e) => e.body as Bodies["job_status"]).filter((b) => b.act === "open_pr" && b.taskId && (b.ref ?? "").toLowerCase().endsWith(`/${repo.toLowerCase()}/pull/${n}`)).map((b) => b.taskId!),
+    ...log.read({ kinds: ["checkpoint"], text: '"owns"', fromSeq: 0, limit: ALL }).filter((e) => (e.body as Bodies["checkpoint"]).owns?.some((x) => prIdentity(x)?.toLowerCase() === pr.toLowerCase())).map(taskOf),
+    ...[...spoke.map((x) => x.id), ...hands.flatMap((h) => [h.taskId, h.from.task])].filter((id): id is string => !!id && o.branchOf(id) === branch),
+  ]);
+  const wrote = (id: string) => behind.has(id) || o.branchOf(id) === branch;
+
+  /** Each time it was given this pull request, whatever for, oldest first: its brief, a hand-off, words said to it. */
+  const asked = memo((id): { at: string; text: string; seq?: number; to?: true }[] => [
+    ...opens(id).slice(0, 1).map(({ at, seq, b }) => ({ at, seq, text: `${b.title}\n${b.brief}`, ...(namesPr(b.brief, repo, n) ? { to: true as const } : {}) })).filter((x) => names(id, x.text)),
+    ...hands.filter((h) => h.taskId === id && !["returned", "declined", "withdrawn", "unclaimed"].includes(h.state)).map((h) => ({ at: h.givenAt, text: [h.said, h.ask, ...(h.adds ?? []).map((a) => a.text)].filter(Boolean).join("\n"), ...(h.from.task && h.from.task !== id && !h.outside?.length ? { to: true as const } : {}) })),
+    ...log.read({ stream: `task:${id}`, kinds: ["task_event"], text: '"role":"user"', limit: ALL }).map((e) => ({ at: e.ts, seq: e.seq, b: e.body as Bodies["task_event"] })).filter(({ b }) => (b.from === "user" || b.conversation || b.once) && !(b.raw as { answer?: boolean } | undefined)?.answer && names(id, b.text ?? "")).map(({ at, seq, b }) => ({ at, seq, text: b.text! })),
+  ].sort((a, b) => a.at.localeCompare(b.at)));
+  /** The tasks it goes on from, near and far, and the session it was taken over from. */
+  const line = memo((id) => {
     const seen = new Set([id]);
-    for (const x of seen) for (const [a, b] of links) if (a === x) seen.add(b); else if (b === x) seen.add(a);
-    seen.delete(id);
-    return [...seen];
-  };
+    for (const x of seen) for (const { b } of opens(x)) for (const y of [b.from, b.replaces, b.outside && `session:${b.outside.sessionId}`]) if (y) seen.add(y);
+    return seen;
+  });
+  const kin = (id: string) => [...behind].some((w) => [...line(id)].some((x) => line(w).has(x) && (x === w || x === id || x.startsWith("session:"))));
+  const ended = (id: string) => ((e) => ({ at: e?.ts ?? "", is: (e?.body as Bodies["task_state"] | undefined)?.attention ?? "working" }))(log.read({ stream: `task:${id}`, kinds: ["task_state"], limit: 1 })[0]);
+  /** Every word of it since it took this up, a hand-off's outcome in its taker's words too; of one with no part in it, those that name it. */
+  const words = memo((id): Said[] => {
+    const first = [asked(id)[0]?.at, spoke.find((x) => x.id === id)?.at, made.find((e) => taskOf(e) === id)?.ts].filter((x): x is string => !!x).sort()[0] ?? opens(id)[0]?.at ?? "";
+    const all = [
+      ...of(id, ["report", "checkpoint"]).map((e) => ({ at: e.ts, text: say(e) })),
+      ...hands.filter((h) => h.taskId === id).flatMap((h) => ((t) => (t ? [{ at: h.at, text: t }] : []))(h.state === "done" ? h.outcome : h.state === "returned" || h.state === "declined" ? h.why : undefined)),
+    ].filter((x) => x.at >= first && x.text.trim() && (asked(id).length || wrote(id) || names(id, x.text))).sort((a, b) => a.at.localeCompare(b.at));
+    // Before or after the head: by GitHub's time; one that names the commit, and all after it, came after.
+    const from = all.findIndex((x) => has(x.text));
+    return [...all.map((x, i) => ({ ...x, ...((from < 0 || i < from) && written && x.at < written ? { old: true as const } : {}) })), ...(now?.taskId === id ? [{ at: "now", text: sayReport(now) }] : [])];
+  });
 
-  const ids = [...new Set([...spoke.filter((e) => named(say(e))).map(taskOf), ...(now && prNumbersIn(sayReport(now)).includes(n) && named(sayReport(now)) ? [now.taskId] : [])])].reverse();
-  for (const by of ids) {
-    const h = given(by);
-    if (!h || before(by, h) || wrote(by) || pushed(log, by) !== false || kin(by).some((k) => wrote(k) || before(k, h))) continue;
-    const reviews = wordsOnPr(o, by, n, now?.taskId === by ? now : undefined);
-    if (reviews.length) return { by, reviews, handed: h.said, others: others(by, h.at) };
-  }
-  return undefined;
-
-  function others(by: string, givenAt: string): TaskWords[] {
-    // Every task with a link to it that code knows, and every one that ever named its number.
-    const ids = new Set([...spoke.map(taskOf), ...opened, ...owns.map(taskOf), ...o.handoffs().filter((h) => handsOver(h, repo, n)).flatMap((h) => [h.taskId, h.from.task]).filter((x): x is string => !!x)]);
-    const all = [...ids].flatMap((id) => log.read({ stream: `task:${id}`, kinds: ["report", "checkpoint"], limit: Number.MAX_SAFE_INTEGER, fromSeq: 0 })).sort((a, b) => a.seq - b.seq);
-    const reviewedAt = all.filter((e) => taskOf(e) === by && prNumbersIn(say(e)).includes(n) && named(say(e))).at(-1)?.seq ?? Infinity;
-    // Words are about it as it is now when they name its commit, or came since that was written; GitHub's time not known, since anyone named it.
-    const from = all.find((e) => prNumbersIn(say(e)).includes(n) && named(say(e)))?.seq ?? Infinity;
-    const isNow = (e: LogEvent) => named(say(e)) || (since ? e.ts >= since : e.seq >= from);
-    const out = new Map<string, Pick<TaskWords, "taskId" | "part" | "words" | "must"> & { last: number }>();
-    const parts = new Map<string, TaskWords["part"] | undefined>();
-    const part = (id: string): TaskWords["part"] | undefined => {
-      if (!parts.has(id)) parts.set(id, opened.has(id) || owns.some((e) => taskOf(e) === id) || o.branchOf(id) === branch ? "wrote it, or looks after it" : asked(id).length || o.handoffs().some((h) => h.taskId === id && handsOver(h, repo, n)) ? "was given it" : undefined);
-      return parts.get(id);
-    };
-    /** It names it, or by a bare number that isn't known to be another repository's. */
-    const names = (id: string, text: string, its = o.repoOf?.(id)?.toLowerCase()) => namesPr(text, repo, n) || (mayNamePr(text, repo, n) && (!its || its === repo.toLowerCase()));
-    /** Each time it was given this pull request, whatever for: its brief, a hand-off it holds or held, words said to it. */
-    const asks = new Map<string, { at: string; text: string }[]>();
-    function asked(id: string): { at: string; text: string }[] {
-      if (!asks.has(id))
-        asks.set(id, [
-          ...openOf(id).slice(0, 1).map((e) => ({ at: e.ts, text: ((b) => `${b.title}\n${b.brief}`)(e.body as Bodies["task_open"]) })).filter((x) => names(id, x.text)),
-          ...o.handoffs().filter((h) => h.taskId === id && !["returned", "declined", "withdrawn", "settled"].includes(h.state) && handsOver(h, repo, n)).map((h) => ({ at: [h.givenAt, ...(h.adds ?? []).map((a) => a.at)].sort().at(-1)!, text: [h.said, h.ask, ...(h.adds ?? []).map((a) => a.text)].filter(Boolean).join("\n") })),
-          ...log.read({ stream: `task:${id}`, kinds: ["task_event"], text: '"role":"user"', limit: Number.MAX_SAFE_INTEGER }).map((e) => ({ at: e.ts, b: e.body as Bodies["task_event"] })).filter(({ b }) => (b.from === "user" || b.conversation || b.once) && !(b.raw as { answer?: boolean } | undefined)?.answer && names(id, b.text ?? "")).map(({ at, b }) => ({ at, text: b.text! })),
-        ].sort((a, b) => a.at.localeCompare(b.at)));
-      return asks.get(id)!;
-    }
-    /** Said of it: it names it, or it is a task of this one, and names no other. */
-    const about = (id: string, text: string) => {
-      const p = part(id);
-      return namesPr(text, repo, n) || (p ? mayNamePr(text, repo, n) || !prNumbersIn(text).length : names(id, text));
-    };
-    const add = (id: string, x: { at: string; text: string }, seq: number) => {
-      const p = part(id);
-      if (!about(id, x.text)) return;
-      const had = out.get(id) ?? { taskId: id, part: p ?? "spoke of it", words: [], must: p === "was given it", last: 0 };
-      had.words.push(x);
-      had.last = seq;
-      out.set(id, had);
-    };
-    for (const e of all) if (taskOf(e) !== by && isNow(e)) add(taskOf(e), { at: e.ts, text: say(e) }, e.seq);
-    if (now && now.taskId !== by) add(now.taskId, { at: "now", text: sayReport(now) }, Infinity);
-    // What a hand-off came to, in its taker's words, is its word too.
-    const fromAt = all.find((e) => e.seq === from)?.ts ?? "~";
-    for (const h of o.handoffs()) {
-      const text = h.state === "done" ? h.outcome : h.state === "returned" || h.state === "declined" ? h.why : undefined;
-      if (text && h.taskId && h.taskId !== by && handsOver(h, repo, n) && (named(text) || h.at >= (since ?? fromAt)) && !out.get(h.taskId)?.words.some((w) => w.text.includes(text))) add(h.taskId, { at: h.at, text }, 0);
-    }
-
-    // Who was given it and hasn't said what came of that. Silence is no pass: one under way is waited for.
-    const title = (id: string) => o.titleOf?.(id) ?? (openOf(id)[0]?.body as Bodies["task_open"] | undefined)?.title ?? id;
-    const state = (id: string) => ((e) => ({ at: e?.ts ?? "", is: (e?.body as Bodies["task_state"] | undefined)?.attention ?? "working" }))(log.read({ stream: `task:${id}`, kinds: ["task_state"], limit: 1 })[0]);
-    const ENDED = ["done", "done_claimed", "failed"];
-    const done = [...out.values()].map(({ last, ...t }): TaskWords => ({ ...t, must: t.must || last > reviewedAt, title: title(t.taskId), live: ![...ENDED, "dropped", "superseded"].includes(state(t.taskId).is) }));
-    const briefed = log.read({ kinds: ["task_open"], text: n, fromSeq: 0, limit: Number.MAX_SAFE_INTEGER }).map(taskOf);
-    for (const id of new Set([...ids, ...briefed, ...(o.going?.() ?? [])])) {
+  for (const by of [...new Set(spoke.filter((x) => has(x.text)).map((x) => x.id))].reverse()) {
+    const h = asked(by).find((x) => x.to);
+    if (!h || wrote(by) || kin(by) || !log.read({ stream: `task:${by}`, kinds: ["task_event"], text: '"tool"', limit: 1 }).length || spoke.some((x) => x.id === by && (h.seq === undefined ? x.at < h.at : x.seq < h.seq))) continue;
+    const ids = new Set([...spoke.map((x) => x.id), ...behind, ...hands.flatMap((x) => [x.taskId, x.from.task]), ...log.read({ kinds: ["task_open"], text: n, fromSeq: 0, limit: ALL }).map(taskOf), ...(o.going?.() ?? [])].filter((x): x is string => !!x));
+    const others: TaskWords[] = [];
+    for (const id of ids) {
       const last = asked(id).at(-1);
-      const s = state(id);
-      if (!last || part(id) !== "was given it" || s.is === "dropped" || s.is === "superseded") continue; // taken off it: nobody waits for that
-      const said = [...log.read({ stream: `task:${id}`, kinds: ["report", "checkpoint"], fromSeq: 0, limit: Number.MAX_SAFE_INTEGER }).map((e) => ({ at: e.ts, text: say(e) })), ...(now?.taskId === id ? [{ at: "now", text: sayReport(now) }] : [])].filter((x) => about(id, x.text));
-      const since1 = said.filter((x) => x.at === "now" || x.at >= last.at);
-      const ended = ENDED.includes(s.is);
-      // One under way whose words were all about an earlier commit may be about to look again: its last ones are shown.
-      if (ended ? since1.length || givenAt > s.at : since1.length && (id === by || out.has(id))) continue;
-      const had = done.find((t) => t.taskId === id);
-      const quiet: Partial<TaskWords> = { must: true, quiet: ended ? "ended" : "going", asked: last.text };
-      if (had) Object.assign(had, quiet);
-      else done.push({ taskId: id, part: "was given it", words: said.slice(-2), title: title(id), live: !ended, must: true, ...quiet });
+      if (!last && !wrote(id) && !spoke.some((x) => x.id === id)) continue; // no part in it
+      const s = ended(id);
+      const over = ["done", "done_claimed", "failed"].includes(s.is);
+      const off = s.is === "dropped" || s.is === "superseded"; // taken off it: nobody waits for that
+      const quiet = last && !wrote(id) && !off && !words(id).some((x) => x.at === "now" || x.at >= last.at) && !(over && h.at > s.at) ? (over ? "ended" : "going") : undefined;
+      if (id === by ? !quiet : !quiet && !words(id).length) continue;
+      others.push({ taskId: id, title: title(id), part: wrote(id) ? "wrote it, or looks after it" : last ? "was given it" : "spoke of it", words: words(id), live: !over && !off, ...(last ? { askedAt: last.at } : {}), ...(quiet ? { quiet, asked: last!.text } : {}) });
     }
     // Given to one of the person's helpers, and no task of it has taken it yet.
-    for (const h of o.handoffs())
-      if (!h.taskId && (h.state === "given" || h.state === "unclaimed") && handsOver(h, repo, n) && !(h.state === "unclaimed" && givenAt > h.at))
-        done.push({ taskId: h.handoffId, part: "was given it", words: [], title: h.to?.name ?? "", live: h.state === "given", must: true, quiet: h.state === "given" ? "going" : "ended", asked: [h.said, h.ask].filter(Boolean).join("\n") });
-    return done;
+    for (const x of hands)
+      if (!x.taskId && (x.state === "given" || (x.state === "unclaimed" && h.at <= x.at)))
+        others.push({ taskId: x.handoffId, title: x.to?.name ?? "", part: "was given it", words: [], live: x.state === "given", askedAt: x.givenAt, quiet: x.state === "given" ? "going" : "ended", asked: [x.said, x.ask].filter(Boolean).join("\n") });
+    const looked = log.read({ stream: `task:${by}`, kinds: ["commits_made"], limit: 1 }).length > 0;
+    const proven = madeBy(head).length > 0 && (looked || commits.every((c) => madeBy(c).length > 0));
+    const first = [...behind].flatMap((id) => opens(id).slice(0, 1)).sort((a, b) => a.seq - b.seq)[0] ?? opens(by)[0];
+    return { by, handed: h.text, reviews: words(by), others, from: first ? { seq: first.seq, at: first.at } : { seq: 0, at: h.at }, ...(proven ? {} : { unproven: [...new Set([...others.filter((t) => t.part !== "spoke of it").map((t) => t.taskId), by])] }) };
   }
+  return undefined;
 }

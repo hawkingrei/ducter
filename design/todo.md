@@ -5649,6 +5649,8 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
   acts and every card that still asked with its reason: which facts are strict for no gain, and whether `/lgtm cancel` is taken by the bot in time.
 - **An approval that names its commit** (D-PENDING-FIN). *Trigger:* the repository's bot can hold an approval to a commit (`/lgtm <sha>`, or a review
   API it reads): then the five still minutes and the taking back go.
+- **Who made a commit, on a computer with an older Ducter** (D-PENDING-FIN): it can't say, so every pull request written there is asked. *Trigger:* one
+  such card after all the person's computers are up to date, or commits made outside a task's own copies.
 - **A check skipped by its path while the pull request was a draft** (D-PENDING-FIN) counts as still to come, so that one is asked after two
   hours: GitHub doesn't say why a check was skipped. *Trigger:* it is among the first ten cards that still asked.
 - **What its asker says can't be undone, though it can.** 15 of the 298 questions replayed are asked only because the

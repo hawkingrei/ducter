@@ -17,7 +17,7 @@ import { keepAwake } from "./awake.ts";
 import { RESUME_OPEN_MS, slowOpen } from "./open-wait.ts";
 import { TIDY_DROPPED_MS, TIDY_FINISHED_MS, copyVerdict, taskVerdict, type CopyFacts, type TaskTidyFacts, type TidyPlan, type TidyRow, type TidyVerdict, type TidyWhy, type TidyWindows } from "@ducter/protocol/src/tidy.ts";
 import { codexComputerBrief, computerUseGuard, type BrowserGuardHit, type BrowserOptions, type BrowserSidecar, type BrowserTool, type SidecarInput } from "./browser.ts";
-import { notedPushes, PREVIEW_MAX, preview } from "./normalize.ts";
+import { PREVIEW_MAX, preview } from "./normalize.ts";
 import { diskLow } from "@ducter/protocol/src/room.ts";
 import { copiesNote, type CopiesBack } from "./copy-tidy.ts";
 import { createDiskRoom, diskShortWords, type DiskSeen } from "./disk-room.ts";
@@ -378,6 +378,8 @@ interface TaskRt {
   wordsThisTurn?: string;
   /** D1194: the piece of its own words it is saying now, since its last step or the person's words. */
   saying?: string;
+  /** When the turn that runs now, or the last one, began. */
+  turnFrom?: number;
   interruptRequested?: boolean; // the person stopped the turn that runs now (holdForStop)
   /**
    * D339: a turn being stopped (an interrupt sent while it worked, its end not yet in): words sent
@@ -1393,6 +1395,7 @@ export function createRunner(core: CoreApi, opts: RunnerOptions = {}): RunnerExt
     // Every non-user resume/reopen seed uses the channel this session has, never a tool it lacks.
     if (t.noReportTool && from !== "user") text = text.replaceAll("Report via report_to_main when done, blocked, or needing a decision.", "End your turn with the result in your plain-text reply.");
     t.running = true;
+    t.turnFrom = Date.now();
     if (!t.stopping) t.interruptRequested = false; // that Stop was for a turn before this one
     // D1100: a home that restarts before the first word of this turn knows it was asked for.
     const row = t.session?.linkKey ? links?.get(t.id) : undefined;
@@ -3507,7 +3510,6 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     }
     if (early === "tool_call_started" || early === "tool_call_title" || early === "tool_call_head") return; // the ended event logs the call
     if (early === "background") return onBackground(t, ev);
-    if (early === "sub_pushed") return void logEvent(t, { role: "system", raw: { kind: "sub_pushed" } });
     // D325: the agent took words in (its own echo): a steer of the person's was read.
     if (early === "input_dropped" && own) inputDropped(t, ev.raw as { reason?: string; message?: string; inputId?: string });
     if (early === "user_echo") {
@@ -3576,7 +3578,7 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     if (!ev.text && !ev.tool && !ev.turnEnd && !ev.thinking?.length) return; // usage-only or empty
     const raw = ev.turnEnd ? { turnEnd: true, ...(ev.raw as object | undefined) } : undefined;
     const tool = ev.tool
-      ? { ...ev.tool, output: preview(ev.tool.output, PREVIEW_MAX), input: capInput(ev.tool.input), ...(ev.tool.pushes === undefined ? notedPushes(ev.tool.name, ev.tool.input) : {}) }
+      ? { ...ev.tool, output: preview(ev.tool.output, PREVIEW_MAX), input: capInput(ev.tool.input) }
       : undefined;
     const body: Omit<Bodies["task_event"], "taskId"> = { role: ev.role };
     if (ev.text != null) body.text = preview(ev.text, 16 * 1024);
@@ -3647,7 +3649,29 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
     }
   }
 
+  /** D-PENDING-FIN: who made a commit is git's to say, while the copy is there: noted once each. A shared folder counts from this turn on. */
+  const madeBy = new Map<string, Set<string>>();
+  async function noteMade(taskId: string) {
+    const t = tasks.get(taskId);
+    const place = core.tasks.get(taskId)?.place ?? t?.card.place;
+    if (!place) return;
+    const ops = t?.ops ?? opsFor(place);
+    if (ops.device && !ops.device.online()) return;
+    const shared = place.kind === "folder" || (place.kind === "repo" && !place.worktree);
+    if (shared && !t?.turnFrom) return;
+    const cwd = t?.spec.cwd ?? (ops.device ? remoteCwd(place, taskId) : cwdOf(place, taskId, core.dataDir));
+    const all = await ops.made({ taskId, cwd, ...(shared ? { since: Math.floor(t!.turnFrom! / 1000) } : {}) }).catch(() => undefined);
+    if (!all || disposed) return;
+    const looked = madeBy.has(taskId) || core.log.read({ stream: stream(taskId), kinds: ["commits_made"], limit: 1 }).length > 0;
+    const had = madeBy.get(taskId) ?? new Set(core.log.read({ stream: stream(taskId), kinds: ["commits_made"], limit: Number.MAX_SAFE_INTEGER }).flatMap((e) => (e.body as Bodies["commits_made"]).commits));
+    madeBy.set(taskId, had);
+    const commits = all.filter((x) => !had.has(x));
+    for (const x of commits) had.add(x);
+    if (commits.length || !looked) core.log.append({ persona: core.tasks.get(taskId)?.persona, stream: stream(taskId), origin: "system", kind: "commits_made", body: { taskId, commits } } as never);
+  }
+
   async function onTurnEnd(t: TaskRt, ev: HarnessEvent) {
+    if (!disposed) void noteMade(t.id).catch(() => {});
     const busy = isBusy(t);
     // D1155: the end of the turn the person stopped, whatever it says of how it ended (it may have been done just then).
     const stopped = !busy && !!t.interruptRequested;
@@ -6160,6 +6184,8 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
       if (!t || !folderOf(t)) return undefined;
       return t.ops.folder.changes(taskId, o).catch(() => undefined);
     },
+
+    noteMade,
 
     // ---------- D214: the workbench ----------
     async workbench(taskId, req, o = {}) {

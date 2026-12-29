@@ -175,7 +175,7 @@ import { createPrFinish, FINISH_WHY, finishJudge, whyWith, type FinishJudge, typ
 import { independentReview } from "./pr-reviewed.ts";
 import { handsOver, mayNamePr } from "./hands-over.ts";
 import { holdingWords } from "./ask-gate.ts";
-import { approvePr, finishFacts, mergeWay, unapprovePr } from "@ducter/protocol/src/pr-finish.ts";
+import { approvePr, finishFacts, glance, mergeWay, unapprovePr } from "@ducter/protocol/src/pr-finish.ts";
 import { ghRunEnv, realGhRun, type GhRun } from "@ducter/protocol/src/git-login.ts";
 import { mergePr } from "@ducter/protocol/src/pr-merge.ts";
 import { createGoals } from "./goals.ts";
@@ -3173,11 +3173,10 @@ export function startCore(opts: CoreOptions = {}): Core {
       ...handoffs.all().filter((h) => handsOver(h, repo, n)).flatMap((h) => [h.taskId, h.from.task]).filter((x): x is string => !!x),
     ])];
   };
-  /** What the person is being asked about it: named, or asked by a task of it that names no other. */
-  const openAbout = (pr: string) => {
+  /** What the person is being asked that names it, or that a task with a part in it asks and that names no other. */
+  const openAbout = (pr: string, its: readonly string[]) => {
     const [repo, n] = pr.split("#") as [string, string];
-    const its = new Set(tasksOnPr(pr));
-    return decisions.openIds().map((id) => decisions.get(id)).filter((d): d is NonNullable<typeof d> => !!d && (mayNamePr(d.question, repo, n) || (!!d.taskId && its.has(d.taskId) && !prNumbersIn(d.question).length)));
+    return decisions.openIds().map((id) => decisions.get(id)).flatMap((d) => (d ? [{ d, named: mayNamePr(d.question, repo, n) }] : [])).filter(({ d, named }) => named || (!!d.taskId && its.includes(d.taskId) && !prNumbersIn(d.question).length));
   };
   /** A card that asks only whether to merge it, as it was read when it was made. */
   const asksToFinish = (d: { askRead?: string }) => !!d.askRead && log.read({ stream: "asks", kinds: ["ask_read"], text: d.askRead, limit: 20 }).some((e) => ((b) => b.id === d.askRead && onlyFinishes(b.acts ?? []))(e.body as Bodies["ask_read"]));
@@ -3188,15 +3187,17 @@ export function startCore(opts: CoreOptions = {}): Core {
     still: () => ((s) => (id) => s({ would: "go", words: `rule:${id}` }) === undefined)(createStill(stillDeps)()),
     used: (id) => void standing.firstUse(id),
     facts: (pr) => finishFacts(pr, finishGh),
+    glance: (pr) => glance(pr, finishGh),
     way: (repo) => mergeWay(repo, finishGh),
-    review: (pr, head, branch, now, since) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf, titleOf: (id) => tasks.get(id)?.title, going: () => tasks.list().filter((c) => !["done", "done_claimed", "failed", "dropped", "superseded"].includes(c.attention)).map((c) => c.taskId) }, pr, head, branch, now, since),
-    questions: (pr) => openAbout(pr).filter((d) => !asksToFinish(d)).map((d) => ({ by: d.taskId ? `the task "${tasks.get(d.taskId)?.title ?? d.taskId}"` : "the partner", text: d.question })),
-    finished: (pr) => openAbout(pr).filter(asksToFinish).forEach((d) => decisions.close(d.decisionId)),
+    prove: async (ids) => void (await Promise.race([Promise.all(ids.map((id) => runner?.noteMade?.(id))), new Promise((r) => (setTimeout(r, 30_000) as { unref?: () => void }).unref?.())])),
+    review: (pr, head, branch, now, written, commits) => independentReview({ log, handoffs: () => handoffs.all(), branchOf: branchOfTask, repoOf: goalRepoOf, titleOf: (id) => tasks.get(id)?.title, going: () => tasks.list().filter((c) => !["done", "done_claimed", "failed", "dropped", "superseded"].includes(c.attention)).map((c) => c.taskId) }, pr, head, branch, now, written, commits),
+    questions: (pr, its) => openAbout(pr, its).filter(({ d }) => !asksToFinish(d)).map(({ d, named }) => ({ id: d.decisionId, named, at: log.read({ kinds: ["decision"], text: d.decisionId, limit: 1 })[0]?.ts ?? "~", by: d.taskId ? `the task "${tasks.get(d.taskId)?.title ?? d.taskId}"` : "the partner", text: d.question })),
+    finished: (pr, aside) => openAbout(pr, []).filter(({ d }) => asksToFinish(d) || aside.includes(d.decisionId)).forEach(({ d }) => decisions.close(d.decisionId)),
     from: (id) => tasks.get(id)?.untrusted?.from ?? [],
-    own: (pr, title, by) => holdingWords(askWords, { pr, title, tasks: [...new Set([...tasksOnPr(pr), by])], at: new Date(clock.now()).toISOString() }),
+    own: (pr, its, since) => holdingWords(askWords, { pr, tasks: [...new Set([...tasksOnPr(pr), ...its])], at: new Date(clock.now()).toISOString(), ...(since ? { since } : {}) }),
     judge: () => finishJudgeRef,
     approve: (pr) => approvePr(pr, finishGh),
-    unapprove: (pr) => unapprovePr(pr, finishGh),
+    unapprove: (pr, again) => unapprovePr(pr, finishGh, again),
     merge: (a, still) => mergePr({ ...a, exact: true }, { run: finishGh }, still),
     open: () => [...new Map(tasks.list().flatMap((c) => c.prs ?? []).filter((p) => p.state === "open" && !p.letGo).map((p) => [p.pr, { pr: p.pr, ...(p.standing?.head ? { head: p.standing.head } : {}), ...(p.standing?.branch ? { branch: p.standing.branch } : {}), ...(p.standing?.draft ? { draft: true } : {}) }])).values()],
     notOurs: (pr) => work.owned.on(pr).forEach((id) => nextSteps?.again(id)),

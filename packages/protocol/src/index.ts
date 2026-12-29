@@ -886,7 +886,7 @@ export interface Bodies {
     text?: string;
     clientId?: string; // a user's task_send carries the client's id (resends are deduped by it)
     media?: MediaRef[]; // D206: pictures sent into the task with the text
-    tool?: { name: string; input?: unknown; output?: string; ok?: boolean; /** D-PENDING-FIN: it sends commits to GitHub (pushes.ts), read while the call was whole; absent: read it from the input. */ pushes?: boolean };
+    tool?: { name: string; input?: unknown; output?: string; ok?: boolean; };
     thinking?: string[]; // a stretch of the model's thinking: its headings only, never its text (D127)
     usage?: Usage; // present on turn ends
     raw?: unknown;
@@ -1391,6 +1391,9 @@ export interface Bodies {
   ask_reading: import("./ask-read.ts").AskReadingBody;
   // D-PENDING-FIN: a pull request Ducter finishes on the person's kept permission, one step of it at a time.
   pr_finish: import("./ask-read.ts").PrFinishBody;
+  // The commits git says were made in this task's own copies (committed, amended, rebased, merged; not fetched), each once.
+  // Written as a turn of it ends; an empty first one says its copies were looked at and hold none.
+  commits_made: { taskId: string; commits: string[] };
   partner_talks: import("./partners.ts").PartnerTalksBody;
   look_used: {
     harness: string;
@@ -4924,6 +4927,8 @@ export interface OwnedStanding {
   base?: string;
   /** The branch it is on. */
   branch?: string;
+  /** Its labels that say not to merge it yet. */
+  holds?: string[];
   draft?: boolean;
   /** Each reviewer whose latest decisive review asks for changes: who, when, on which commit, the gist. */
   changes?: { id: string; by: string; at: string; on?: string; text: string }[];

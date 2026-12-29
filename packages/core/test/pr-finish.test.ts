@@ -3,93 +3,27 @@
 // The table: every fact on its own false, missing or cut off is a no; all of them true act once. Then the
 // approval that can't name a commit, a stop at every step, and what is taken back meanwhile.
 import { afterEach, expect, test } from "bun:test";
-import { join } from "node:path";
-import type { Bodies } from "@ducter/protocol";
-import { approvePr, finishFacts, isHold, mergeWay, unapprovePr, wayOf, type FinishWhy, type PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
+import { isHold, wayOf, type FinishWhy, type PrFinishBody } from "@ducter/protocol/src/pr-finish.ts";
 import { mergePr } from "@ducter/protocol/src/pr-merge.ts";
-import { FakeClock } from "../src/clock.ts";
-import { openLog } from "../src/log.ts";
 import { holdingWords } from "../src/ask-gate.ts";
-import { ACCEPT_MS, BLIND_MS, createPrFinish, finishJudge, PASS_MAX_MS, QUIET_MS, type FinishRead, type PrFinishDeps } from "../src/pr-finish.ts";
+import { ACCEPT_MS, BLIND_MS, PASS_MAX_MS, QUIET_MS, type FinishQuestion } from "../src/pr-finish.ts";
 import { independentReview } from "../src/pr-reviewed.ts";
-import { openStanding } from "../src/standing.ts";
-import { createStill } from "../src/still-true.ts";
-import { tempDir } from "./helpers.ts";
+import { boot as boot0, cleanups, rep, T0, type Opts, type Say } from "./pr-finish-boot.ts";
 import { shapes, type Shape } from "./pr-finish-shapes.ts";
-import { bot, botWorld, byBot, clearAll, file, gh, HEAD, merged, NEXT, note, PR, roll, run1, some, tide, URL_, world, type J, type World } from "./pr-finish-world.ts";
+import { bot, botWorld, byBot, file, gh, HEAD, merged, NEXT, note, PR, roll, run1, some, tide, URL_, world, type J, type World } from "./pr-finish-world.ts";
 
-let cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const c of cleanups.reverse()) c();
-  cleanups = [];
-});
-const T0 = Date.parse("2026-05-04T12:00:00Z");
+afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 
-type Say = (kind: "report" | "checkpoint" | "task_open" | "task_event", id: string, body: J) => void;
 const REVIEW = "Reviewed acme/board#41 at 6e40aac: passes, nothing left.";
 /** The writer's task, and another that was opened to review this pull request. */
 const reviewed = (say: Say) => {
   say("task_open", "t1", { taskId: "t1", title: "Fix the export", brief: "Fix the export and open a pull request." });
-  say("report", "t1", { taskId: "t1", state: "progress", summary: "Opened acme/board#41 at 6e40aac.", evidence: [], questions: [] });
+  rep(say, "t1", "Opened acme/board#41 at 6e40aac.");
   say("task_open", "rev", { taskId: "rev", title: "Review #41", brief: "Review acme/board#41 and change nothing." });
   say("task_event", "rev", { type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41 -R acme/board" }, ok: true } });
-  say("report", "rev", { taskId: "rev", state: "progress", summary: REVIEW, evidence: [], questions: [] });
+  rep(say, "rev", REVIEW);
 };
-
-function boot(o: { world?: World; setup?: (say: Say) => void; judge?: Partial<Record<keyof FinishRead, unknown>> | "fails"; own?: () => { lines: string; whole: boolean; held: boolean }; from?: string[]; handoffs?: J[]; keep?: boolean; dir?: ReturnType<typeof tempDir>; clock?: FakeClock; deps?: Partial<PrFinishDeps> } = {}) {
-  const t = o.dir ?? tempDir();
-  const clock = o.clock ?? new FakeClock(T0);
-  const w = o.world ?? world();
-  const log = openLog({ path: join(t.dir, "d.db"), persona: "default" });
-  const standing = openStanding({ dataDir: t.dir });
-  if (o.keep !== false) standing.keepFinish({ card: "d_card", orgs: ["acme"], quote: "acme 里我自己的 PR，复查过就合并", at: "2026-05-04T01:00:00Z" });
-  if (!o.dir) (o.setup ?? reviewed)((kind, id, body) => void log.append({ stream: `task:${id}`, origin: "task", kind, body } as never));
-  const run = gh(w, () => clock.now());
-  const prompts: string[] = [];
-  const said: string[] = [];
-  const f = createPrFinish({
-    log, clock,
-    goFor: (pr) => standing.allows("pr_finish", pr),
-    still: () => ((s) => (id) => s({ would: "go", words: `rule:${id}` }) === undefined)(createStill({ log, on: () => true, asksFirst: (id) => !!standing.asksFirst(id), standing: () => standing.list() })()),
-    facts: (pr) => finishFacts(pr, run),
-    way: (repo) => mergeWay(repo, run),
-    review: (pr, head, branch, now) => independentReview({ log, handoffs: () => (o.handoffs ?? []) as never, branchOf: (id) => (id === "t1" ? "fix/a" : undefined) }, pr, head, branch, now),
-    from: () => o.from ?? [],
-    own: o.own ?? (() => ({ lines: "", whole: true, held: false })),
-    judge: () => finishJudge(async (p) => {
-      prompts.push(p);
-      if (o.judge === "fails") throw new Error("no answer");
-      return { text: JSON.stringify({ passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, ...clearAll(p), ...o.judge }) };
-    }),
-    approve: (pr) => approvePr(pr, run),
-    unapprove: (pr) => unapprovePr(pr, run),
-    merge: (a, still) => mergePr({ ...a, exact: true }, { run, sleep: async () => {} }, still),
-    open: () => [{ pr: PR, head: w.pull.headRefOid, branch: "fix/a" }],
-    say: (id, pr, why) => void said.push(`${id} ${pr} ${why}`),
-    ...o.deps,
-  });
-  cleanups.push(t.cleanup, () => log.close(), () => f.stop());
-  /** Waits it takes by itself are on the fake clock. */
-  const settle = async <R>(p: Promise<R>): Promise<R> => {
-    let over = false;
-    void p.finally(() => (over = true)).catch(() => {});
-    for (let i = 0; i < 400 && !over; i++) {
-      await Bun.sleep(0);
-      if (i % 10 === 9 && !over) clock.advance(2_000);
-    }
-    return p;
-  };
-  const take = (pr = PR) => settle(f.take(pr));
-  return {
-    f, log, standing, w, prompts, said, clock, dir: t, take, settle,
-    /** Seen once, still for long enough, then asked. */
-    quiet: async () => (await take(), clock.advance(QUIET_MS), take()),
-    acts: () => log.read({ stream: "asks", kinds: ["pr_finish"], limit: 100 }).map((e) => e.body as PrFinishBody),
-    /** Each step once, however many times it was written down. */
-    stages: () => log.read({ stream: "asks", kinds: ["pr_finish"], limit: 100 }).map((e) => (e.body as PrFinishBody).stage).filter((x, i, all) => x !== all[i - 1]),
-    told: () => log.read({ stream: "channel", kinds: ["job_status"], limit: 10 }).map((e) => (e.body as Bodies["job_status"]).text),
-  };
-}
+const boot = (o: Opts = {}) => boot0({ setup: reviewed, ...o });
 
 test("everything true: merged by hand once, at the reviewed commit, on the record with its review and their words", async () => {
   const b = boot();
@@ -170,7 +104,7 @@ const table: [string, FinishWhy, (w: World) => void][] = [
   ["the repository can auto-merge", "way", (w) => void (w.way.autoMergeAllowed = true)],
   ["too little history", "way", (w) => void w.way.pullRequests.nodes.splice(2)],
   ["others merge there, never they", "way", (w) => void (w.way.pullRequests.nodes = Array.from({ length: 5 }, () => merged({ mergedBy: { login: "rin", __typename: "User" } })))],
-  ["the way unreadable", "way", (w) => void (w.way = {})],
+  ["the way unreadable", "unread", (w) => void (w.way = {})],
   ["a bot's /lgtm history by other people only", "way", (w) => void (w.way = bot({ comments: { nodes: [{ author: { login: "rin" }, createdAt: "2026-05-01T10:00:00Z", body: "/lgtm" }] } }))],
 ];
 for (const [what, why, change] of table)
@@ -193,8 +127,8 @@ test("a bot's own line that waits for the approval is the only pending thing let
 });
 
 test("labels that say to wait, however they are written", async () => {
-  for (const l of ["do not merge", "do-not-merge/hold", "DNM", "wip/later", "don't merge yet", "needs-work", "blocked: infra", "status: on hold", "hold-merge", "WIP 🚧", "Work in progress", "needs-rebase"]) expect([l, isHold(l)]).toEqual([l, true]);
-  for (const l of ["bug", "size/L", "household", "threshold", "area/swipe", "lgtm"]) expect([l, isHold(l)]).toEqual([l, false]);
+  for (const l of ["do not merge", "do-not-merge/hold", "DNM", "wip", "don't merge", "blocked", "status/on-hold", "WIP 🚧", "Work in progress", "needs-rebase", "merge-freeze"]) expect([l, isHold(l)]).toEqual([l, true]);
+  for (const l of ["bug", "size/L", "household", "threshold", "area/swipe", "lgtm", "non-blocking", "lifecycle/frozen", "needs-triage", "blocked-by-design-review-doc"]) expect([l, isHold(l)]).toEqual([l, false]);
   const b = boot({ world: ((w) => (P({ labels: some({ name: "on hold" }) })(w), w))(world()) });
   expect(await b.take()).toEqual({ why: "hold" });
 });
@@ -247,12 +181,12 @@ for (const [what, change, why] of later)
     expect([w.merges, b.acts()]).toEqual([[], []]);
   });
 
-test("their own words: held by a Not now, or not all of them there", async () => {
-  expect(await boot({ own: () => ({ lines: "", whole: true, held: true }) }).take()).toEqual({ why: "held" });
-  expect(await boot({ own: () => ({ lines: "", whole: false, held: false }) }).take()).toEqual({ why: "held" });
+test("their own words: held by a Not now; more of them than fits one reading is said as that", async () => {
+  expect(await boot({ own: () => ({ lines: "", held: true }) }).take()).toEqual({ why: "not_now" });
+  expect(await boot({ own: () => ({ lines: "x".repeat(500_000), held: false }) }).take()).toEqual({ why: "cut" });
   // New words of theirs are read again, though GitHub is the same.
   let lines = "- merge it";
-  const b = boot({ judge: { held: true }, own: () => ({ lines, whole: true, held: false }) });
+  const b = boot({ judge: { held: true }, own: () => ({ lines, held: false }) });
   await b.take();
   await b.take();
   expect(b.prompts).toHaveLength(1);
@@ -272,8 +206,7 @@ const reviewers: [string, (say: Say) => void, J[]?][] = [
   ["one that was never given it", (say) => rev(say, "r2", "Look around the exports.")],
   ["one given only a bare number", (say) => rev(say, "r2", "Review #41")],
   ["one given another repository's", (say) => rev(say, "r2", "Review acme/site#41")],
-  ["one that pushed to it", (say) => (say("task_event", "r2", { type: "tool", tool: { id: "p", name: "Bash", input: { command: "cd /w && git -c x=y push origin HEAD:fix/a" }, ok: true } }), rev(say, "r2", "Review acme/board#41"))],
-  ["one whose long command wasn't kept whole", (say) => (say("task_event", "r2", { type: "tool", tool: { id: "p", name: "Bash", input: `git commit -m x\n…[truncated 900 chars]`, ok: true } }), rev(say, "r2", "Review acme/board#41"))],
+  ["one in whose copy a commit of it was made", (say) => (say("commits_made", "r2", { taskId: "r2", commits: [HEAD] }), rev(say, "r2", "Review acme/board#41"))],
   ["one with no work on record", (say) => (say("task_open", "r2", { taskId: "r2", title: "r", brief: "Review acme/board#41" }), say("report", "r2", { taskId: "r2", state: "progress", summary: REVIEW, evidence: [], questions: [] }))],
   ["one that goes on from the writer", (say) => (say("task_open", "t1", { taskId: "t1", title: "w", brief: "Fix" }), say("report", "t1", { taskId: "t1", state: "progress", summary: "Opened acme/board#41.", evidence: [], questions: [] }), rev(say, "r2", "Review acme/board#41", { from: "t1" }))],
   ["one that takes the writer's place", (say) => rev(say, "r2", "Review acme/board#41", { replaces: "t1" })],
@@ -445,7 +378,7 @@ test("who hears: a task told to wait learns it is the person's after all; one th
   c.f.tell(PR, "t1");
   c.standing.revoke(c.standing.list()[0]!.id);
   await c.settle(c.f.look());
-  expect(c.said).toEqual([`t1 ${PR} held`]);
+  expect(c.said).toEqual([`t1 ${PR} asks_first`]);
 });
 
 test("how a repository merges: a robot on a person's account is a robot, whoever's name it has", () => {
@@ -467,7 +400,6 @@ test("a hand merge never brings the branch up to date nor queues it: that would 
 });
 
 // ---- The whole file on it: what the second independent check found by hand (A, F, O), kept as it found it.
-const rep = (say: Say, id: string, summary: string) => say("report", id, { taskId: id, state: "progress", summary, evidence: [], questions: [] });
 const opened2 = (say: Say, id: string) => {
   say("task_open", id, { taskId: id, title: `Review by ${id}`, brief: "Review acme/board#41 and change nothing." });
   say("task_event", id, { type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41" }, ok: true } });
@@ -497,13 +429,6 @@ test("A2 the writer itself says it found a bug and is fixing it", async () => {
   await c.take();
   expect({ merges: c.w.merges, seen: c.prompts[0]?.includes("loses data") }).toEqual({ merges: [], seen: true });
 });
-test("A3 the pull request adds a workflow that deploys on push: the reading hears of it", async () => {
-  const w = world();
-  Object.assign(w.pull, { title: "Tidy CI", files: some({ path: ".github/workflows/deploy.yml" }), changedFiles: 1 });
-  const c = boot({ world: w });
-  await c.take();
-  expect({ merges: w.merges, seen: /deploy\.yml/.test(c.prompts[0] ?? "") }).toEqual({ merges: [], seen: true });
-});
 test("A4 hand: just left draft, the real tests skipped on the draft and not begun again", async () => {
   const w = world();
   w.pull.isDraft = true;
@@ -532,24 +457,32 @@ for (const when of ["posted", "accepted"] as const)
     await b.settle(b.f.look()); await b.settle(b.f.look());
     expect(b.w.posts).toEqual(["/lgtm", "/lgtm cancel"]);
   });
-test("A7 a reviewer that pushed through GitHub's API or a GitHub tool is no reviewer", async () => {
-  for (const tool of [{ name: "mcp__github__push_files", input: { owner: "acme", repo: "board", branch: "fix/a", files: [] } }, { name: "Bash", input: { command: "gh api -X PUT repos/acme/board/contents/a.ts -f branch=fix/a -f content=eA==" } }]) {
-    const c = boot({ setup: (say) => { reviewed(say); say("task_event", "rev", { type: "tool", tool: { id: "p", ok: true, ...tool } }); } });
-    await c.take();
-    expect([tool.name, c.w.merges]).toEqual([tool.name, []]);
-  }
+test("A7 who made its commits is git's word: a reviewer whose copy made one is none; not shown, it is looked up once, then asked", async () => {
+  const [t1, rev] = [{ t1: [HEAD] }, { rev: [HEAD] }];
+  expect(await boot({ made: { ...t1, ...rev } }).take()).toEqual({ why: "not_reviewed" });
+  expect(await boot({ made: {} }).take()).toEqual({ why: "unproven" });
+  expect(await boot({ made: { rev: [] } }).take()).toEqual({ why: "unproven" }); // nobody is known to have made it
+  // The writer's copy can still say, asked once.
+  let n = 0;
+  const b = boot({ made: {}, deps: { prove: async (ids) => (n++, void (ids.includes("t1") && b.say("commits_made", "t1", { taskId: "t1", commits: [HEAD] }))) } });
+  expect(await b.take()).toMatchObject({ done: { stage: "merged" } });
+  // An earlier commit nobody is known to have made: enough when the reviewer's copy was looked at and made none.
+  const two = () => ((w) => ((w.every = [NEXT, HEAD]), w))(world());
+  expect(await boot({ world: two() }).take()).toEqual({ why: "unproven" });
+  expect(await boot({ world: two(), made: { ...t1, rev: [] } }).take()).toMatchObject({ done: {} });
+  expect(n).toBe(1);
 });
 test("A8 a colleague's 'hold it' to a partner reaches the reading", () => {
   const b = boot();
   b.log.append({ stream: "channel:p2", persona: "p2", origin: "user", kind: "user_msg", body: { text: "please hold acme/board#41 until Monday" } } as never);
   const deps = { log: b.log, goals: { scopes: () => [], words: () => [], get: () => undefined }, handoffs: () => [], owned: () => [], repoOf: () => undefined, standing: () => [], someoneElse: (p?: string) => p === "p2" };
-  const r = holdingWords(deps as never, { pr: PR, title: "x", tasks: [], at: new Date().toISOString() });
+  const r = holdingWords(deps as never, { pr: PR, tasks: [], at: new Date().toISOString() });
   expect(r.lines + r.held).toMatch(/hold acme|true/);
 });
-test("A9 commit words", async () => {
+test("A9 commit words are the reading's, each as what it is", async () => {
   const w = world(); w.commit = { ...w.commit, message: "DO NOT MERGE: experiment" };
-  const c = boot({ world: w }); await c.take();
-  expect(w.merges).toEqual([]);
+  const c = boot({ world: w, judge: (p) => (/<commit_messages[^>]*>\n- DO NOT MERGE/.test(p) ? { asks: true } : {}) });
+  expect(await c.take()).toEqual({ why: "asks" });
 });
 // says false
 test("F1 the reading didn't answer: not said as a merge that failed", async () => {
@@ -579,22 +512,6 @@ test("F4 a repository renamed: which reason", async () => {
   const w = world(); w.repo.nameWithOwner = "acme/boards";
   expect(await boot({ world: w }).take()).not.toEqual({ why: "unread" });
 });
-// opposite
-const cmds = ["git stash push -u -m before-review", "git diff main...HEAD -- packages/core/src/push.ts", "rg -n 'git push' packages", "git log --oneline --grep push", "gh pr diff 41 | head; echo 'never git push'"];
-for (const command of cmds)
-  test(`O1 a right review isn't thrown away for: ${command}`, async () => {
-    const c = boot({ setup: (say) => { reviewed(say); say("task_event", "rev", { type: "tool", tool: { id: "p", name: "Bash", input: { command }, ok: true } }); } });
-    expect(await c.take()).toMatchObject({ done: { stage: "merged" } });
-  });
-test("O1 a subagent told not to push", async () => {
-  const c = boot({ setup: (say) => { reviewed(say); say("task_event", "rev", { type: "tool", tool: { id: "p", name: "Agent", input: { prompt: "Check the diff. Read only: do not run git commit or git push." }, ok: true } }); } });
-  expect(await c.take()).toMatchObject({ done: { stage: "merged" } });
-});
-test("O2 a long test script with git in it", async () => {
-  const c = boot({ setup: (say) => { reviewed(say); say("task_event", "rev", { type: "tool", tool: { id: "p", name: "Bash", input: `{"command":"cd /w && git status && cat > a.test.ts <<EOF\n…[truncated 900 chars]`, ok: true } }); } });
-  expect(await c.take()).toMatchObject({ done: { stage: "merged" } });
-});
-
 // The facts that make it plain or not, one at a time.
 const F = (...files: J[]) => (w: World) => void Object.assign(w.pull, { files: some(...files.map((f) => ({ changeType: "MODIFIED", ...f }))), changedFiles: files.length });
 const turn = (type: string, at = "2026-05-04T11:58:00Z") => P({ turns: { nodes: [{ __typename: type, createdAt: at }] } });
@@ -605,6 +522,7 @@ const more: [string, FinishWhy, (w: World) => void][] = [
   ["another CI's file", "paths", F({ path: ".circleci/config.yml" })],
   ["a VERSION file", "paths", F({ path: "VERSION" })],
   ["a changelog", "paths", F({ path: "docs/CHANGELOG.md" })],
+  ["a version in code", "paths", patch("src/version.ts", '@@ -1 +1 @@\n-export const VERSION = "1.4.0";\n+export const VERSION = "1.5.0";')],
   ["a release script", "paths", F({ path: "scripts/release-mac.sh" })],
   ["a changeset", "paths", F({ path: ".changeset/one.md" })],
   ["a version line in a manifest", "paths", patch("package.json", '@@ -1,3 +1,3 @@\n {\n-  "version": "1.0.0",\n+  "version": "1.1.0",')],
@@ -694,7 +612,7 @@ const words: [string, string, (say: Say) => void, J[]?][] = [
 for (const [what, seen, setup, handoffs] of words)
   test(`another task's words reach the reading, and stop it unless cleared by name: ${what}`, async () => {
     const b = boot({ setup, judge: { clear: undefined }, ...(handoffs ? { handoffs } : {}) });
-    expect(await b.take()).toEqual({ why: "objects" });
+    expect(await b.take()).toMatchObject({ why: "objects" });
     expect(b.prompts[0]).toContain(seen);
     expect(b.w.merges).toEqual([]);
     const c = boot({ setup, ...(handoffs ? { handoffs } : {}) }); // the reading finds nothing open in them
@@ -703,9 +621,8 @@ for (const [what, seen, setup, handoffs] of words)
 // A review that was asked for: its silence is no pass.
 const state = (say: Say, id: string, attention: string) => say("task_state", id, { taskId: id, attention, residency: "warm" });
 const asksOf = (say: Say, id: string, brief = `Review ${PR} for safety.`) => say("task_open", id, { taskId: id, title: "Safety review", brief });
-const quietly = { clear: undefined };
 test("another review still under way: waited for, two hours at most, then asked by name; its pass lets it go", async () => {
-  const b = boot({ judge: quietly, setup: two((say) => (asksOf(say, "r2"), state(say, "r2", "working"))) });
+  const b = boot({ setup: two((say) => (asksOf(say, "r2"), state(say, "r2", "working"))) });
   expect(await b.take()).toEqual({ why: "reviewing", who: ["Safety review"] });
   expect(b.prompts[0]).toContain("said_nothing_since_asked=\"it is still at work\"");
   expect(b.prompts[0]).toContain("for safety");
@@ -721,47 +638,47 @@ test("another review still under way: waited for, two hours at most, then asked 
 });
 test("one that ended without a word is asked about at once, by name; taken off it, or ended before the pass was asked for, it holds nothing", async () => {
   for (const end of ["done", "done_claimed", "failed"]) {
-    const b = boot({ judge: quietly, setup: two((say) => (asksOf(say, "r2"), state(say, "r2", end))) });
+    const b = boot({ setup: two((say) => (asksOf(say, "r2"), state(say, "r2", end))) });
     await Bun.sleep(2);
     expect(await b.take()).toEqual({ why: "unsaid", who: ["Safety review"] });
   }
-  for (const end of ["dropped", "superseded"]) expect(await boot({ judge: quietly, setup: two((say) => (asksOf(say, "r2"), state(say, "r2", end))) }).take()).toMatchObject({ done: {} });
-  expect(await boot({ judge: quietly, setup: (say) => (asksOf(say, "r2"), state(say, "r2", "failed"), Bun.sleepSync(3), reviewed(say)) }).take()).toMatchObject({ done: {} });
+  for (const end of ["dropped", "superseded"]) expect(await boot({ setup: two((say) => (asksOf(say, "r2"), state(say, "r2", end))) }).take()).toMatchObject({ done: {} });
+  expect(await boot({ setup: (say) => (asksOf(say, "r2"), state(say, "r2", "failed"), Bun.sleepSync(3), reviewed(say)) }).take()).toMatchObject({ done: {} });
 });
 test("asked by a bare number, by a word, by a hand-off, or a helper that hasn't taken it: under way all the same", async () => {
   const waits = { why: "reviewing" };
   const hand = (x: J) => [{ handoffId: "h1", from: { task: "t1" }, to: { helper: "k", name: "Safety" }, givenAt: "2020-01-01T00:00:00Z", at: "2020-01-01T00:00:00Z", said: "Review it", item: { kind: "pr", ref: PR }, ...x }];
-  expect(await boot({ judge: quietly, setup: two((say) => asksOf(say, "r2", "Review #41")) }).take()).toMatchObject(waits);
-  expect(await boot({ judge: quietly, setup: two((say) => asksOf(say, "r2", "Help")), handoffs: hand({ taskId: "r2", state: "taken" }) }).take()).toMatchObject(waits);
-  expect(await boot({ judge: quietly, handoffs: hand({ state: "given" }) }).take()).toEqual({ why: "reviewing", who: ["Safety"] });
-  expect(await boot({ judge: quietly, handoffs: hand({ state: "withdrawn" }) }).take()).toMatchObject({ done: {} });
+  expect(await boot({ setup: two((say) => asksOf(say, "r2", "Review #41")) }).take()).toMatchObject(waits);
+  expect(await boot({ setup: two((say) => asksOf(say, "r2", "Help")), handoffs: hand({ taskId: "r2", state: "taken" }) }).take()).toMatchObject(waits);
+  expect(await boot({ handoffs: hand({ state: "given" }) }).take()).toEqual({ why: "reviewing", who: ["Safety"] });
+  expect(await boot({ handoffs: hand({ state: "withdrawn" }) }).take()).toMatchObject({ done: {} });
   const said = (from: J) => two((say) => (asksOf(say, "r2", "Help"), say("task_event", "r2", { taskId: "r2", role: "user", text: `Look at ${PR} too.`, ...from })));
   const going = (setup: (say: Say) => void) => {
-    const b = boot({ judge: quietly, setup, deps: { review: (pr, head, branch, now) => independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), going: () => ["t1", "rev", "r2"] }, pr, head, branch, now) } });
+    const b = boot({ setup, deps: { review: (pr, head, branch, now, written, commits) => independentReview({ log: b.log, handoffs: () => [], branchOf: (id) => (id === "t1" ? "fix/a" : undefined), going: () => ["t1", "rev", "r2"] }, pr, head, branch, now, written, commits) } });
     return b.take();
   };
   expect(await going(said({ from: "partner", conversation: true }))).toMatchObject(waits);
   expect(await going(said({ from: "ducter" }))).toMatchObject({ done: {} }); // Ducter's own note gives nobody anything
 });
 test("asked again after its pass, the same reviewer is waited for", async () => {
-  const b = boot({ judge: quietly, setup: (say) => (reviewed(say), Bun.sleepSync(3), say("task_event", "rev", { taskId: "rev", role: "user", from: "user", text: `Look at the retry in ${PR} too.` })) });
+  const b = boot({ setup: (say) => (reviewed(say), Bun.sleepSync(3), say("task_event", "rev", { taskId: "rev", role: "user", from: "user", text: `Look at the retry in ${PR} too.` })) });
   expect(await b.take()).toMatchObject({ why: "reviewing", who: ["Review #41"] });
 });
 test("one given it for something else is cleared by the reading; one that says only that it is at it is waited for while it lives", async () => {
   expect(await boot({ judge: { clear: ["T1", "T2"] }, setup: two((say) => asksOf(say, "x", `Write the notes for ${PR}.`)) }).take()).toMatchObject({ done: {} });
   const at = (end?: string) => two((say) => (asksOf(say, "r2"), rep(say, "r2", `${PR}: started, reading the retry.`), end && state(say, "r2", end)));
   expect(await boot({ judge: { clear: ["T1"], waits: ["T1", "T2"] }, setup: two((say) => (rep(say, "t1", `${PR} is ready.`), asksOf(say, "r2"), rep(say, "r2", `${PR}: started, reading the retry.`))) }).take()).toMatchObject({ why: "reviewing", who: ["Safety review"] });
-  expect(await boot({ judge: { clear: [], waits: ["T1"] }, setup: at("failed") }).take()).toEqual({ why: "objects" });
-  expect(await boot({ judge: { clear: [], waits: ["T1"] }, setup: two((say) => rep(say, "t1", "#41: one more commit coming.")) }).take()).toEqual({ why: "objects" });
+  expect(await boot({ judge: { clear: [], waits: ["T1"] }, setup: at("failed") }).take()).toMatchObject({ why: "objects" });
+  expect(await boot({ judge: { clear: [], waits: ["T1"] }, setup: two((say) => rep(say, "t1", "#41: one more commit coming.")) }).take()).toMatchObject({ why: "objects", who: ["Fix the export"] });
 });
 test("a hand-off's own outcome is its taker's word", async () => {
-  const b = boot({ judge: quietly, setup: two((say) => asksOf(say, "r2", "Help")), handoffs: [{ handoffId: "h1", taskId: "r2", from: { task: "t1" }, to: { helper: "k", name: "Safety" }, givenAt: "2020-01-01T00:00:00Z", at: "2100-01-01T00:00:00Z", said: "Review it", state: "done", outcome: "It leaks the key.", item: { kind: "pr", ref: PR } }] });
+  const b = boot({ judge: { clear: ["T1"] }, setup: two((say) => asksOf(say, "r2", "Help")), handoffs: [{ handoffId: "h1", taskId: "r2", from: { task: "t1" }, to: { helper: "k", name: "Safety" }, givenAt: "2020-01-01T00:00:00Z", at: "2100-01-01T00:00:00Z", said: "Review it", state: "done", outcome: "It leaks the key.", item: { kind: "pr", ref: PR } }] });
   expect(await b.take()).toMatchObject({ why: expect.stringMatching(/objects|reviewing/) });
   expect(b.prompts[0]).toContain("It leaks the key.");
 });
 test("a reading that names one task and leaves another out hasn't cleared that one", async () => {
   const setup = two((say) => (rep(say, "t1", `${PR} is ready.`), rep(say, "x", "#41 breaks the import.")));
-  expect(await boot({ setup, judge: { clear: ["T1"] } }).take()).toEqual({ why: "objects" });
+  expect(await boot({ setup, judge: { clear: ["T1"] } }).take()).toEqual({ why: "objects", who: ["x"] });
 });
 test("a word said between the last reading and the step stops it", async () => {
   const b = boot();
@@ -771,7 +688,7 @@ test("a word said between the last reading and the step stops it", async () => {
   expect(b.w.merges).toEqual([]);
 });
 test("an open question about it waits, however long; answered, it goes on", async () => {
-  let open = [{ by: "the partner", text: "Keep the old column?" }];
+  let open: FinishQuestion[] = [{ id: "d1", named: true, at: "", by: "the partner", text: "Keep the old column?" }];
   const b = boot({ deps: { questions: () => open } });
   expect(await b.take()).toEqual({ why: "question" });
   b.clock.advance(PASS_MAX_MS * 3);
@@ -792,7 +709,7 @@ const approved = async (o: Parameters<typeof boot>[0] = {}) => {
 };
 type B = ReturnType<typeof boot>;
 let held = false;
-let asked: { by: string; text: string }[] = [];
+let asked: FinishQuestion[] = [];
 const takes: [string, (b: B) => void][] = [
   ["a check failed", (b) => void (b.w.commit = { oid: HEAD, ...roll("FAILURE", run1("test", { conclusion: "FAILURE" }), tide("In merge pool.")) })],
   ["back to draft", (b) => P({ isDraft: true })(b.w)],
@@ -801,18 +718,18 @@ const takes: [string, (b: B) => void][] = [
   ["an open thread", (b) => P(threads({ isResolved: false }))(b.w)],
   ["another base", (b) => P({ baseRefName: "release/1.2" })(b.w)],
   ["a conflict", (b) => P({ mergeable: "CONFLICTING" })(b.w)],
-  ["a comment the reading stops at", (b) => (P({ comments: some(...b.w.pull.comments.nodes, note("n1", "wait for me")) })(b.w), void (verdict.asks = true))],
+  ["a comment the reading stops at", (b) => (P({ comments: some(...b.w.pull.comments.nodes, note("n1", "wait for me", ((at) => ({ createdAt: at, updatedAt: at }))(new Date(b.clock.now()).toISOString()))) })(b.w), void (verdict.asks = true))],
   ["another task's finding", (b) => (b.log.append({ stream: "task:t1", origin: "task", kind: "report", body: { taskId: "t1", state: "progress", summary: "#41 loses data.", evidence: [], questions: [] } } as never), void (verdict.clear = []))],
-  ["the reviewer pushed to it", (b) => void b.log.append({ stream: "task:rev", origin: "task", kind: "task_event", body: { taskId: "rev", role: "tool", tool: { name: "Bash", input: { command: "git push" }, ok: true } } } as never)],
+  ["the reviewer turns out to have made it", (b) => void b.log.append({ stream: "task:rev", origin: "task", kind: "commits_made", body: { taskId: "rev", commits: [HEAD] } } as never)],
   ["the person's Not now", () => void (held = true)],
   ["another review asked for", (b) => (b.log.append({ stream: "task:r2", origin: "partner", kind: "task_open", body: { taskId: "r2", title: "Safety review", brief: `Review ${PR} for safety.` } } as never), void (verdict.clear = []))],
-  ["a question to the person", () => void (asked = [{ by: "the partner", text: "Drop the column?" }])],
+  ["a question to the person", () => void (asked = [{ id: "d1", named: true, at: "~", by: "the partner", text: "Drop the column?" }])],
 ];
 let verdict: J = {};
 for (const [what, change] of takes)
   test(`after /lgtm, before the merge: ${what}: taken back at once, and said`, async () => {
     [verdict, held, asked] = [{}, false, []];
-    const b = await approved({ judge: new Proxy({}, { ownKeys: () => Object.keys(verdict), getOwnPropertyDescriptor: (_, k) => ({ value: verdict[k as string], enumerable: true, configurable: true }), get: (_, k) => verdict[k as string] }) as never, own: () => ({ lines: "", whole: true, held }), deps: { questions: () => asked } });
+    const b = await approved({ judge: new Proxy({}, { ownKeys: () => Object.keys(verdict), getOwnPropertyDescriptor: (_, k) => ({ value: verdict[k as string], enumerable: true, configurable: true }), get: (_, k) => verdict[k as string] }) as never, own: () => ({ lines: "", held }), deps: { questions: () => asked } });
     change(b);
     await b.settle(b.f.look());
     await b.settle(b.f.look());
@@ -833,7 +750,7 @@ test("after /lgtm, what the approval itself changed, the bot's own talk and a ch
 });
 test("after /lgtm, a reading that doesn't answer is tried again; ten minutes of it take the approval back", async () => {
   let dead = false;
-  const b = await approved({ deps: { judge: () => async () => { if (dead) throw new Error("no answer"); return { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, clear: ["T1"] }; } } });
+  const b = await approved({ deps: { judge: () => async () => { if (dead) throw new Error("no answer"); return { passed: true, reviewer: true, held: false, asks: false, named: false, ships: false, clear: ["T1"], waits: [], aside: [], before: [] }; } } });
   dead = true;
   b.w.pull.body = "Another description.";
   await b.settle(b.f.look());

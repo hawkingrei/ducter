@@ -3,7 +3,6 @@
 import type { HarnessEvent } from "@ducter/protocol/src/internal.ts";
 import type { NativeCompact, NativeUsage } from "./native-usage.ts";
 import { readFreeLimit } from "@ducter/protocol/src/free-budget.ts";
-import { toolPushes } from "@ducter/protocol/src/pushes.ts";
 
 export const PREVIEW_MAX = 2048;
 
@@ -127,15 +126,6 @@ export function headBefore(partial: string, key: string): Record<string, unknown
 /** The events that stand in order with the words around them, so the words before them are said first. */
 const ORDERED = new Set(["user_message", "tool_call_started", "tool_call_input", "tool_call_ended", "task_started", "task_updated", "task_ended", "turn_ended", "exited", "control_rejected", "input_dropped", "retry", "compaction_started", "compaction_ended"]);
 
-const nameOf = (ev: OarEventLike): string => (ev.server && ev.toolName ? `mcp__${ev.server}__${ev.toolName}` : ev.tool);
-
-/** Whether a call sends commits, read while it is whole: noted when it does, and when what is kept of it couldn't tell. */
-export function notedPushes(name: string, input: unknown): { pushes?: boolean } {
-  const p = toolPushes({ name, input });
-  const long = (typeof input === "string" ? input : JSON.stringify(input ?? "")).length > PREVIEW_MAX;
-  return p === "yes" ? { pushes: true } : p === "no" && long ? { pushes: false } : {};
-}
-
 /**
  * Stateful normalizer for one session. Text deltas are buffered and flushed as one
  * assistant event when anything else happens; tool start+input+end collapse into one
@@ -147,7 +137,6 @@ export class Normalizer {
   private textMsg: string | undefined;
   private thought = "";
   private tools = new Map<string, PendingTool>();
-  private subTools = new Map<string, string>();
   private lastContext: number | undefined;
   private tasks = new Map<string, HarnessTask>();
   /** D288: the session's totals at the previous turn end (a turn is their difference). */
@@ -189,18 +178,10 @@ export class Normalizer {
     };
   }
 
-  /** A subagent's call that sends commits, by its own shell or tool: said once it is known, with nothing else of it. */
-  private subPushed(ev: OarEventLike): HarnessEvent[] {
-    if (ev.kind === "tool_call_started") this.subTools.set(ev.callId, nameOf(ev));
-    if (ev.kind === "tool_call_input" && toolPushes({ name: this.subTools.get(ev.callId) ?? "shell", input: ev.input }) === "yes") return [{ role: "system", raw: { kind: "sub_pushed" } }];
-    if (ev.kind === "tool_call_ended") this.subTools.delete(ev.callId);
-    return [];
-  }
-
   push(ev: OarEventLike): HarnessEvent[] {
     const out: HarnessEvent[] = [];
-    // Root agent only: subagent chatter stays in the native transcript. That one sent commits is a fact about the task (D-PENDING-FIN).
-    if (ev.agentPath && ev.agentPath.length > 0) return this.subPushed(ev);
+    // Root agent only: subagent chatter stays in the native transcript.
+    if (ev.agentPath && ev.agentPath.length > 0) return out;
     if (ev.kind === "text_delta") {
       // D462: two messages of one turn stay two lines (Codex writes a line, then another, with no
       // tool between: joined, "…告诉你。我去帮你找…" read as one two-sentence ack).
@@ -276,7 +257,7 @@ export class Normalizer {
       case "tool_call_started": {
         // One name form on every harness: an MCP tool is mcp__<server>__<tool> (claude's own
         // form; codex and pi report the server and tool apart, D85).
-        const name = nameOf(ev);
+        const name = ev.server && ev.toolName ? `mcp__${ev.server}__${ev.toolName}` : ev.tool;
         this.tools.set(ev.callId, { name, input: ev.input, ...(ev.server ? { mcp: true } : {}) });
         // Early signal (no output yet): lets the partner turn its held line into an ack as
         // soon as the model starts a task_open call, not after it finishes writing the brief.
@@ -296,7 +277,7 @@ export class Normalizer {
         const output = toolOutputText(ev.content);
         out.push({
           role: "tool",
-          tool: { name: t.name, input: previewInput(t.input), output: preview(output), ok: ev.result ? ev.result === "ok" : undefined, ...notedPushes(t.name, t.input) },
+          tool: { name: t.name, input: previewInput(t.input), output: preview(output), ok: ev.result ? ev.result === "ok" : undefined },
           raw: { kind: ev.kind, callId: ev.callId, exitCode: ev.exitCode },
         });
         // D515: a call that outlived its turn (a Codex background terminal) ended: its end, with its output's tail.

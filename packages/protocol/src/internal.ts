@@ -1196,7 +1196,7 @@ export interface SessionSpec {
 export interface HarnessEvent {
   role: "assistant" | "user" | "tool" | "system";
   text?: string;
-  tool?: { name: string; input?: unknown; output?: string; ok?: boolean; /** D-PENDING-FIN: it sends commits to GitHub (pushes.ts), read while the call was whole; absent: read it from the input. */ pushes?: boolean };
+  tool?: { name: string; input?: unknown; output?: string; ok?: boolean; };
   thinking?: string[]; // the headings of a stretch of thinking (D127)
   // Totals are the session's running bill. contextTokens is what the context held at the turn's
   // last model call, as the harness reported it (input + cache read + cache write), when it did.
@@ -1446,6 +1446,8 @@ export interface AdoptSession {
 
 export interface Runner {
   harness: HarnessPort;
+  /** D-PENDING-FIN: notes the commits made in this task's own copies until now (`commits_made`); also done as each of its turns ends. */
+  noteMade?(taskId: string): Promise<void>;
   // language: the language the user reads the task's report in (from the conversation or their setting).
   // origin "you" (D128): the user opened it themselves; logged on task_open, and a harness given is their pick.
   // needs (D157): what the task needs of its computer; Ducter picks the computer (a place.device

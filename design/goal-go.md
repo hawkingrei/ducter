@@ -191,23 +191,37 @@ true", or why it is the person's. Unknown, cut off or unsure: it asks.
 
 | Who says | What has to be true |
 |---|---|
-| GitHub (code) | opened by the person's account, from the repository itself, into its default branch, where they can write; open, not a draft; no label that says to wait, no title or commit that says not to merge; no changes asked for, no reviewer awaited, no open thread, no review the repository still wants; not set to merge by itself; it can be merged now |
-| its paths (code) | no workflow, no version and no release file among them, and the list is whole. A manifest such as `package.json` counts when its version line changed, a changelog when a version's heading was added or changed (a line added to it is no release); lines GitHub didn't give, or a heading that can't be placed, ask |
+| GitHub (code) | opened by the person's account, from the repository itself, into its default branch, where they can write; open, not a draft; no label whose whole name says to wait (`hold`, `do-not-merge/…`, `wip`; never `non-blocking`), no title that opens with it; no changes asked for, no reviewer awaited, no open thread, no review the repository still wants; not set to merge by itself; it can be merged now |
+| its paths (code) | no workflow, no version and no release file among them, and the list is whole. A manifest such as `package.json` counts when its version line changed, a version kept in code (`version.go`) likewise, a changelog when a version's heading was added or changed (a line added to it is no release); lines GitHub didn't give, or a heading that can't be placed, ask |
 | its checks (code) | GitHub's own word on all of them is success, at least one really succeeded, every required one is there. The newest run of each counts, a queued one as the newest; two apps or events with one name are two checks. One skipped while it was a draft, and not run since, is still to come. The one exception: the status named `tide`, set by the merging bot, when it waits only for the approval |
 | time (code) | it has been as it is for five minutes: its opening, its last push, leaving draft, a new title or base, whichever was last, by GitHub's times and by what Ducter saw. GitHub gives no time for a plain push: the head's commit time and its first check stand for it |
-| the reviewer (code) | another task reviewed this very commit: it was handed this pull request (a hand-off, or the brief it was opened with), never spoke of it before, doesn't look after it, never pushed, and neither goes on from a task that did nor the other way round. One that carries outside words is no reviewer |
-| every other task (code finds, a model reads) | the words, since this commit was written, of every task with a link to it: who wrote it, who was given it, who looks after it, whoever named it. The model clears each by name; one given it to review, or that spoke after the pass, and isn't cleared stops it, whatever else the model says |
-| who was given it and hasn't said (code finds, a model reads what they were asked) | nobody given it to review, check or change is still at work: by its brief, a hand-off (one a helper hasn't taken yet too) or words said to it. Then it waits, and after two hours asks and names them. One that ended without a word asks at once, by name; one taken off it, or that ended before the passing review was asked for, holds nothing |
-| open questions (code) | none about it waits for the person: then it waits too, however long. The question whether to merge it isn't one |
-| the words (a model) | the review passed; nothing the person or anyone else told Ducter, through any door, may hold it; nobody asks to wait or for a change, in the title, description, labels, commits, reviews, threads or comments; the repository's rules want no named person; merging it neither is a release nor releases or deploys by itself |
+| the reviewer (code) | another task reviewed this very commit: it was handed this pull request (a hand-off, or the brief it was opened with), never spoke of it before, doesn't look after it, and neither goes on from a task behind it nor the other way round (two tasks opened from the same earlier one are not kin). One that carries outside words is no reviewer |
+| who made its commits (git, noted by the runner) | none of them was made in the reviewer's copy, and the head was made in another task's. When that can't be shown (a copy gone, an older Ducter on that computer, a commit made elsewhere), it asks and says so |
+| every task with a part in it (code finds the tasks, a model reads the words) | each is cleared by name: who made it, who looks after it, who was given it, and, by the lines that name it, whoever else spoke of it. One given it to review, check or change that hasn't said a word since is waited for, two hours at most, then named; one that ended without a word asks at once, by name; one taken off it, or that ended before the passing review was asked for, holds nothing |
+| open questions (a model) | one that names it waits, however long, unless it only asks whether to merge it; one that doesn't name it, by a task with a part in it, only when its answer could change this pull request |
+| the words (a model) | the review passed; nothing the person or anyone else told Ducter, through any door, may hold it (a Not now on a card that names it holds by code); nobody asks to wait or for a change, in the title, description, labels, reviews, threads or comments (a merging bot's line that it isn't approved, and an early commit called "wip", are not that); the repository's rules want no named person; merging it neither is a release nor releases or deploys by itself |
 
-**"Pushed" is read from the command, not from its text** (`protocol/src/pushes.ts`): the git subcommand a shell really runs, in
-any nesting, GitHub's API writes, GitHub's own tools. The runner notes it while the call is whole, before it is cut for the
-Log, and says when a subagent pushed. A long call from before that, cut between commands with git in it, counts as unknown.
+**No filter decides what the reading may see.** Code picks which tasks have a part. Of each of those, and of the person, every
+word since they took this up goes in, each with when it was said and whether that was before the present commit. When it is too
+much, long messages give up their middle, marked, and keep any line that names the commit; no message is dropped. Only when
+that doesn't fit one reading either does it ask, and says that. Of the repository's workflows code quotes those a merge can start for
+the changed paths, by GitHub's own filters (and what those start in turn); the others are named with what starts them.
+
+**Who made a commit is git's to say, never guessed from a command.** A working copy's reflog tells a commit made there (committed,
+amended, rebased, picked, merged) from one that was fetched, pulled or checked out. As each turn ends the runner notes the new
+ones of that task's own copies (`commits_made`: where it works, worktrees inside it, clones in its scratch; in a folder it
+shares, only from the turn's start), and once more when a pull request needs it.
 
 Then everything is gathered a second time. It has to say the very same words and facts, the permission has to stand, and
-nobody may have said a word about it meanwhile. More on the page than is read, asks: nothing is cut and judged. When
-GitHub or the reading doesn't answer, it is tried again at once, then every three minutes; after ten minutes it asks.
+nobody may have said a word about it meanwhile.
+
+**It looks when something changed, not by the clock.** What makes a pull request due: Ducter's own events about it (a report, a
+hand-off, an answer, the person's word), and what the watch over pull requests writes down (`owned_news`: a push, checks, a comment, a
+review, a hold label, its title). A lasting no isn't looked at again until then; one no word can change waits for GitHub. Once an hour
+one cheap call sees whether anything else moved. In any hour at most 220 full looks (one call, two where lines are needed) and 60
+readings, the last ones kept for approvals that are out: thirty open ones cost about 30 calls and no reading in a quiet hour
+(`pr-finish-cost.test.ts` holds both). When GitHub or the reading doesn't answer, it is tried after 20 seconds, then less and
+less often; after ten minutes it asks.
 
 **How it is finished is read from the repository** (its last 20 merges, and its settings). One account, not the person's,
 merged four in five of them and answered the person's own `/lgtm` with its label on two or more: Ducter posts `/lgtm`.
@@ -215,11 +229,14 @@ The person merged two or more, nobody who merged is a robot (a robot on a person
 nothing by itself there: Ducter merges, pinned to the reviewed commit, never bringing the branch up to date first. Anything
 else, or a merge queue: it asks.
 
-**After `/lgtm`, until it is merged or closed**, the same file is looked at every 20 seconds, every minute once the bot took it,
-and right after anything is said or asked. Whatever in it now says no takes the approval back at once (`/lgtm cancel`) and the
-person hears why: a push, a failed check, a hold, a finding by any task, a question, their word, the permission taken back.
-What the approval itself changed (the bot's label, line and comments) and a check that runs again don't count. Approved
-there already by the person: Ducter does nothing.
+**After `/lgtm`, until it is merged or closed**, it has its own watch, which waits for no other one's reading: every 20 seconds, every
+minute once the bot took it (longer when many are out), and a second after anything is said. First what needs no GitHub: the
+permission, "ask me first", a Not now. Then one cheap call: a push, a draft, a hold label. Then GitHub in full, when
+something changed or five minutes passed: a failed check, a conflict, a request for changes. Each takes the approval back at once (`/lgtm cancel`)
+and the person hears why. Words are read only when they are new since the approval, only for what they could change, and take it
+back only when a second reading agrees; what was read is kept with the act, so a restart asks nothing again. Before a cancel is
+posted a second time, Ducter looks for its first one. What the approval itself changed (the bot's label, line and
+comments) and a check that runs again don't count. Approved there already by the person: Ducter does nothing.
 
 **The window that stays, accepted.** `/lgtm` can't name a commit. Ducter posts it only after seeing it stand still itself for
 five minutes (so a restart waits again), and looks right before and right after. A bot that merges in the seconds before the
@@ -233,7 +250,7 @@ taken back. At the next start one left open is settled from
 GitHub alone. One act for one commit, ever. Done for you and the card say what GitHub says
 happened, never what was meant: "its bot took it" only once the label is on, "merged" only when the bot did it.
 
-**When.** When a task asks for the merge, and every three minutes by itself. What passes by itself (checks running, a push a
+**When.** When a task asks for the merge, and by itself when something about it changes. What passes by itself (checks running, a push a
 moment ago) makes no card: the task is told Ducter looks again, and hears if it turns out to be the person's, after two hours
 at the latest (an open question about it waits as long as it is open). A card that asks to merge it closes when Ducter finishes it. Otherwise the card says why it still asks: **你让我收尾自己的 PR，这个还是问你：… / You let me finish your own
 pull requests. I still ask about this one because …**. "Ask me first" about any task that has to do with it holds it, also after

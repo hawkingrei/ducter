@@ -76,12 +76,16 @@ export interface PrFinishBody {
   ref?: string;
   /**
    * none: GitHub refused it (failed), Ducter stopped before it went, or it went and somebody else merged it (other) or it was
-   * closed. taken_back: a newer commit, words said or a permission changed meanwhile, GitHub or the reading didn't answer, or
-   * something else about it now says no (`no`).
+   * closed. taken_back: a newer commit, GitHub or the reading didn't answer, or something about it, said or done, now
+   * says no (`no`).
    */
-  why?: "failed" | "stopped" | "other" | "closed" | "commit" | "words" | "unread" | "changed";
-  /** What now says no (FinishWhy in pr-finish.ts). */
+  why?: "failed" | "stopped" | "other" | "closed" | "commit" | "unread" | "changed";
+  /** What now says no (FinishWhy in pr-finish.ts), and whom it is about. */
   no?: string;
+  who?: string[];
+  /** Its title and description as they were approved; the words said since that were read and changed nothing. */
+  text?: string;
+  read?: string;
   /** Merged with a commit nobody reviewed, or somebody wrote on it as it went. */
   late?: "commit" | "comment";
   /** The task whose review it rests on. */

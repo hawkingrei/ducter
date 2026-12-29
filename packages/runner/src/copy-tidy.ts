@@ -112,6 +112,24 @@ async function findCopies(dir: string, depth = 0, out: string[] = []): Promise<s
   if (depth < DEPTH) for (const e of es) if (e.isDirectory() && !SKIP.has(e.name)) await findCopies(join(dir, e.name), depth + 1, out);
   return out;
 }
+/** How git's own record of a copy (its reflog) begins the line of a commit made there; one that was fetched, pulled or checked out begins otherwise. */
+const MADE_HERE = /^commit\b|^(revert|am): |^cherry-pick: (?!fast-forward$)|^(rebase|pull)\b.*?\((pick|reword|edit|squash|fixup|continue|merge)\): |^(merge|pull)\b.*: Merge made by /;
+/**
+ * D-PENDING-FIN: the commits made in a task's own copies: where it works, the worktrees inside that, and what it cloned into
+ * its scratch. `since` (seconds): in a folder it shares with others, only from then on. Undefined: there is no copy here.
+ */
+export async function madeHere(dataDir: string, a: { taskId: string; cwd: string; since?: number }): Promise<string[] | undefined> {
+  const at = await realpath(a.cwd).catch(() => a.cwd);
+  const own = (await git(at, ["worktree", "list", "--porcelain"], 10_000)).out.split("\n").flatMap((l) => (l.startsWith("worktree ") ? [l.slice(9)] : [])).filter((p) => within(p, at));
+  const mine = /^[\w-]+$/.test(a.taskId) ? await findCopies(join(dataDir, "scratch", a.taskId)) : [];
+  const logs = await each([...new Set([at, ...own, ...mine])], 4, (dir) => git(dir, ["log", "-g", "--date=unix", "--format=%H %gd %gs", "HEAD"], 20_000));
+  if (!logs.some((l) => l.ok)) return undefined;
+  return [...new Set(logs.flatMap((l) => l.out.split("\n")).flatMap((l) => {
+    const m = /^([0-9a-f]{40,64}) \S*?@\{(\d+)\} (.*)$/.exec(l);
+    return m && MADE_HERE.test(m[3]!) && !(a.since && Number(m[2]) < a.since) ? [m[1]!] : [];
+  }))].reverse();
+}
+
 /** The repositories inside a copy, the outermost of each first: its submodules, and any other. */
 async function innerRepos(copy: string, dir = copy, depth = 0, out: string[] = []): Promise<string[]> {
   const es = await readdir(dir, { withFileTypes: true }).catch(() => []);

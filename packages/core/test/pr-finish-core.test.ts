@@ -37,7 +37,8 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
       ownedEveryMs: 24 * 3_600_000,
       exec: async (argv: string[]) => {
         const out = (v: unknown) => ({ exitCode: 0, stdout: JSON.stringify(v) });
-        if (/pulls\/\d+$/.test(argv[2] ?? "")) return out({ head: w.pull.headRefOid, ref: "fix/a", base: "main", state: w.pull.state === "OPEN" ? "open" : "closed", merged: w.pull.state === "MERGED", merge: "clean", draft: w.pull.isDraft });
+        if (/pulls\/\d+$/.test(argv[2] ?? "")) return out({ head: w.pull.headRefOid, ref: "fix/a", base: "main", state: w.pull.state === "OPEN" ? "open" : "closed", merged: w.pull.state === "MERGED", merge: "clean", draft: w.pull.isDraft, labels: w.pull.labels.nodes.map((l: { name: string }) => l.name) });
+        if (/check-runs/.test(argv[2] ?? "")) return out(w.commit.statusCheckRollup.contexts.nodes.filter((c: { status?: string }) => c.status).map((c: { name: string; status: string; conclusion?: string }) => ({ name: c.name, status: c.status.toLowerCase(), conclusion: c.conclusion?.toLowerCase() ?? null })));
         return /\/status$/.test(argv[2] ?? "") ? out({ state: "success", n: 0, failed: [], pending: [] }) : out([]);
       },
     },
@@ -62,6 +63,7 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
       say("task_open", "rev", { title: "Review #41", project: "", place: { kind: "none" }, harness: "codex", brief: `Review ${PR} and change nothing` });
       say("task_event", "rev", { type: "tool", tool: { id: "x", name: "Bash", input: { command: "gh pr diff 41" }, ok: true } });
       say("report", "rev", { state: "progress", summary: `Reviewed ${PR} at ${HEAD.slice(0, 7)}: passes, nothing left.`, evidence: [], questions: [] });
+      say("commits_made", "t1", { commits: [HEAD] });
       await core.work.owned.sweep();
       core.tasks.setState("t1", "working", "hot");
       sent.length = 0;
@@ -82,6 +84,10 @@ function boot(o: { world?: World; dir?: ReturnType<typeof tempDir>; judge?: Part
     },
   };
 }
+
+const step = async (h: ReturnType<typeof boot>, minutes: number) => { for (let i = 0; i < minutes; i++) (h.clock.advance(60_000), await h.flush(60)); };
+/** Ducter's own watch over its pull requests looks, and what it sees is looked into. */
+const seen = async (h: ReturnType<typeof boot>) => { await h.core.work.owned.sweep(); await step(h, 4); };
 
 test("without the permission a merge is asked, as ever; the card's own tap turns it on, a program's yes doesn't", async () => {
   const h = boot();
@@ -136,8 +142,7 @@ test("a check still running: the task waits without a card, and Ducter merges it
   expect(await h.ask()).toContain("looks again by itself");
   expect(h.cards()).toHaveLength(1);
   w.commit = { oid: HEAD, ...roll("SUCCESS", run1("test"), run1("e2e")) };
-  h.clock.advance(31_000);
-  await h.flush(120);
+  await seen(h);
   expect(w.merges).toEqual([HEAD]);
 });
 
@@ -188,8 +193,7 @@ test("a resting task isn't told to ask for a merge that is Ducter's; when it tur
   expect(h.facts.at(-1)!.prs[0]!.stands).toContain("Ducter merges it by itself");
   expect(h.sent.filter((m) => m.text.includes("needs_input"))).toEqual([]);
   w.pull.labels = { totalCount: 1, nodes: [{ name: "hold" }] };
-  h.clock.advance(4 * 60_000);
-  await h.flush(120);
+  await seen(h);
   await rest("Still not merged.", AGAIN_MS);
   expect(h.sent.filter((m) => m.text.includes("needs_input")).map((m) => m.id)).toContain("t1");
   expect(w.merges).toEqual([]);
@@ -228,13 +232,11 @@ test("C3 the reading fails once: what the card says, then the next look", async 
 test("C4 closed without a merge after the /lgtm: Done for you", async () => {
   const w = botWorld(); const h = boot({ world: w });
   await h.work(); h.allow();
-  h.clock.advance(31_000); await h.flush(120);
-  h.clock.advance(6 * 60_000); await h.flush(200);
-  h.clock.advance(4 * 60_000); await h.flush(200);
+  await step(h, 8);
+  expect(w.posts).toEqual(["/lgtm"]);
   w.pull.state = "CLOSED";
   h.clock.advance(30_000); await h.flush(200);
-  const it = h.core.did.query({}).items.find((x) => x.sub === "approve");
-  expect(it?.finish?.state).not.toBe("approved");
+  expect(h.core.did.query({}).items.find((x) => x.sub === "approve")?.finish?.state).toBe("closed");
 });
 test("C5 GitHub unread when asked: no card, and Ducter merges it once it can", async () => {
   const w = world(); w.dead = true;
@@ -256,8 +258,7 @@ test("C5 a card that is up already closes when Ducter finishes it after all; a q
   const id = h.cards().at(-1)!.decisionId;
   expect(h.core.decisions.isPending(id)).toBe(true);
   w.pull.labels = { totalCount: 0, nodes: [] };
-  h.clock.advance(31_000);
-  await h.flush(200);
+  await seen(h);
   expect([w.merges, h.core.decisions.isPending(id)]).toEqual([[HEAD], false]);
 });
 
@@ -273,4 +274,30 @@ test("another review under way: no card; ended without a word, the card names it
   await h.ask();
   expect(h.cards().at(-1)!.question).toMatch(/"Safety review" was given it and ended without saying|接了它的「Safety review」没说结果就结束了/);
   expect(h.w.merges).toEqual([]);
+});
+
+// A question that isn't about it holds nothing.
+const rested = async (h: ReturnType<typeof boot>) => { h.clock.advance(31_000); await h.flush(200); };
+const q = (h: ReturnType<typeof boot>, task: string | undefined, question: string) => { const id = `d_${Math.random().toString(36).slice(2, 8)}`; h.core.log.append({ stream: task ? `task:${task}` : "channel", origin: task ? "task" : "partner", kind: "decision", body: { decisionId: id, ...(task ? { taskId: task } : {}), question, goLabel: "Yes", defaultOption: "hold", reversible: true } } as never); return id; };
+test("Q1 the writer asks about its next work, naming no number: the reviewed one is still finished", async () => {
+  const h = boot(); await h.work(); h.allow();
+  q(h, "t1", "Should the new settings page use blue or grey?"); await h.flush();
+  await rested(h);
+  expect(h.w.merges).toEqual([HEAD]);
+});
+test("Q2 after /lgtm, the writer asks about something else: the approval stays", async () => {
+  const w = botWorld(); const h = boot({ world: w }); await h.work(); h.allow();
+  await rested(h); for (let i = 0; i < 6; i++) (h.clock.advance(60_000), await h.flush(60));
+  expect(w.posts).toEqual(["/lgtm"]);
+  q(h, "t1", "Which phone should I look at the photo grid on?"); await h.flush();
+  h.clock.advance(25_000); await h.flush(300);
+  const told = h.core.log.read({ stream: "channel", kinds: ["job_status"], limit: 20 }).map((e) => (e.body as { text?: string }).text).filter((x) => x?.includes("took the approval back"));
+  expect({ posts: w.posts, told }).toEqual({ posts: ["/lgtm"], told: [] });
+});
+test("Q3 'ask before I go on' switched off: a merge card is up, then the permission is kept: it is finished", async () => {
+  const h = boot(); (h.core.settings as unknown as { set?: (x: object) => void }).set?.({ handedGo: false });
+  await h.work(); await h.ask();
+  expect(h.cards()).toHaveLength(1);
+  h.allow(); await rested(h);
+  expect(h.w.merges).toEqual([HEAD]);
 });

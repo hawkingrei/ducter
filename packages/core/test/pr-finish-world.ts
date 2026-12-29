@@ -14,7 +14,7 @@ export const some = (...nodes: J[]) => ({ totalCount: nodes.length, nodes });
 export const note = (id: string, body: string, x: J = {}) => ({ id, author: { login: "rin" }, createdAt: "2026-05-04T09:00:00Z", updatedAt: "2026-05-04T09:00:00Z", body, ...x });
 export const file = (text: string, x: J = {}) => ({ text, isTruncated: false, isBinary: false, ...x });
 
-export interface World { patches: J[]; repo: J; pull: J; commit: J; way: J; reads: number; comments: number; merges: string[]; posts: string[]; onRead?: (n: number) => void; onPost?: (body: string) => void; dead?: boolean }
+export interface World { /** Its commits by id, when there are more than the head. */ every?: string[]; patches: J[]; repo: J; pull: J; commit: J; way: J; reads: number; comments: number; merges: string[]; posts: string[]; onRead?: (n: number) => void; onPost?: (body: string) => void; dead?: boolean }
 export const world = (): World => ({
   repo: { nameWithOwner: "acme/board", viewerPermission: "WRITE", defaultBranchRef: { name: "main" }, workflows: { entries: [{ name: "ci.yml", object: file("on: pull_request") }] }, deployments: { nodes: [] }, f0: file("Changes need a review.") },
   pull: {
@@ -26,8 +26,8 @@ export const world = (): World => ({
   patches: [],
   way: hand(), reads: 0, comments: 0, merges: [], posts: [],
 });
-/** A reading that finds nothing open in any other task's words, and clears none that said nothing. */
-export const clearAll = (prompt: string) => ({ clear: [...prompt.matchAll(/<task id="(T\d+)" part="[^"]*">/g)].map((m) => m[1]!) });
+/** A reading that finds nothing open in any other task's words, clears none that said nothing, and puts aside a question that only asks for the merge. */
+export const clearAll = (prompt: string) => ({ clear: [...prompt.matchAll(/<task id="(T\d+)" part="[^"]*">/g)].map((m) => m[1]!), waits: [], before: [], aside: [...prompt.matchAll(/^- (Q\d+) \(names this pull request\) by [^\n]*?: Merge /gm)].map((m) => m[1]!) });
 export const merged = (x: J = {}) => ({ author: { login: "me" }, mergedBy: { login: "me", __typename: "User" }, comments: { nodes: [] }, timelineItems: { nodes: [] }, ...x });
 export const hand = (): J => ({ autoMergeAllowed: false, mergeQueue: null, pullRequests: { nodes: Array.from({ length: 5 }, () => merged()) } });
 export const byBot = (x: J = {}, type = "Bot", bot = "tidy-bot") => merged({ mergedBy: { login: bot, __typename: type }, comments: { nodes: [{ author: { login: "me" }, createdAt: "2026-05-01T10:00:00Z", body: "/lgtm" }] }, timelineItems: { nodes: [{ createdAt: "2026-05-01T10:00:09Z", label: { name: "lgtm" }, actor: { login: bot } }] }, ...x });
@@ -41,6 +41,8 @@ export const botWorld = () => {
   return w;
 };
 
+/** GitHub's own mark of a change: anything on the pull request, but never a check. */
+const stamp = (w: World) => `t${Bun.hash(JSON.stringify(w.pull))}`;
 export function gh(w: World, now: () => number): GhRun {
   return async (args) => {
     const line = args.join(" ");
@@ -52,9 +54,10 @@ export function gh(w: World, now: () => number): GhRun {
     if (line.includes("defaultBranchRef")) {
       w.onRead?.(++w.reads);
       if (w.dead) return bad;
-      return out({ data: { viewer: { login: "me" }, repository: { ...w.repo, pullRequest: { ...w.pull, every: some({ commit: { message: w.commit.message ?? "Guard the export against null" } }), commits: { nodes: [{ commit: { committedDate: "2026-05-04T09:30:00Z", ...w.commit } }] } } } } });
+      return out({ data: { viewer: { login: "me" }, repository: { ...w.repo, pullRequest: { updatedAt: stamp(w), ...w.pull, every: some(...(w.every ?? [w.pull.headRefOid]).map((oid) => ({ commit: { oid, message: w.commit.message ?? "Guard the export against null" } }))), commits: { nodes: [{ commit: { committedDate: "2026-05-04T09:30:00Z", ...w.commit } }] } } } } });
     }
     if (line.includes("/pulls/41/files")) return out(w.patches);
+    if (/\/pulls\/41$/.test(line)) return out({ state: w.pull.state === "OPEN" ? "open" : "closed", merged: w.pull.state === "MERGED", draft: w.pull.isDraft, head: { sha: w.pull.headRefOid }, base: { ref: w.pull.baseRefName }, labels: w.pull.labels.nodes, updated_at: stamp(w) });
     if (line.startsWith("pr merge")) {
       const at = args[args.indexOf("--match-head-commit") + 1]!;
       if (at !== w.pull.headRefOid) return bad;
@@ -64,6 +67,7 @@ export function gh(w: World, now: () => number): GhRun {
     }
     if (line.includes("mergeCommitAllowed"))
       return out({ data: { repository: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: "SQUASH", viewerPermission: "WRITE", pullRequest: { id: "x", ...w.pull, viewerCanUpdateBranch: true, isInMergeQueue: false, isMergeQueueEnabled: false, reviewRequests: { nodes: [] }, commits: { nodes: [{ commit: w.commit }] } } } } });
+    if (line.includes("/issues/41/comments?since=")) return out(w.pull.comments.nodes.filter((c: J) => c.createdAt >= line.split("since=")[1]!.slice(0, 24)).map((c: J) => ({ body: c.body, html_url: `${URL_}#issuecomment-${c.id.slice(1)}` })));
     if (line.includes("/issues/41/comments")) {
       const body = args.find((a) => a.startsWith("body="))!.slice(5);
       w.posts.push(body);
