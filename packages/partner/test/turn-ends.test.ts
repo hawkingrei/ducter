@@ -46,6 +46,13 @@ function world(o: { turn: (s: FakeSession, n: number) => unknown; brain?: { harn
       partner.onTrigger(fc.core.log.append({ stream: "channel", origin: "worker", kind: "report", body: { taskId: "tk1", state: "done", summary: "Booked for 9:40", evidence: [] } } as never));
       await settle();
     },
+    /** Anything else that wakes it: an answered card, a web look's answer, Ducter's own facts. */
+    wake: async (kind: string, body: object) => (partner.onTrigger(fc.core.log.append({ stream: "channel", origin: "user", kind, body } as never)), settle()),
+    /** Eight hours of the hold's tries. */
+    night: async () => {
+      for (let i = 0; i < 44; i++) clock.advance(11 * 60_000), await partner.idle(), await Bun.sleep(1);
+      await settle();
+    },
     bodies: () => fc.events.filter((e) => e.kind === "ai_msg" && e.origin === "partner").map((e) => e.body as Bodies["ai_msg"]),
     /** Ten minutes and a bit: the hold's next try. */
     later: async () => (clock.advance(11 * 60_000), settle()),
@@ -176,4 +183,95 @@ test("A task's result it had only looked something up for is told once the accou
   await w.later();
   expect(w.ran()).toBe(2);
   expect(w.said().at(-1)).toBe("Booked for 9:40.");
+});
+
+/**
+ * D1224, the contract: every way a turn can end without its answer × who it was for × whether the partner
+ * spoke in it × whether the second try fails too. Each cell: turns in eight hours ("many": the hold's tries),
+ * then the lines the person sees, in order. One rule: what did anything at all runs again by itself once at most.
+ */
+const LINES: [string, RegExp][] = [
+  ["again", /starting over once|先停下重来一次/],
+  ["once", /I'll try once more|过几分钟我再试一次/],
+  ["stop", /so I've stopped here|我先停在这里/],
+  ["partway", /stopped partway|做到一半停了/],
+  ["untold", /couldn't tell you about it|我没能讲给你听/],
+  ["held", /as soon as it works|好了我就接着回你/],
+];
+const lineOf = (t: string) => LINES.find(([, re]) => re.test(t))?.[0] ?? "words";
+const WHO = {
+  message: (w: ReturnType<typeof world>) => w.ask("Plan the move, please"),
+  card: (w: ReturnType<typeof world>) => w.wake("decision_resolved", { decisionId: "d1", option: "go", by: "user" }),
+  look: (w: ReturnType<typeof world>) => w.wake("web_look", { lookId: "l1", question: "When does it open?", state: "found", answer: "At nine.", replyTo: 1 }),
+  result: (w: ReturnType<typeof world>) => w.report(),
+  wake: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "expired", what: "The shop's reply", taskId: "tk9" }),
+  round: (w: ReturnType<typeof world>) => w.ask("2+2, please"), // its first turn answers; the round after it is what fails
+};
+type Did = "nothing" | "thought" | "looked up" | "acted";
+/** [what it did, how it ended]: [always failing: person's, result, another wake, Ducter's own round], [failing once: the same]. */
+const CONTRACT: [Did, "refused" | "out of time", string[], string[]][] = [
+  ["nothing", "refused", ["many held", "many held", "many", "many"], ["2 held words", "2 held words", "2 words", "2 words"]],
+  ["nothing", "out of time", ["2 once stop", "2 untold", "2", "1"], ["2 once words", "2 words", "2 words", "1"]],
+  ["thought", "refused", ["2 held partway", "2 untold", "2", "1"], ["2 held words", "2 words", "2 words", "1"]],
+  ["thought", "out of time", ["2 again stop", "2 untold", "2", "1"], ["2 again words", "2 words", "2 words", "1"]],
+  ["looked up", "refused", ["1 partway", "2 untold", "2", "1"], ["1 partway", "2 words", "2 words", "1"]],
+  ["looked up", "out of time", ["1 partway", "2 untold", "2", "1"], ["1 partway", "2 words", "2 words", "1"]],
+  ["acted", "refused", ["1 partway", "1 untold", "1", "1"], ["1 partway", "1 untold", "1", "1"]],
+  ["acted", "out of time", ["1 partway", "1 untold", "1", "1"], ["1 partway", "1 untold", "1", "1"]],
+];
+/** Once the partner spoke, whatever else it did: never run again; only the person's own turn hears it stopped. */
+const SPOKE = ["1 words partway", "1 words", "1 words", "1 words"];
+
+for (const [did, end, always, once] of CONTRACT)
+  test(`The contract: a turn that did ${did === "nothing" ? "nothing yet" : did} and was ${end === "refused" ? "refused" : "cut for time"}`, async () => {
+    const cells = Object.keys(WHO).flatMap((who) => [false, true].flatMap((spoke) => (spoke && did === "nothing" ? [] : [false, true].map((twice) => ({ who: who as keyof typeof WHO, spoke, twice })))));
+    const got = await Promise.all(
+      cells.map(async ({ who, spoke, twice }) => {
+        const round = who === "round" ? 1 : 0;
+        const w = world({
+          patience: 60,
+          turn: (s, n) => {
+            if (n <= round) return s.say("It's 4. Tap Go to keep it."), s.end();
+            if (n > round + 1 && !twice) return s.say("Here it is."), s.end();
+            if (spoke) s.say("Your train leaves at 9:40.");
+            if (did === "thought") think(s);
+            if (did === "looked up") used(s, "mcp__ducter__task_read");
+            if (did === "acted") used(s, "mcp__ducter__task_send");
+            if (end === "refused") fail(s, BALANCE);
+          },
+        });
+        await WHO[who](w);
+        await w.night();
+        const n = w.ran() - round;
+        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", [n > 9 ? "many" : n, ...w.said().slice(round).map(lineOf)].join(" ")].join(", ");
+      }),
+    );
+    expect(got).toEqual(
+      cells.map(({ who, spoke, twice }) => {
+        const col = who === "result" ? 1 : who === "wake" ? 2 : who === "round" ? 3 : 0;
+        return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", (spoke ? SPOKE : twice ? always : once)[col]].join(", ");
+      }),
+    );
+  }, 20_000);
+
+test("An answer held back for its [[later]] is said when the round that asks about it fails", async () => {
+  const w = world({ turn: (s, n) => (n === 1 ? (s.say("It's 4. I'll come back with the rest. [[later]]"), s.end()) : fail(s, BALANCE)) });
+  await w.ask("2+2, and check the rest");
+  await w.night();
+  expect(w.said()).toEqual(["It's 4. I'll come back with the rest."]);
+});
+
+test("A result's one more run is counted over a restart, whatever stopped the first", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ducter-turn-ends-"));
+  const turn = (s: FakeSession) => (used(s, "mcp__ducter__task_read"), fail(s, "Connection error."));
+  const a = world({ dir, turn });
+  await a.report();
+  expect(a.ran()).toBe(1);
+  await a.stop();
+  a.hold.ok("pi");
+  const b = world({ dir, core: a.fc, turn });
+  await b.settle();
+  await b.night();
+  expect(b.ran()).toBe(1);
+  expect(b.said().map(lineOf)).toEqual(["untold"]);
 });
