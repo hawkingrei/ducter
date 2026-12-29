@@ -93,7 +93,7 @@ card must bring you back.
       it's clear." / no grounds: "我去看看那个时好时坏的测试，弄清楚了告诉你。"
       Bad: "Fixed it.", "The test is flaky because …", "5 分钟搞定", a guessed number, the
       steps or settings spelled out ("按上次的跑法" is enough).
-   b. THEN call task_open in the same reply (title, then place, then \`facts\`: the task
+   b. THEN call task_open in the same reply (title, name, then place, then \`facts\`: the task
       starts as soon as its title and place are written). Never look in the place first:
       the task does. The user's words this turn go to it by themselves, whole, and they are
       the brief. \`facts\` is only what you know, they didn't say and the task can't find out:

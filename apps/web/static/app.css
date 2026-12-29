@@ -30754,7 +30754,8 @@ button.sb-name:hover {
 .tr-1 .t:has(+ .t-role), .lrow .c-title .t:has(+ .t-role) { flex: 0 1 auto; }
 .tr-1 .t-role { margin-left: calc(var(--s2) - var(--s4)); }
 .tr-1 .t-role + .tm { margin-left: auto; }
-.sb-l1 .sb-t:has(+ .t-role) { flex: 0 1 auto; }
+.sb-l1 .sb-t:has(+ .t-role), .palette .k-l1 .t:has(+ .t-role) { flex: 0 1 auto; }
+.palette .t-role + .st { margin-left: auto; }
 .sb-l1 .t-role, .ftab-b .t-role { line-height: 1.45; }
 /* The ⋯ comes over the word, as over a time: a name and its word may need the whole line. */
 .sb-row:hover .t-role, .sb-row:has(.sb-more [aria-expanded="true"]) .t-role { visibility: hidden; }

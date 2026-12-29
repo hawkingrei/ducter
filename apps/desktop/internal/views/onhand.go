@@ -490,14 +490,14 @@ func (a *App) forecastBand(c *ui.Context, b store.Board) {
 		if at.IsZero() || !d.Reversible || d.DefaultOption != "go" || !store.SettlesByDefault(d) {
 			continue
 		}
-		items = append(items, coming{a.when(at), shortTitle(a.nameWords(task))})
+		items = append(items, coming{a.when(at), a.nameWords(task)})
 	}
 	for _, task := range b.Lanes[store.LaneWaiting] {
 		if w := a.S.WaiterFor(task.ID); w != nil {
 			// D315: when it comes back is its next look, as its card and the
 			// head say, never the end of its watch.
 			if at := nextAt(w); at.After(a.Now()) {
-				items = append(items, coming{a.when(at), shortTitle(a.nameWords(task))})
+				items = append(items, coming{a.when(at), a.nameWords(task)})
 			}
 		}
 	}

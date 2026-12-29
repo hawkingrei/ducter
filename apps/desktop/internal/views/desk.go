@@ -193,7 +193,7 @@ func sameCols(x, y [][]string) bool {
 // deskTabName is a tab's few words.
 func (a *App) deskTabName(id string) string {
 	if x := a.S.Task(id); x != nil {
-		if s := wordCut(shortTitle(a.nameWords(x)), 26); s != "" {
+		if s := wordCut(a.nameWords(x), 26); s != "" {
 			return s
 		}
 	}

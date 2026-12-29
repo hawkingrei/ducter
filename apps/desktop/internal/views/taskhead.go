@@ -163,7 +163,7 @@ func (a *App) neighbours(id string) (prev, next string, at, of int) {
 // neighbourTitle is a neighbour's short title, cut at a word's end.
 func (a *App) neighbourTitle(id string) string {
 	if x := a.S.Task(id); x != nil {
-		return wordCut(shortTitle(a.nameWords(x)), 36)
+		return wordCut(a.nameWords(x), 36)
 	}
 	return ""
 }

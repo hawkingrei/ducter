@@ -43,12 +43,18 @@ func roundWord(x *store.Task, s rowSays) string {
 	return ""
 }
 
-// nameWords is the name and its word as one string: a menu's line, a label, a toast.
+// nameWords is the name and its word as one string: a menu's line, a label, a toast. A title standing
+// in for the name is shortened; the whole never goes through shortTitle, which drops what stands in
+// brackets, the word.
 func (a *App) nameWords(x *store.Task) string {
-	if w := a.roleWord(x); w != "" {
-		return a.L.T("task.role.of", x.Name(), w)
+	name := x.Name()
+	if name == x.Title() {
+		name = shortTitle(name)
 	}
-	return x.Name()
+	if w := a.roleWord(x); w != "" {
+		return a.L.T("task.role.of", name, w)
+	}
+	return name
 }
 
 // spokenName is a row's name for the reader, its word after it.

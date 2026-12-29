@@ -1441,7 +1441,7 @@ export function finishedOf(task: Task): Finished | undefined {
   const integrated = !!task.card?.integrated || !!(task.acted?.ok && (task.acted.action === "merge" || task.acted.action === "open_pr"));
   // D508: a repo task with a branch and no PR offers its merge and a draft PR in ⋯. An ending never does.
   const integrate = !failed && !ending && p.kind === "repo" && canIntegrate(task) && !integrated && !task.acting && !hasPR(task) ? { base: p.baseBranch ?? "main" } : undefined;
-  return { name: shortTitle(nameWords(task)) || t("task.unknown"), taskIds: [task.id], failedIds: failed ? [task.id] : [], openId: task.id, ...(integrate ? { integrate } : {}), ...(endable(task) ? { ends: true } : {}) };
+  return { name: nameWords(task) || t("task.unknown"), taskIds: [task.id], failedIds: failed ? [task.id] : [], openId: task.id, ...(integrate ? { integrate } : {}), ...(endable(task) ? { ends: true } : {}) };
 }
 
 /** D578: On hand's board takes ⌘-click (or Ctrl-click) and Shift-click on a row to pick (D216), so
@@ -2174,7 +2174,7 @@ function partWords(r: MemberRow): string {
   if (lines.length === 1) return lines[0]!.words;
   if (r.kind === "held") return r.title;
   const task = A.S.tasks.get(r.taskId);
-  return task ? shortTitle(nameWords(task)) || t("task.unknown") : t("task.unknown");
+  return task ? nameWords(task) || t("task.unknown") : t("task.unknown");
 }
 
 /** What a member's row says at its right: how long it has worked, when it came back, or that it waits its turn. */

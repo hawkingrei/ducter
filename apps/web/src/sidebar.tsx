@@ -851,7 +851,7 @@ function Filed({ g }: { g: TaskGroupView }) {
   const who = A.nameOf(g.persona);
   return (
     <p class="sb-filed">
-      <span>{t("sidebar.filed", who, shortTitle(nameWords(x)))}</span>
+      <span>{t("sidebar.filed", who, nameWords(x))}</span>
       <Btn kind="text" size="sm" label={t("sidebar.undo")} onClick={() => A.send({ t: "task_group", op: "remove", groupId: g.id, member: f.taskId })} />
     </p>
   );

@@ -133,11 +133,11 @@ export function forecast(now = Date.now()): Coming[] {
   };
   for (const task of b.lanes[LANE.needs]!) {
     const d = A.S.pendingDecision(task.id);
-    if (d && d.reversible && d.defaultOption === "go" && settlesByDefault(d)) add(d.defaultAt, shortTitle(nameWords(task)));
+    if (d && d.reversible && d.defaultOption === "go" && settlesByDefault(d)) add(d.defaultAt, nameWords(task));
   }
   for (const task of b.lanes[LANE.waiting]!) {
     const w = A.S.waiterFor(task.id);
-    if (w) add(w.until || w.at, shortTitle(nameWords(task)));
+    if (w) add(w.until || w.at, nameWords(task));
   }
   for (const w of A.S.armedWaiters().filter((w) => !w.taskId)) add(w.at, w.reason);
   if (items.length < 2) return [];

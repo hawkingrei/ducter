@@ -17,7 +17,6 @@ import { mergeOffer } from "./refusal.tsx";
 import { TaskInfo } from "./task-info.tsx";
 import { benchable, benchShown, BenchToggle, dataOf, openBenchAt } from "./workbench.tsx";
 import { walkOrder } from "./onhand.tsx";
-import { shortTitle } from "./transcript.tsx";
 import { cutAtWord, isLent } from "@ducter/protocol";
 
 const t = (k: string, ...a: unknown[]) => A.L.t(k, ...a);
@@ -171,7 +170,7 @@ export function barKey(task: Task | undefined): string {
 /** A neighbour's short title, cut at a word's end. */
 export function neighbourTitle(id: string): string {
   const x = A.S.tasks.get(id);
-  return x ? cutAtWord(shortTitle(nameWords(x)), 36) : "";
+  return x ? cutAtWord(nameWords(x), 36) : "";
 }
 
 /** The tasks before and after this one in On hand's order. */

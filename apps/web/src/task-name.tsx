@@ -3,6 +3,7 @@
 // The Mac's views/taskname.go says the same.
 import { A } from "./app.ts";
 import { clock, day } from "./format.ts";
+import { shortTitle } from "@ducter/protocol";
 import { title, type Task } from "./store.ts";
 
 /** Its name: the person's, else the one it was given, else its title. */
@@ -20,8 +21,11 @@ export function roleWord(x: Task, now = Date.now()): string {
   return r.n ? A.L.t("task.role.nth", word, r.n) : word;
 }
 
-/** The name and its word as one string: a menu's line, a label, a toast. */
-export const nameWords = (x: Task) => ((w) => (w ? A.L.t("task.role.of", nameOf(x), w) : nameOf(x)))(roleWord(x));
+/** The name for one line: a title standing in for it is shortened, a name never is. */
+export const nameShort = (x: Task) => ((n) => (n === title(x) ? shortTitle(n) || n : n))(nameOf(x));
+
+/** The name and its word as one string: a menu's line, a label, a toast. Never through shortTitle: it drops what stands in brackets, the word. */
+export const nameWords = (x: Task) => ((w) => (w ? A.L.t("task.role.of", nameShort(x), w) : nameShort(x)))(roleWord(x));
 
 /** The word beside a name: small, muted and never cut. */
 export const RoleWord = ({ word }: { word?: string }) => (word ? <span class="t-role">{word}</span> : null);

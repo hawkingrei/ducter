@@ -6,6 +6,7 @@ import { strings } from "../src/i18n.ts";
 import { A } from "../src/app.ts";
 import { ROW_FACTS, rowSays, rowTip, usualProject, type RowCtx, type RowSays } from "../src/row-says.ts";
 import { roundsAsOne, listShape } from "../src/onhand-list.tsx";
+import { nameWords } from "../src/task-name.tsx";
 import { markSeen, resetSeen } from "../src/seen.ts";
 import { Store, type Task } from "../src/store.ts";
 
@@ -165,6 +166,12 @@ describe("what lists call a task", () => {
     expect(row("w").time).not.toBe("");
     expect(put({ role: { as: "review", of: "x", n: 2 } }).role).toBe("Review 2");
     expect(put({ role: { as: "round", at: iso(-60 * MIN) } }).role).toBe("11:00 round");
+  });
+  test("in one string the word stays: shortening never eats it", () => {
+    put({ role: { as: "review", of: "x" } });
+    expect(nameWords(A.S.tasks.get("w")!)).toBe("Draft overwrite (Review)");
+    put({ title: "Fix the draft (#2078, two devices)", name: undefined, role: { as: "review", of: "x", n: 2 } });
+    expect(nameWords(A.S.tasks.get("w")!)).toBe("Fix the draft (Review 2)");
   });
   test("the person's own name wins, and the title it had is still said", () => {
     const s = put({ title: "Mine", original: "Fix the draft another device overwrites", mark: { name: "Mine" } });

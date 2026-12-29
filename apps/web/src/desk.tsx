@@ -148,7 +148,7 @@ A.deskRefused = () => (asked.clear(), (sent = []), (F.pair = F.joining = F.out =
 
 const groupHolding = (id: string) => allGroups().find((g) => g.members.some((m) => "taskId" in m && m.taskId === id));
 const isPinned = (kind: SidebarRef["kind"], id: string) => view().pins.some((p) => p.kind === kind && p.id === id);
-const calledById = (id: string, max = 40) => ((x) => (x && cutAtWord(shortTitle(nameWords(x)), max)) || t("task.unknown"))(A.S.tasks.get(id));
+const calledById = (id: string, max = 40) => ((x) => (x && cutAtWord(nameWords(x), max)) || t("task.unknown"))(A.S.tasks.get(id));
 
 /** What stood before a change, for its Undo: the pins, and the group a task left. */
 type Was = { pins: SidebarRef[]; left?: { g: TaskGroupView; ids: string[]; cols: string[][] } };
@@ -431,7 +431,7 @@ export function CarryGhost() {
   return createPortal(
     <div class="desk-ghost" style={{ transform: `translate(${Math.max(8, Math.min(carry!.x + 10, innerWidth - 268))}px, ${carry!.y - 18}px)` }} aria-hidden="true">
       <TaskMark x={x} />
-      <span>{shortTitle(nameWords(x))}</span>
+      <span>{nameWords(x)}</span>
     </div>,
     document.body,
   );
