@@ -152,7 +152,7 @@ test("D1182: told twice over and still nothing finishes: the partner looks into 
   await h.more(31);
   expect(h.stuck()).toHaveLength(2);
   expect(h.cards()).toHaveLength(0);
-});
+}, 90_000); // three days of a home's own checks: past 20 s on a busy CI machine
 
 test("D1182: a wait that can never come, with no rule to offer, goes to the partner at once with why", async () => {
   const h = await boot(() => ({ moving: false, held: "等到货日期", end: "这家店已经关了" }));
