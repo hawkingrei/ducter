@@ -4787,7 +4787,9 @@ ${noCopyAnswer(wordsOf(batch.filter((o) => !g.seqs.includes(o.seq))))}`;
 
     // The partner's, a rule's or the person's choice wins; else DUCTER_TASK_MODEL; else the
     // ranking's model; else the harness default.
-    const fixed = h === "claude-code" ? (opts.defaultModel ?? opts.taskModel ?? process.env.DUCTER_TASK_MODEL) || undefined : undefined;
+    // D-PENDING (#980): pi's own default for a Kimi key is a retired model (kimi-k2.7-code, pi 1.5.1 and 1.12.0), and
+    // it can't tell which of a provider's two sites a key is from: here, the model the partner's key works with.
+    const fixed = h === "claude-code" ? (opts.defaultModel ?? opts.taskModel ?? process.env.DUCTER_TASK_MODEL) || undefined : h === "pi" && !ops.device && core.settings?.get().brain.harness === "pi" ? core.settings.get().brain.model : undefined;
     const model = (ranked && fixed) || input.model || fixed;
     const later = typeof briefIn !== "string";
     // D654 (private research, 2026-11-27 §3.2): the project's identity is core's, stamped once at open. A

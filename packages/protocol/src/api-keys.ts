@@ -44,7 +44,7 @@ export interface KeyProviderInfo {
   /** Which AI agent thinks with it: the first of these that this computer can run. */
   harnesses: HarnessId[];
   /** pi's provider id and the model the partner starts on (provider/model), when pi runs it. */
-  pi?: { provider: string; model?: string };
+  pi?: { provider: string; model?: string; /** D-PENDING: tried in order after `model` when the provider no longer offers it to this account. */ then?: string[]; /** Models Ducter once started people on, retired since. */ was?: string[] };
   /** The check; absent: it can't be checked without spending (a login token). */
   check?: KeyCheckSpec;
   /** Reached from mainland China without a proxy (for the network line). */
@@ -104,7 +104,9 @@ export const KEY_PROVIDER_INFO: Record<KeyProvider, KeyProviderInfo> = {
     name: both("Kimi（月之暗面）", "Kimi (Moonshot)"),
     env: "MOONSHOT_API_KEY",
     harnesses: ["pi"],
-    pi: { provider: "moonshotai-cn", model: "moonshotai-cn/kimi-k2.6" },
+    // D-PENDING (#980): kimi-k2.6 and kimi-k2.7-code are closed to accounts made since 2026-11-01 and end
+    // for everyone at the end of December 2026 (platform.kimi.com/docs/models, read 2026-12-29).
+    pi: { provider: "moonshotai-cn", model: "moonshotai-cn/kimi-k3.1-pro", then: ["moonshotai-cn/kimi-k3"], was: ["moonshotai-cn/kimi-k2.6"] },
     check: { url: "https://api.moonshot.cn/v1/users/me/balance", auth: "bearer", balance: "moonshot" },
     homeInChina: true,
   },
@@ -113,7 +115,7 @@ export const KEY_PROVIDER_INFO: Record<KeyProvider, KeyProviderInfo> = {
     name: both("Kimi（Moonshot 国际站）", "Kimi (Moonshot)"),
     env: "MOONSHOT_API_KEY",
     harnesses: ["pi"],
-    pi: { provider: "moonshotai", model: "moonshotai/kimi-k2.6" },
+    pi: { provider: "moonshotai", model: "moonshotai/kimi-k3.1-pro", then: ["moonshotai/kimi-k3"], was: ["moonshotai/kimi-k2.6"] },
     check: { url: "https://api.moonshot.ai/v1/users/me/balance", auth: "bearer", balance: "moonshot" },
     homeInChina: false,
   },
@@ -315,4 +317,21 @@ export function keyWords(r: KeyResult): { zh: string; en: string } {
         ? { zh: `${zn || "服务"}没让检查通过：${r.detail}`, en: `${en || "The provider"} didn't accept it: ${r.detail}` }
         : { zh: "没检查成，再试一次。", en: "The check didn't go through. Try again." };
   }
+}
+
+/**
+ * D-PENDING (#980): the model to think with when the provider says `model` isn't there: the next one
+ * Ducter starts people on. Undefined for a model Ducter never picked (the person's own choice is
+ * theirs to change) and when there is nothing left to try.
+ */
+export function modelAfter(model: string | undefined): string | undefined {
+  if (!model) return undefined;
+  for (const i of Object.values(KEY_PROVIDER_INFO)) {
+    if (!i.pi?.model) continue;
+    const line = [i.pi.model, ...(i.pi.then ?? [])];
+    if (i.pi.was?.includes(model)) return line[0];
+    const at = line.indexOf(model);
+    if (at >= 0) return line[at + 1];
+  }
+  return undefined;
 }

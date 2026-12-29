@@ -1411,6 +1411,15 @@ export function createWsHandler(deps: WsDeps) {
         if (result.ok && result.harness && !result.needs) {
           // The person's own choice stays; with nothing chosen and nothing signed in, think with this.
           if (wasBlind) deps.settings?.brainFromKey(result.harness, result.model);
+          else {
+            // D-PENDING (#980): pasted because the partner's own key, account or model stopped working: think
+            // with this one now, and answer what waited (a hold otherwise ended only at its next try).
+            const held = deps.core.brainHold?.now();
+            if (held?.trouble && held.yours) {
+              if (held.from !== result.harness || held.trouble.provider !== result.provider) deps.settings?.brainToKey(result.harness, result.model);
+              deps.core.brainHold?.again?.(held.from);
+            }
+          }
           devicesView()?.refresh();
         }
         send(ws, { t: "key_add_result", clientId, result: { ...result, say: keyWords(result) } });

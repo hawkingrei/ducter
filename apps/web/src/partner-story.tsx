@@ -3,13 +3,14 @@
 // only where there is a choice, the reassurance only then), who does the tasks (one row per signed-in
 // AI agent, how Ducter picks, the override in a task), and one place to add another AI (an agent to
 // sign in, or a pasted key) with what it would give. Coins at the tile size; the tray is on Devices.
-import { accountKey, FREE_TIERS, HARNESSES, isHarnessId, moreAccounts, switchedOn, tasksDevice, tasksOn, tasksWhere, type TaskAccounts, type DeviceHarness, type DeviceView, type FreeBudget, type OutsideAgent, type PeersSettings, type StandingView } from "@ducter/protocol";
+import { accountKey, FREE_TIERS, HARNESSES, isHarnessId, moreAccounts, switchedOn, tasksDevice, tasksOn, tasksWhere, type AiTrouble, type TaskAccounts, type DeviceHarness, type DeviceView, type FreeBudget, type OutsideAgent, type PeersSettings, type StandingView } from "@ducter/protocol";
 import { PARTNER_RESERVE, type RuleView } from "@ducter/protocol/src/loadout.ts";
+import { words } from "@ducter/protocol/src/lang.ts";
 import { useState } from "preact/hooks";
 import { A } from "./app.ts";
 import { Coin } from "./coin.tsx";
 import { DecideRows, decideState } from "./quick-calls.tsx";
-import { AddRow, Btn, DangerButton, OpenRow, Seg, Switch, Toggle } from "./controls.tsx";
+import { AddRow, Btn, DangerButton, MemMore, OpenRow, Seg, Switch, Toggle } from "./controls.tsx";
 import { Select } from "./menu.tsx";
 import { KeyCard } from "./first-words.tsx";
 import { Stone } from "./partners.tsx";
@@ -97,8 +98,18 @@ export function heldAt(h: NonNullable<ReturnType<typeof brainHeld>>): string {
   return h.resetKnown ? stamp(A.L, h.until) : "";
 }
 
+/** D-PENDING (#980): 看看为什么 / See why: the provider's own short reason, behind one quiet tap. */
+export function TroubleWhy({ t: x }: { t: AiTrouble }) {
+  return x.detail ? (
+    <div class="ai-why">
+      <MemMore label={t("cant.why")} text={x.detail} />
+    </div>
+  ) : null;
+}
+
 /** D435: the one line under what it thinks with while its own agent is held. */
 export function heldLine(h: NonNullable<ReturnType<typeof brainHeld>>): string {
+  if (h.say) return words(h.say, A.L.lang);
   const at = heldAt(h);
   // D449: a free key's cap: the provider by name, its own reset and the paid way.
   if (h.free && at && h.why !== "error") {
@@ -220,6 +231,8 @@ export function ThinksSection() {
       {many && <p class="g-note">{t("loadout.brain.default.note")}</p>}
       <Group label={title}>
         <OpenRow tile={<AgentTile harness={b.harness} />} title={state} line={open ? undefined : joined(notes)} end open={open} onClick={() => setOpen(!open)} />
+        {/* D-PENDING (#980): the provider's own reason, one tap away. */}
+        {held?.trouble && !open && <GBlock><TroubleWhy t={held.trouble} /></GBlock>}
         {open && (
           <>
             <GRow tile={<AgentTile harness={b.harness} />} title={state} line={joined(notes) || undefined}>
@@ -229,6 +242,7 @@ export function ThinksSection() {
                 others.length > 0 && <Btn kind="secondary" size="sm" label={t("loadout.switch")} about={title} onClick={() => setChoosing(true)} />
               )}
             </GRow>
+            {held?.trouble && <GBlock><TroubleWhy t={held.trouble} /></GBlock>}
             {choosing &&
               others.map((o) => (
                 <GRow key={o.harness} tile={<AgentTile harness={o.harness} />} title={harnessName(o.harness)} line={o.harness === "pi" && A.brainNow?.budget ? t("loadout.acct.free.short") : o.billing === "usage" ? t("loadout.acct.paid.short") : undefined}>

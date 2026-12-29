@@ -17,7 +17,7 @@ import { A } from "./app.ts";
 import { BrandTile, toolBrand } from "./brand.tsx";
 import { Coin } from "./coin.tsx";
 import { copy } from "./conv-copy.ts";
-import { Btn, DangerButton, Facts, LinkBtn, MenuRow, Switch } from "./controls.tsx";
+import { Btn, DangerButton, Facts, LinkBtn, MenuRow, Switch, MemMore } from "./controls.tsx";
 import { ago, calDay, harnessName, keepClauses, receiptWords, spoken } from "./format.ts";
 import { aboutGroups, arrivalLine, bySource, exchangeThreads, groupNoted, MEM_MIN, memHealthLook, memOpenTarget, memPhase, memStateView, memTrouble, memUpdate, memUpdateRow, ownsAgents, peersNamesUpdate, peersPhase, peersShown, peersSwitchOn, awayFor, reachRows, reachSplit, recentHandoffs, SENDER_DAILY, standing, trustOf, TRUSTED_DAILY, unreadRows, type Exchange as PeerExchange, type MemStateView, type ReachRow, type MemPhase, type MemUpdate, type Thread, type UnreadRow } from "./mem-view.ts";
 import { CopyLine } from "./lend.tsx";
@@ -96,16 +96,6 @@ export function Notebook({ size }: { size: number }) {
       <rect x="21.5" y="16.2" width="11" height="6.2" rx="3.1" fill="var(--notebook-strap)" />
       <circle cx="24.6" cy="19.3" r="1.75" fill="var(--notebook-clasp)" />
     </svg>
-  );
-}
-
-/** D229: the detail behind a quiet disclosure: the main line stays in plain words. */
-export function MemMore({ label, text }: { label: string; text: string | string[] }) {
-  return (
-    <details class="mem-more">
-      <summary>{label}</summary>
-      {typeof text === "string" ? <small>{text}</small> : text.map((x, i) => <small key={i} class="line">{x}</small>)}
-    </details>
   );
 }
 

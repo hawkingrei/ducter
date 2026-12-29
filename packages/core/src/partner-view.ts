@@ -295,6 +295,7 @@ export function partnerView(o: PartnerViewOptions): CoreApi {
     hit: (h) => pick().hit(h),
     ...(hold.ahead ? { ahead: () => (pick().ahead ?? hold.ahead!)() } : {}),
     ok: (h) => hold.ok(h),
+    ...(hold.again ? { again: (h: string) => hold.again!(h) } : {}),
     onChange: (fn) => hold.onChange(fn),
     ...(hold.blind ? { blind: () => hold.blind!() } : {}),
   };

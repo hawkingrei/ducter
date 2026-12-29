@@ -15,9 +15,9 @@ import type { RuleView } from "./loadout.ts";
 /** D435: what the partner reaches of core's hold on its own agent (core/src/brain-hold.ts). */
 export interface BrainHoldPort {
   /** The hold on the agent it thinks with: who answers meanwhile (to), or nobody (waits). */
-  now(): { from: HarnessId; why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; waits?: true; to?: HarnessId; free?: import("./free-budget.ts").FreeProvider } | undefined;
+  now(): { from: HarnessId; why: "quota" | "rate_limited" | "error"; until: string; resetKnown: boolean; waits?: true; to?: HarnessId; free?: import("./free-budget.ts").FreeProvider; trouble?: import("./ai-trouble.ts").AiTrouble; say?: { zh: string; en: string }; yours?: true } | undefined;
   /** A turn failed on its agent (a limit as D297 reads it, or an error): hold it. tell: say it once. */
-  hit(h: { harness: string; failure: "quota" | "rate_limited" | "error"; resetsAt?: string; source?: string; said?: string; free?: import("./free-budget.ts").FreeProvider }): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean }>;
+  hit(h: { harness: string; failure: "quota" | "rate_limited" | "error"; resetsAt?: string; source?: string; said?: string; free?: import("./free-budget.ts").FreeProvider; trouble?: import("./ai-trouble.ts").AiTrouble }): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean }>;
   /**
    * D446: before a turn: a task on the home already waits for the reset of the same agent's
    * account, so the account is read and the agent held now, not after one failed turn. held: a hold
@@ -26,6 +26,8 @@ export interface BrainHoldPort {
   ahead?(): Promise<{ now?: ReturnType<BrainHoldPort["now"]>; tell: boolean; held: boolean }>;
   /** A turn on this agent went through: its hold, if any, is over. */
   ok(harness: string): void;
+  /** D-PENDING (#980): the person changed the key or the model of an agent that keeps failing: try it now. */
+  again?(harness: string): void;
   /** A hold was set or ended, or its time came (D440: or something to think with arrived). */
   onChange(fn: () => void): () => void;
   /**
@@ -983,6 +985,8 @@ export interface MemWriteOutcome {
 
 /** What the partner reads of the settings, and how it lets the user forget a memory. */
 export interface SettingsApi {
+  /** D-PENDING (#980): the next model Ducter would pick when the provider retired the one it picked; undefined: the person's own, or none left. */
+  modelGone?(harness: string, model: string | undefined): string | undefined;
   get(): Settings;
   /** The partner registers how to forget a memory in Mem; taken, or why not. */
   setForgetter(fn: (memoryId: string) => Promise<MemWriteOutcome>): void;

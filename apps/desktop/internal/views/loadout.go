@@ -72,6 +72,15 @@ func (a *App) brainHeld() *protocol.BrainHeld {
 	return nil
 }
 
+// heldSoon is the header's key with no time known: soon, or once the person has
+// mended what only they can (#980: a key, a balance, a model).
+func heldSoon(h *protocol.BrainHeld) string {
+	if h.Yours {
+		return "header.held.yours"
+	}
+	return "header.held.soon"
+}
+
 // heldAt is when it answers on its own agent again: "20:53" today, else
 // with its day ("明天 9:00"); "" with no time known.
 func (a *App) heldAt(h *protocol.BrainHeld) string {
@@ -89,6 +98,14 @@ func (a *App) heldAt(h *protocol.BrainHeld) string {
 // is held (D435): who answers meanwhile and until when, or that messages
 // wait and are answered then.
 func (a *App) brainHeldLine(h *protocol.BrainHeld) string {
+	// #980: what went wrong and the one thing to do, in the home's own words.
+	say := h.Say[string(a.L.Lang)]
+	if say == "" {
+		say = h.Say["en"]
+	}
+	if say != "" {
+		return say
+	}
 	at := a.heldAt(h)
 	// D449: a free key's cap: the provider by name, its own reset and
 	// the paid way, never a guessed hour.
@@ -686,6 +703,9 @@ func (a *App) thinksGroup(c *ui.Context) {
 	a.group(c, "brain", title, note, func() {
 		if a.openRowEnd(c, "brain", a.agentTile(c, b.Harness, false), false, state, strings.Join(lines, "\n"), lo.open, false) {
 			lo.open = !lo.open
+		}
+		if held != nil && held.Trouble != nil {
+			ui.Column(c.Key("brain-why")).Padding(0, t.S4, t.S3, 66).Children(func() { a.troubleWhy(c, "brain", held.Trouble) })
 		}
 		if !lo.open {
 			return

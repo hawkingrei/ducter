@@ -586,3 +586,17 @@ test("the worker: an agent's updater waits while this computer's own Ducter upda
   expect(order).toEqual(["wait"]);
   expect(f.m.version).toBe("0.167.2");
 });
+
+test("D-PENDING (#980): a new version the partner's agent stops answering on is put back; one that didn't answer before proves nothing", async () => {
+  const machine = () => fakeMachine({ how: "npm", version: "1.5.1", path: "/u/.npm/bin/pi", behave: (argv, m) => void (m.version = argv.join(" ").includes("1.5.1") ? "1.5.1" : "1.12.0") });
+  const go = (f: ReturnType<typeof machine>, answers: () => Promise<boolean>) => updateAgent(f.sys, { harness: "pi", to: "1.12.0", latest: "1.12.0", detect: f.detect, loggedIn: f.loggedIn, answers, exists: () => true });
+  const broken = machine();
+  expect(await go(broken, async () => (await broken.detect())?.version === "1.5.1")).toMatchObject({ ok: false, reason: "version", rolledBack: true });
+  expect((await broken.detect())?.version).toBe("1.5.1");
+  const noBalance = machine();
+  expect(await go(noBalance, async () => false)).toMatchObject({ ok: true, to: "1.12.0" });
+  // One lost answer isn't the version's fault.
+  const blip = machine();
+  const said = [true, false, true];
+  expect(await go(blip, async () => said.shift()!)).toMatchObject({ ok: true, to: "1.12.0" });
+});

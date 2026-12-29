@@ -12,6 +12,7 @@ package views
 // action only when nothing more is known.
 
 import (
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"time"
 
@@ -253,4 +254,31 @@ func (a *App) cantSend(f protocol.TaskAction) {
 	}
 	a.cantSent[f.TaskID] = now
 	a.send(f)
+}
+
+// troubleWhy (#980) is 看看为什么 / See why under a line that says an AI
+// couldn't answer: the provider's own short reason, one tap away and never in
+// the line itself. Nothing when it gave none.
+func (a *App) troubleWhy(c *ui.Context, id string, w *protocol.AiTrouble) {
+	if w.Detail == "" {
+		return
+	}
+	t, key := a.T, "ai:"+id
+	open, label := a.cantOpen[key], a.L.T("cant.why")
+	if open {
+		label = a.L.T("cant.why.close")
+	}
+	ui.Column(c.Key("ai-why")).Gap(t.S1).AlignItems(ui.Start).Children(func() {
+		if a.button(c, label, btnText, t.ControlSM, t.Bg) {
+			if a.cantOpen == nil {
+				a.cantOpen = map[string]bool{}
+			}
+			a.cantOpen[key] = !open
+		}
+		if open {
+			ui.Row(c.Key("ai-why-words")).Padding(0, 0, 0, 10).Children(func() {
+				uiText(c, w.Detail).Selectable().FontSize(t.SM).LineHeight(1.5).TextColor(t.InkMuted)
+			})
+		}
+	})
 }

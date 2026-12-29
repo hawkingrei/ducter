@@ -236,7 +236,7 @@ import { foldedUnder, holderIndexOf } from "./holdings.ts";
 import { PLAN_SCHEMA } from "./task-sources/handover.ts";
 import { createReleaseWatch, type Fetch as ReleaseFetch, type ReleaseWatch } from "./release.ts";
 import { createUpdates, type Updates, type UpdatesDeps } from "./updates.ts";
-import { createAgentLatest, createAgentUpdates, type AgentUpdates, type AgentUpdatesDeps } from "./agents.ts";
+import { createAgentLatest, createAgentUpdates, inVerified, type AgentUpdates, type AgentUpdatesDeps } from "./agents.ts";
 import { createUpdateAll, type UpdateAll } from "./update-all.ts";
 import { bundledPiVersion, detectAgent, dimRuntimeAvailable, probeHarnesses, signedInNow } from "./harness-probe.ts";
 import { createMemPlugins, type MemPlugins } from "./mem-plugins.ts";
@@ -2666,13 +2666,21 @@ export function startCore(opts: CoreOptions = {}): Core {
   // D478: each agent's limit per computer, a fact in the partner's world line (agent-limits.ts).
   const agentLimits = createAgentLimits({ log, tasks, waiters: () => work.waiters.views(), usage: accountUsage, home: () => devicesView?.harnessesNow(), clock });
   // D435: the partner's own agent, held after a turn failed on it; another signed-in agent answers meanwhile.
-  const brainHold = createBrainHold({ log, clock, base: () => effectiveBrain(settings.get().brain, settings.brainChosen(), devicesView?.harnessesNow()).harness as HarnessId, home: () => devicesView?.harnessesNow(), rules: () => rules.list(), usage: accountUsage,
+  const brainHold = createBrainHold({ log, clock, say: (line) => console.log(line), base: () => effectiveBrain(settings.get().brain, settings.brainChosen(), devicesView?.harnessesNow()).harness as HarnessId, home: () => devicesView?.harnessesNow(), rules: () => rules.list(), usage: accountUsage,
     // D446: tasks on the home waiting for their agent's reset share the partner's account there.
     waits: () =>
       work.waiters
         .views()
         .filter((w) => w.state === "armed" && w.limit && w.taskId && ((tasks.get(w.taskId)?.place as { device?: string } | undefined)?.device ?? "local") === "local")
         .map((w) => ({ harness: w.limit!.harness, ...(w.at ? { at: w.at } : {}), resetKnown: w.limit!.resetKnown })),
+  });
+  // D-PENDING (#980): another model or agent chosen (Settings, a card, by talk) while turns fail: what waited
+  // is tried with it now, not at the hold's next try.
+  let thinksWith = JSON.stringify(settings.get().brain);
+  settings.onChange(() => {
+    const brain = settings.get().brain, was = thinksWith;
+    if ((thinksWith = JSON.stringify(brain)) === was) return;
+    for (const h of new Set([(JSON.parse(was ?? "{}") as { harness?: string }).harness, brain?.harness])) if (h) brainHold.again(h);
   });
   const workFrames: typeof work.frames = {
     ...work.frames,
@@ -4330,6 +4338,13 @@ export function startCore(opts: CoreOptions = {}): Core {
     name: () => thisComputer(u.homeName),
     detect: a.detect ?? ((h) => detectAgent(h, agentProbe)),
     loggedIn: a.loggedIn ?? (async (h) => (await probeHarnesses({ ...agentProbe, only: [h] }))[0]?.loggedIn ?? false),
+    // D-PENDING (#980): an update to a version Ducter hasn't verified never strands the partner.
+    answers: (h, to) => {
+      const brain = brainInUse();
+      if (agentTesting || h !== brain.harness || inVerified(h, to)) return undefined;
+      const ask = createHarnessAsk({ onUsed: lookUsed, harness: () => runner?.harness, pick: () => brain, dataDir, cheap: false, dir: "judge", timeoutMs: 60_000, system: "You answer with one word and nothing else. You never use tools." });
+      return async () => !!(await ask("Answer with the word OK.")).text.trim();
+    },
     busy: (device, h) => agentBusy(device, h),
     hold: (h, on) => runner?.holdHarness?.(h, on),
     recycle: recycleHarness,

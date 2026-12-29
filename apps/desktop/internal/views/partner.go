@@ -148,6 +148,8 @@ func (a *App) partnerHero(c *ui.Context) {
 			line = a.L.T("partner.header.held", a.homeName(), harnessName(a.brain().Harness))
 		case a.heldAt(h) != "":
 			line = a.L.T("partner.header.wait", a.homeName(), a.heldAt(h))
+		case h.Yours:
+			line = a.L.T("partner.header.wait.yours", a.homeName())
 		default:
 			line = a.L.T("partner.header.wait.soon", a.homeName())
 		}

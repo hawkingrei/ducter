@@ -2071,3 +2071,13 @@ export function SidebarRow(p: {
     </div>
   );
 }
+
+/** D229: the detail behind a quiet disclosure: the main line stays in plain words. */
+export function MemMore({ label, text }: { label: string; text: string | string[] }) {
+  return (
+    <details class="mem-more">
+      <summary>{label}</summary>
+      {typeof text === "string" ? <small>{text}</small> : text.map((x, i) => <small key={i} class="line">{x}</small>)}
+    </details>
+  );
+}

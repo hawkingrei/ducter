@@ -129,3 +129,12 @@ test("D1024: a tool call still ends the words before it", () => {
   ];
   expect(out.some((e) => e.role === "assistant" && e.text === "我去开个任务。")).toBe(true);
 });
+
+test("D-PENDING (#980): a failed turn keeps its reason and status whatever OAR called it; one that completed keeps none", () => {
+  const n = new Normalizer(() => undefined);
+  const reason = '401: {"error":{"message":"Invalid Authentication","type":"invalid_authentication_error"}}';
+  const end = (outcome: unknown) => n.push({ kind: "turn_ended", outcome } as any).find((e) => e.turnEnd)!.raw;
+  expect(end({ kind: "failed", failure: "unknown", reason })).toMatchObject({ failure: "unknown", reason });
+  expect(end({ kind: "failed", failure: "auth", reason: "no", status: 401 })).toMatchObject({ status: 401, reason: "no" });
+  expect(end({ kind: "completed" })).not.toHaveProperty("reason");
+});

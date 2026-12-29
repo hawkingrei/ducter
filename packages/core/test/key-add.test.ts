@@ -50,3 +50,47 @@ test("key_add: checked, kept, the partner thinks with it; the answer never carri
     t.cleanup();
   }
 });
+
+test("D-PENDING (#980): a new key pasted while the partner's own is refused: it thinks with the new one at once, and the hold ends", async () => {
+  const t = tempDir();
+  const keyFetch = (async (u: string | URL) => new Response(JSON.stringify({ data: { available_balance: 5 }, is_available: true }), { status: String(u).includes("moonshot.cn") ? 401 : 200 })) as typeof fetch;
+  const core = startCore({
+    dataDir: t.dir,
+    port: 0,
+    batchMs: 5,
+    keyFetch,
+    keyCanRun: (h) => h === "pi",
+    deviceProbes: { cua: async () => null, harnesses: async () => [{ harness: "pi", installed: true, loggedIn: true }], kind: async () => "laptop" },
+  });
+  core.setPartner({ onTrigger: () => {} });
+  try {
+    core.settings!.brainToKey("pi", "moonshotai-cn/kimi-k2.6");
+    // A model Ducter picked and the provider retired: the next one; the same report twice changes nothing more.
+    expect(core.settings!.modelGone("pi", "moonshotai-cn/kimi-k2.6")).toBe("moonshotai-cn/kimi-k3.1-pro");
+    expect(core.settings!.modelGone("pi", "moonshotai-cn/kimi-k2.6")).toBeUndefined();
+    await core.brainHold!.hit({ harness: "pi", failure: "error", trouble: { kind: "auth", provider: "moonshot-cn", status: 401, detail: "Invalid Authentication" } });
+    expect(core.brainHold!.now()).toMatchObject({ waits: true, trouble: { kind: "auth" }, say: { en: expect.stringContaining("didn't accept the API key") } });
+    const frames: ServerFrame[] = [];
+    const ws = new WebSocket(core.url);
+    ws.onmessage = (m) => frames.push(JSON.parse(String(m.data)));
+    await new Promise<void>((res) => (ws.onopen = () => res()));
+    ws.send(JSON.stringify({ t: "hello", locale: "en", client: "web" }));
+    ws.send(JSON.stringify({ t: "key_add", key: ["sk", "NotRealAtAllForThisTestOnly0000000000000000000000000"].join("-"), clientId: "k2" }));
+    for (let i = 0; i < 300 && !frames.some((f) => f.t === "key_add_result"); i++) await Bun.sleep(10);
+    ws.close();
+    const r = frames.find((f) => f.t === "key_add_result") as Extract<ServerFrame, { t: "key_add_result" }>;
+    expect(r.result).toMatchObject({ ok: true, harness: "pi" });
+    expect(core.settings!.get().brain).toEqual({ harness: "pi", model: r.result.model! });
+    expect(r.result.model).not.toContain("moonshotai-cn/");
+    expect(core.brainHold!.now()).toBeUndefined();
+    // Another model chosen in Settings while its turns fail: tried now, not in ten minutes. The same one again is no change.
+    await core.brainHold!.hit({ harness: "pi", failure: "error", trouble: { kind: "model", provider: "moonshot", status: 404 } });
+    core.settings!.set({ brain: { harness: "pi", model: r.result.model! } });
+    expect(core.brainHold!.now()).toMatchObject({ waits: true });
+    core.settings!.set({ brain: { harness: "pi", model: "moonshotai/kimi-k3" } });
+    expect(core.brainHold!.now()).toBeUndefined();
+  } finally {
+    core.stop();
+    t.cleanup();
+  }
+});

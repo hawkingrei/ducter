@@ -5,7 +5,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bodies, DecideBackendKind, MemCheckAnswer, MemDoneOp, MemDoneWhy, MemItem, MemItemPast, MemView, NewTasks, PeersSettings, QuietHours, Settings, SettingsPatch, TalkLanguage, TaskAccount } from "@ducter/protocol";
-import { accountOfKey, cleanOn, moreAccounts, patchTaskAccount, DEFAULT_PROACTIVE_BUDGET, FIRST_MEETS, isFirstMeet, DEFAULT_AFTER_CHOICES, DEFAULT_PROACTIVE, HARNESSES, PROACTIVE_MODES, baseTag, inferLanguages, isHarnessId, normalizeTag, type Brain, type HarnessId, type LangTag, type ProactiveMode, type YourLanguages } from "@ducter/protocol";
+import { accountOfKey, cleanOn, moreAccounts, patchTaskAccount, DEFAULT_PROACTIVE_BUDGET, FIRST_MEETS, isFirstMeet, DEFAULT_AFTER_CHOICES, DEFAULT_PROACTIVE, HARNESSES, PROACTIVE_MODES, baseTag, inferLanguages, isHarnessId, normalizeTag, modelAfter, type Brain, type HarnessId, type LangTag, type ProactiveMode, type YourLanguages } from "@ducter/protocol";
 import { agentIdOk } from "@ducter/protocol/src/harnesses.ts";
 import type { LogStore, MemIdentity, SettingsApi } from "@ducter/protocol/src/internal.ts";
 import { resolveWindows, type WindowsInput } from "@ducter/protocol/src/harness-facts.ts";
@@ -174,6 +174,13 @@ export interface SettingsStore extends SettingsApi {
   setLocalAgents(on: boolean): void;
   /** D298: a pasted key's brain, only when nothing was chosen (the person's own choice stays). */
   brainFromKey(harness: HarnessId, model?: string): boolean;
+  /**
+   * D-PENDING (#980): the model the partner thinks with is gone at the provider: when it was
+   * Ducter's own pick, the next one it would pick, set now. Undefined: it was the person's, or none is left.
+   */
+  modelGone(harness: string, model: string | undefined): string | undefined;
+  /** D-PENDING (#980): a key that works, pasted while the partner's own can't: it thinks with this one from now on. */
+  brainToKey(harness: HarnessId, model?: string): void;
   /** D250: the mode set by Ducter for a reason the person gave (不再需要 to the morning note). */
   setProactive(mode: ProactiveMode, by: "chosen" | "keep_note"): void;
   /** D295: the glance at Mem itself (mem-glance.ts), read on each view. */
@@ -679,6 +686,21 @@ export function openSettings(opts: {
       save();
       changed();
       return true;
+    },
+    modelGone(harness, model) {
+      const next = harness === "pi" ? modelAfter(model) : undefined;
+      const cur = data.brain as Brain | undefined;
+      if (!next || !model || cur?.harness !== harness || cur.model !== model) return undefined;
+      data.brain = { harness: "pi", model: next };
+      save();
+      changed();
+      return next;
+    },
+    brainToKey(harness, model) {
+      if (!HARNESSES[harness]?.partner) return;
+      data.brain = { harness, ...(model ? { model } : {}) };
+      save();
+      changed();
     },
     memMissing: () => memSeen === "missing",
     memFilesChosen: () => typeof data.memFiles === "boolean",

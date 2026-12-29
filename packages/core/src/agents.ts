@@ -267,6 +267,11 @@ export interface AgentRunInput {
   hold?: (on: boolean) => void | Promise<void>;
   /** Close idle sessions running on this agent before its files are replaced, and again once that is over. */
   recycle?: () => void | Promise<void>;
+  /**
+   * D-PENDING (#980): one short turn on it, for a version Ducter hasn't verified of the agent the partner
+   * thinks with: answered before and not after means the new version broke it, and the old one is put back.
+   */
+  answers?: () => Promise<boolean>;
   onPhase?: (phase: AgentPhase, to?: string) => void;
   /** D362: inside "updating": downloading (bytes) or installing. */
   onProgress?: (p: { step: AgentStep; got?: number; size?: number }) => void;
@@ -363,6 +368,8 @@ export async function updateAgent(sys: AgentSys, i: AgentRunInput): Promise<Agen
   }
   i.onPhase?.("updating", i.to);
   if (i.signal?.aborted) return { ok: false, reason: "stopped", from, to: i.to, rolledBack: false };
+  // One that doesn't answer now (no balance, no network) proves nothing about the new version: not asked again.
+  const answered = i.answers ? await i.answers().catch(() => false) : false;
   // D362: the download first, while the agent keeps working; only the install holds it.
   const pre = plan.fetch ? await prefetch(sys, plan.fetch, i, plan.env?.PATH) : "skip";
   if (typeof pre === "object") return { ...pre, from, to: i.to, rolledBack: false };
@@ -387,6 +394,11 @@ export async function updateAgent(sys: AgentSys, i: AgentRunInput): Promise<Agen
     if (!after?.version) return await back(cutReason ?? "version", firstLine(r.out) ?? `exit ${r.code}`);
     if (cmp(after.version, from) === 0) return { ok: false, reason: cutReason ?? (r.code === 0 ? "unchanged" : "failed"), from, to: i.to, rolledBack: false, ...(firstLine(r.out) ? { detail: firstLine(r.out) } : {}) };
     if (wasIn && !(await i.loggedIn().catch(() => false))) return await back("signed_out");
+    if (answered && i.answers) {
+      const ok = async () => await i.answers!().catch(() => false);
+      // Asked twice: one lost answer is the network's, not the version's.
+      if (!(await ok()) && !(await ok())) return await back("version", "it stopped answering after the update");
+    }
     return { ok: true, from, to: after.version };
   } finally {
     // Whatever is there now, the new version or the old one put back: nothing opened meanwhile runs on files that went.
@@ -432,6 +444,8 @@ export interface AgentUpdatesDeps {
   /** This machine's copy of an agent, read fresh. */
   detect: (h: HarnessId) => Promise<AgentInstall | undefined>;
   loggedIn: (h: HarnessId) => Promise<boolean>;
+  /** D-PENDING: one short turn on the home's agent at `to`, when it is worth one (the partner's own, unverified); else absent. */
+  answers?: (h: HarnessId, to: string) => (() => Promise<boolean>) | undefined;
   /** Sessions on this agent on that device mid-turn (tasks; the partner's turn on the home). */
   busy: (device: string, h: HarnessId) => number;
   /** No new session on this agent starts on the home while its updater runs. */
@@ -620,10 +634,12 @@ export function createAgentUpdates(d: AgentUpdatesDeps): AgentUpdates {
     set("local", name, h, { phase: "waiting", ...base });
     const ctl = new AbortController();
     ctls.set(key("local", h), ctl);
+    const answers = d.answers?.(h, to);
     void (async () => {
       const out = await updateAgent(d.sys, {
         harness: h,
         to,
+        ...(answers ? { answers } : {}),
         ...(latest ? { latest } : {}),
         detect: () => d.detect(h),
         loggedIn: () => d.loggedIn(h),

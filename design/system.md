@@ -137,6 +137,10 @@ One table (`packages/protocol/src/harnesses.ts`), one adapter (`packages/runner/
   them) and runs them in order when the hold's time comes; a turn on the held agent that goes
   through ends it. The person hears one line by code (`words.ts` held*/wait*) when a time out
   starts and when nobody can answer any more; the eval's own harness (`opts.harness`) is never held.
+- **Why it failed (D-PENDING, #980).** `protocol/src/ai-trouble.ts` reads a failed turn's status and error
+  type into one `trouble` (auth, balance, model, refused, unreachable, silent), kept on the hold, in the Log
+  and on the line said; the sentence is shown behind See why, never matched. `brainNow.held.say` is the line
+  for Settings, written by the home for every client.
 - **A free key's day (D449, research/195).** The key check keeps whether a key is on a free tier
   (OpenRouter's `is_free_tier`; a Gemini key always) in `<dataDir>/free-budget.json`
   (`core/src/free-budget.ts`; no key, no words) with the day's count: one request per turn plus

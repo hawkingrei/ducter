@@ -123,7 +123,7 @@ import { DensityRow, PaperRow } from "./settings-more.tsx";
 import { UsageWeek } from "./usage-week.tsx";
 import { LookThemes, PluginsSettings } from "./plugins.tsx";
 import "./market.tsx"; // D678 (D677 part 4): Plugins' marketplace registers itself with plugins.tsx
-import { AddSection, brainHeld, heldAt, MoreTier, noBrain, TasksSection, ThinksSection } from "./partner-story.tsx";
+import { AddSection, brainHeld, heldAt, MoreTier, noBrain, TasksSection, ThinksSection, TroubleWhy } from "./partner-story.tsx";
 import { ComposerReply, HoverReply, Imprint, ReplyMenu, replyKey, replyOf, replyOfAsk, SelectText, SentImprint, useReplyGestures, replyLabel } from "./reply.tsx";
 import { LineQuoteChips } from "./line-quotes.tsx";
 import { QuoteChips, QuotePill, SentQuotes } from "./quotes.tsx";
@@ -2309,6 +2309,8 @@ function EntryBody({ e, chipOwner, livingItems, join, prevUser }: { e: Entry; ch
             <HoverReply k={rk} />
           </div>
         ))}
+        {/* D-PENDING (#980): why the AI couldn't answer, in the provider's own words. */}
+        {e.ai.trouble && <TroubleWhy t={e.ai.trouble} />}
         {/* D830: the places a task picked for the person's own visit, under the words about them. */}
         {e.ai.picks && <PicksBlock v={e.ai.picks} />}
         {/* D623: the day after the first run: what was set up yesterday, each a link. */}
@@ -4104,7 +4106,7 @@ function partnerLede(): string {
   const brain = A.brainNow ?? A.settings?.brain;
   // D435: its own agent held: who thinks meanwhile, or when it answers again.
   const held = brainHeld();
-  if (A.homeName && held && brain) return held.waits ? (heldAt(held) ? t("partner.header.wait", A.homeName, heldAt(held)) : t("partner.header.wait.soon", A.homeName)) : t("partner.header.held", A.homeName, harnessName(brain.harness));
+  if (A.homeName && held && brain) return held.waits ? (heldAt(held) ? t("partner.header.wait", A.homeName, heldAt(held)) : t(held.yours ? "partner.header.wait.yours" : "partner.header.wait.soon", A.homeName)) : t("partner.header.held", A.homeName, harnessName(brain.harness));
   return !A.homeName ? "" : noBrain() ? t("partner.header.none", A.homeName) : brain ? t("partner.header", A.homeName, harnessName(brain.harness)) : "";
 }
 

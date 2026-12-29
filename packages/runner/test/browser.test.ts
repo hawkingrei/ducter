@@ -411,6 +411,21 @@ describe("browser status line, identity, task model", () => {
     expect(seen.options.model).toBe("claude-haiku-5-5");
     await runner.dispose();
   });
+
+  test("D-PENDING (#980): a pi task with no model named runs on the partner's pi model, never pi's own default", async () => {
+    const seen: { options?: any } = {};
+    const port = createOarHarnessPort({ loadRuntime: async () => capturingRuntime(seen) });
+    let n = 0;
+    const settings = { ...core.settings, get: () => ({ ...core.settings?.get(), brain: { harness: "pi", model: "moonshotai-cn/kimi-k3" } }) } as unknown as NonNullable<typeof core.settings>;
+    const runner = createRunner({ ...core, settings }, { harness: port, newId: () => `tskp000${++n}`, taskModel: "" });
+    const a = await runner.openTask({ persona: "p1", title: "t", brief: "b", harness: "pi" });
+    await runner.whenStarted(a.taskId);
+    expect(seen.options.model).toContain("kimi-k3");
+    const b = await runner.openTask({ persona: "p1", title: "t", brief: "b", harness: "pi", model: "deepseek/deepseek-flash" });
+    await runner.whenStarted(b.taskId);
+    expect(seen.options.model).toContain("deepseek-flash");
+    await runner.dispose();
+  });
 });
 
 describe("browser place: the harness's own browser tools first (D126, D130)", () => {
