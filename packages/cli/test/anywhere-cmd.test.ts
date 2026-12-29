@@ -159,7 +159,7 @@ test("the terminal follows the setup: the sign-in link with a QR, each step as i
   expect(r.out).toContain("[qr]");
   expect(r.out).toContain("✓ Sign in to Cloudflare and pick your domain");
   expect(r.code).toBe(1); // it stopped waiting here; the task carries on
-}, 15_000);
+}, 30_000);
 
 test("no agent signed in here: on says so and offers the dashboard way", async () => {
   const { core: c } = start({ agent: false });

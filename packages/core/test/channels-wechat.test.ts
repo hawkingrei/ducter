@@ -228,8 +228,7 @@ test("context tokens and typing tickets stay with their chat, and typing stops b
   const first = await waitFor(() => rig!.userMsgs()[0]);
   wx.says(OTHER, "other", { context_token: "ctx-other" });
   await new Promise((r) => setTimeout(r, 100));
-  await rig.hub.idle();
-  const saved = JSON.parse(readFileSync(join(rig.dir, "channels.json"), "utf8")).wechat;
+  const saved = await rig.saved("wechat");
   expect(saved.contexts?.[OTHER]).toBeUndefined();
   rig.say("scanner reply", first.seq);
   await waitFor(() => wx.texts().includes("scanner reply"));
@@ -313,11 +312,7 @@ test("a sent picture can be replied to after a restart", async () => {
   await waitFor(() => wx.ids().length > before);
   const id = wx.lastId()!;
   expect(id).toBeDefined();
-  await rig.hub.idle(); // the ids of what it sent are kept
-  rig.hub.stop();
-  await new Promise((r) => setTimeout(r, 350));
-  rig.hub = rig.make(rig.dir);
-  await rig.hub.start();
+  await rig.restart();
   wx.quote(SCANNER, "就是这张", { svr_id: id, title: "chart.png" });
   const quoted = await waitFor(() => rig!.userMsgs().find((m) => m.text === "就是这张"));
   expect(quoted.reply?.seq).toBe(answer.seq);
@@ -339,11 +334,7 @@ test("text and media ids from one answer both survive a restart", async () => {
   const textId = wx.idOf("看图")!;
   const mediaId = wx.ids().find((id) => !before.includes(id) && id !== textId)!;
   expect(mediaId).not.toBe(textId);
-  await rig.hub.idle(); // the ids of what it sent are kept
-  rig.hub.stop();
-  await new Promise((r) => setTimeout(r, 350));
-  rig.hub = rig.make(rig.dir);
-  await rig.hub.start();
+  await rig.restart();
   for (const [id, words] of [[textId, "引用文字"], [mediaId, "引用图片"]] as const) {
     wx.quote(SCANNER, words, { svr_id: id, title: "原回复" });
     const quoted = await waitFor(() => rig!.userMsgs().find((m) => m.text === words));
@@ -410,7 +401,7 @@ test("a send already in flight cannot refill a forgotten account's reply map", a
   rig.hub.forget("wechat");
   await rig.linked("wechat");
   await new Promise((r) => setTimeout(r, 150));
-  const saved = JSON.parse(readFileSync(join(rig.dir, "channels.json"), "utf8")).wechat;
+  const saved = await rig.saved("wechat");
   expect(saved.messageRefs?.some((r: { seq: number }) => r.seq === answer.seq)).toBeFalsy();
 });
 
@@ -435,12 +426,12 @@ test("re-confirming the same account preserves the reply window", async () => {
   const u = await waitFor(() => rig!.userMsgs()[0]);
   rig.say("在", u.seq);
   await waitFor(() => wx.texts().includes("在"));
-  const before = JSON.parse(readFileSync(join(rig.dir, "channels.json"), "utf8")).wechat;
+  const before = await rig.saved("wechat");
   expect(before.sentSince).toBeGreaterThan(0);
   await hub.connect("wechat", {});
   wx.confirm();
   await waitFor(() => wechat().state === "linked");
-  const after = JSON.parse(readFileSync(join(rig.dir, "channels.json"), "utf8")).wechat;
+  const after = await rig.saved("wechat");
   expect(after.heardAt).toBe(before.heardAt);
   expect(after.sentSince).toBe(before.sentSince);
   expect(after.ctx).toBeUndefined();
@@ -457,8 +448,7 @@ test("forgetting another channel does not invalidate an in-flight WeChat send", 
   await waitFor(() => wx.texts().includes("仍然会记住"));
   hub.forget("telegram");
   await waitFor(() => wx.idOf("仍然会记住") !== undefined);
-  await hub.idle();
-  const saved = JSON.parse(readFileSync(join(rig.dir, "channels.json"), "utf8")).wechat;
+  const saved = await rig.saved("wechat");
   expect(saved.messageRefs?.some((r: { seq: number }) => r.seq === answer.seq)).toBe(true);
 });
 

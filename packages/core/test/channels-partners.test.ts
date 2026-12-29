@@ -1,8 +1,6 @@
 // D516, D649: several partners in the one thread of each chat app, against the fake servers.
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { Bodies } from "@ducter/protocol";
+import type { Bodies, ChannelKind } from "@ducter/protocol";
 import { channelRig, PERSON, waitFor } from "./channels-rig.ts";
 import { SCANNER } from "./fake-wechat.ts";
 
@@ -20,7 +18,7 @@ afterEach(() => {
 
 const msgsIn = (r: ReturnType<typeof channelRig>, stream: string) =>
   r.log.read({ stream, kinds: ["user_msg"], limit: 100 }).map((e) => ({ seq: e.seq, ...(e.body as Bodies["user_msg"]) }));
-const rec = (r: ReturnType<typeof channelRig>, kind: string) => JSON.parse(readFileSync(join(r.dir, "channels.json"), "utf8"))[kind] as { hinted?: boolean; with?: { id: string } };
+const rec = (r: ReturnType<typeof channelRig>, kind: ChannelKind): Promise<{ hinted?: boolean; with?: { id: string } }> => r.saved(kind);
 const HINT = "这里能跟 Ducter、小家、多比 聊。想跟谁说，开头写它的名字，比如「小家，…」，或者说「切到小家」。";
 
 test("the first words carry one line listing the partners; a name at the start talks to that partner, and the thread stays there past 15 minutes", async () => {
@@ -36,7 +34,7 @@ test("the first words carry one line listing the partners; a name at the start t
   const a = await waitFor(() => tg.sent("sendMessage").find((m) => String(m.text).startsWith("小家：")));
   expect(a.text).toBe(`小家：好，周六早上九点提醒你。\n\n${HINT}`);
   // The line is in channels.json as said, and the thread is written down with 小家.
-  expect(rec(rig, "telegram")).toMatchObject({ hinted: true, with: { id: "home" } });
+  expect(await rec(rig, "telegram")).toMatchObject({ hinted: true, with: { id: "home" } });
   // Quiet for 20 minutes: no silent fall-back; words without a name are still 小家's.
   clock.advance(20 * 60_000);
   tg.says(PERSON, "顺便把水费也加上");
@@ -44,7 +42,7 @@ test("the first words carry one line listing the partners; a name at the start t
   log.append({ stream: "channel:home", origin: "partner", kind: "ai_msg", body: { text: "加上了。", replyTo: msgsIn(rig, "channel:home")[1]!.seq } });
   const b = await waitFor(() => tg.sent("sendMessage").find((m) => m.text === "小家：加上了。"));
   expect(b.text).not.toContain("这里能跟"); // the line is said once, never again
-  expect(rec(rig, "telegram").hinted).toBe(true);
+  expect((await rec(rig, "telegram")).hinted).toBe(true);
 });
 
 
@@ -71,10 +69,7 @@ test("the one-line hint survives a restart: the partners are listed once per cha
   rig.say("在。", u!.seq);
   await waitFor(() => tg.sent("sendMessage").find((m) => m.text === `Ducter：在。\n\n${HINT}`));
   // A fresh hub on the same home: channels.json remembers it was said.
-  rig.hub.stop();
-  const again = rig.make(rig.dir);
-  await again.start();
-  rig.hub = again;
+  await rig.restart();
   tg.says(PERSON, "还在吗");
   const q = await waitFor(() => (msgsIn(rig!, "channel").length === 2 ? msgsIn(rig!, "channel")[1] : undefined));
   rig.say("在。", q!.seq);
@@ -121,7 +116,7 @@ test("asking for a partner switches the thread by passing the words; it answers 
   const p = log.append({ stream: "channel:dobby", origin: "user", kind: "user_msg", persona: "dobby", body: { text: "我想和多比聊", passed: { from: "default", via: "telegram", seq: u!.seq } } });
   log.append({ stream: "channel:dobby", origin: "partner", kind: "ai_msg", body: { text: "在，想聊什么？", replyTo: p.seq } });
   await waitFor(() => tg.sent("sendMessage").some((m) => String(m.text).startsWith("多比：在，想聊什么？")));
-  expect(rec(rig, "telegram").with?.id).toBe("dobby");
+  expect((await rec(rig, "telegram")).with?.id).toBe("dobby");
   clock.advance(20 * 60_000);
   tg.says(PERSON, "这周跑了几次步？");
   await waitFor(() => msgsIn(rig!, "channel:dobby").length === 2);
@@ -144,7 +139,7 @@ test("back to the default the same way: its name leads, and the thread is the de
   const back = log.append({ stream: "channel", origin: "user", kind: "user_msg", body: { text: "回到 Ducter", passed: { from: "dobby", via: "telegram", seq: q.seq } } });
   log.append({ stream: "channel", origin: "partner", kind: "ai_msg", body: { text: "在。", replyTo: back.seq } });
   await waitFor(() => tg.sent("sendMessage").some((m) => m.text === "Ducter：在。"));
-  expect(rec(rig, "telegram").with?.id).toBe("default");
+  expect((await rec(rig, "telegram")).with?.id).toBe("default");
   tg.says(PERSON, "刚才说到哪了");
   await waitFor(() => rig!.userMsgs().some((m) => m.text === "刚才说到哪了"));
 });
@@ -186,8 +181,8 @@ test("a switch moves the chat app it came from, not one the person wrote in afte
   log.append({ stream: "channel:dobby", origin: "partner", kind: "ai_msg", body: { text: "在，想聊什么？", replyTo: p.seq } });
   await waitFor(() => tg.sent("sendMessage").some((m) => String(m.text).startsWith("多比：在，想聊什么？")));
   expect(sl.sent("chat.postMessage").some((m) => String(m.text).includes("多比："))).toBe(false);
-  expect(rec(rig, "telegram").with?.id).toBe("dobby");
-  expect(rec(rig, "slack").with?.id).not.toBe("dobby");
+  expect((await rec(rig, "telegram")).with?.id).toBe("dobby");
+  expect((await rec(rig, "slack")).with?.id).not.toBe("dobby");
 });
 
 test("Feishu / Lark: the same rules (a switch passes the words, the answer leads with the name, the hint is once)", async () => {
@@ -239,21 +234,13 @@ test("WeChat quotes resolve their partner after restarts, with msg_id fallback a
   const id = wx.idOf("多比：dobby answer")!;
   expect(id).toBeDefined();
 
-  await rig.hub.idle(); // the ids of what it sent are kept
-  rig.hub.stop();
-  await new Promise((r) => setTimeout(r, 350));
-  rig.hub = rig.make(rig.dir);
-  await rig.hub.start();
+  await rig.restart();
   wx.quote(SCANNER, "svr 引用", { svr_id: id, title: "多比：dobby answer" });
   const bySvr = await waitFor(() => msgsIn(rig!, "channel:dobby").find((u) => u.text === "svr 引用"));
   expect(bySvr.reply?.seq).toBe(answer.seq);
   expect((bySvr as any).externalQuote).toBeUndefined();
 
-  await rig.hub.idle(); // the ids of what it sent are kept
-  rig.hub.stop();
-  await new Promise((r) => setTimeout(r, 350));
-  rig.hub = rig.make(rig.dir);
-  await rig.hub.start();
+  await rig.restart();
   wx.quote(SCANNER, "msg 引用", { title: "多比：dobby answer", message_item: { type: 1, msg_id: id, text_item: { text: "dobby answer" } } });
   const byMsg = await waitFor(() => msgsIn(rig!, "channel:dobby").find((u) => u.text === "msg 引用"));
   expect(byMsg.reply?.seq).toBe(answer.seq);
@@ -297,7 +284,7 @@ test("D1022: words starting a new conversation in a DM are read for whom they ar
   expect(u).toMatchObject({ text: "mem 那个 PR 怎么样了", routed: { from: "dobby" } });
   expect(asked).toMatchObject([{ text: "mem 那个 PR 怎么样了", current: "dobby" }]);
   expect(asked[0]!.quietMs).toBeGreaterThanOrEqual(3 * 3_600_000);
-  expect(rec(rig, "telegram").with?.id).toBe("default");
+  expect((await rec(rig, "telegram")).with?.id).toBe("default");
   // A read that names an Auto goes to the partner keeping it, with the Auto named.
   clock.advance(2 * 3_600_000);
   tg.says(PERSON, "这个月房租交了吗");

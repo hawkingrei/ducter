@@ -29,6 +29,7 @@ export function fakeWechat(o: { token?: string; botId?: string } = {}) {
   const uploadRets: number[] = []; // the next CDN upload HTTP statuses
   const sentIds: string[] = [];
   let qrN = 0;
+  let polls = 0;
   let wake: (() => void) | undefined;
   let stale = false;
   let nextId = 7000000000000000001n; // uint64, beyond a JS number's exact range
@@ -83,8 +84,10 @@ export function fakeWechat(o: { token?: string; botId?: string } = {}) {
           if (configDelayMs) await new Promise((r) => setTimeout(r, configDelayMs));
           return Response.json({ ret: 0, typing_ticket: "dHlwaW5n" });
         case "getupdates": {
+          const mine = ++polls;
           if (!msgs.length) await new Promise<void>((r) => ((wake = r), setTimeout(r, 300)));
-          const out = msgs.splice(0);
+          // A poll whose hub has stopped, or that a newer one took over from, takes no message with it.
+          const out = req.signal.aborted || mine !== polls ? [] : msgs.splice(0);
           if (out.length) buf++;
           // message_id goes out as a bare uint64, as WeChat sends it.
           const json = JSON.stringify({ ret: 0, msgs: out, get_updates_buf: `buf-${buf}`, longpolling_timeout_ms: 35000 }).replace(/"message_id":"(\d+)"/g, '"message_id":$1');

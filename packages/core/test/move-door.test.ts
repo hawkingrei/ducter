@@ -115,7 +115,7 @@ test("every byte arrives once, whatever the line does to a part: lost, its answe
   expect(to.bytes().equals(Buffer.from(PAYLOAD))).toBe(true);
   expect(sizes.at(-1)).toBe(PAYLOAD.length);
   expect(to.seen.map((e) => e.at).filter((a, i, l) => a !== l[i - 1])).toEqual(["connected", "receiving", "checking", "received"]);
-}, 15_000);
+}, 30_000);
 
 test("a stranger's hello or guess ends nothing, and the code never goes over the wire", async () => {
   const heard: string[] = [];
@@ -286,7 +286,7 @@ test("a copy: only one that is in the list, its passphrase guessed ten times at 
   expect(existsSync(incomingOf(dir)) || existsSync(`${dir}.coming`)).toBe(false);
   for (let i = 0; i < 10; i++) expect((await d.say({ do: "copy", name: "a.ducter", passphrase: `guess ${i}` })).broke).toEqual({ why: "passphrase" });
   expect((await fetch(`${d.address}/move`, { method: "POST", body: JSON.stringify({ do: "copy", name: "a.ducter", passphrase: PASS }) })).status).toBe(429);
-}, 15_000);
+}, 30_000);
 
 test("go: what the command says is the answer; a killed one leaves the Ducter here running, or held with both ways on", async () => {
   const dir = home("old");

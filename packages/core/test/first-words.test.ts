@@ -8,6 +8,7 @@ import { firstWords, greet, recentFolders, whenSaid } from "../src/first-words.t
 import { createLocalAgents } from "../src/local-agents/index.ts";
 import { fakeAgents } from "./fake-agents.ts";
 import { tempDir } from "./helpers.ts";
+import { frameMeant } from "../../../scripts/test/wait.ts";
 
 const NOW = new Date("2026-11-17T12:30:00Z"); // 20:30 in Shanghai
 const ago = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
@@ -88,7 +89,8 @@ test("the home says them once, in the Log, to an app's first hello; 别再看了
   const core = startCore({ dataDir: data, port: 0, batchMs: 5, firstWords: { home, env: {} }, deviceProbes: { cua: async () => null, harnesses: async () => [], kind: async () => "laptop" } });
   core.setPartner({ onTrigger: () => {} });
   try {
-    const open = async (client: string, then?: (ws: WebSocket) => void) => {
+    type Screen = Extract<ServerFrame, { t: "first_screen" }>;
+    const open = async (client: string, then?: (ws: WebSocket) => void, meant?: (f: Screen) => boolean) => {
       const frames: ServerFrame[] = [];
       const ws = new WebSocket(core.url);
       ws.onmessage = (m) => frames.push(JSON.parse(String(m.data)));
@@ -100,7 +102,8 @@ test("the home says them once, in the Log, to an app's first hello; 别再看了
         // (a slow CI runner read the earlier screen and failed, 2026-12-06).
         const before = frames.filter((f) => f.t === "first_screen").length;
         then(ws);
-        for (let i = 0; i < 200 && frames.filter((f) => f.t === "first_screen").length <= before; i++) await Bun.sleep(10);
+        if (meant) await frameMeant(frames, "first_screen", meant);
+        else for (let i = 0; i < 200 && frames.filter((f) => f.t === "first_screen").length <= before; i++) await Bun.sleep(10);
       }
       await Bun.sleep(80);
       ws.close();
@@ -133,7 +136,7 @@ test("the home says them once, in the Log, to an app's first hello; 别再看了
     expect(answer.first.starts.every((s) => s.at)).toBe(true);
     expect(core.log.search("hawdb").length).toBeGreaterThan(0);
     // 别再看了: kept, every app's first screen says so, and what was read is forgotten (in the Log and its search).
-    const off = await open("desktop", (ws) => ws.send(JSON.stringify({ t: "local_agents", on: false })));
+    const off = await open("desktop", (ws) => ws.send(JSON.stringify({ t: "local_agents", on: false })), (f) => !f.first.looks && !!f.first.lookDone);
     const screens = off.filter((f) => f.t === "first_screen") as Extract<ServerFrame, { t: "first_screen" }>[];
     expect(screens.at(-1)!.first.looks).toBe(false);
     expect(screens.at(-1)!.first.lookDone).toBe(true);
