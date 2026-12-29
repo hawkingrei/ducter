@@ -11,7 +11,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 import { keepClauses, keepNames } from "../src/format.ts";
 import { strings } from "../src/i18n.ts";
 import { chatRuns, chatWhere } from "../src/channels.tsx";
@@ -287,8 +287,7 @@ window.__align = () => {
 </script></body></html>`;
 
 describe("one left edge, one choice column", () => {
-  test("the keys switch keeps the card's text column; a card's choice tracks share one column (390 and 1180)", async () => {
-    if (!CHROME) return;
+  rendered("the keys switch keeps the card's text column; a card's choice tracks share one column (390 and 1180)", async () => {
     const out: string[] = [];
     await withChrome(async (tab) => {
       for (const w of [390, 1180]) {
@@ -299,7 +298,7 @@ describe("one left edge, one choice column", () => {
       }
     });
     expect(out).toEqual([]);
-  }, 60000);
+  });
 });
 
 // Batch E: one left edge in each pane head (the lede, its note, its 怎么做到的), and a row without
@@ -337,8 +336,7 @@ html,body{margin:0;background:var(--bg)} #probe{margin:0 auto;width:${w < 700 ? 
 }
 </script></body></html>`;
 
-  test("the lede, its note and 怎么做到的 share one x; a tileless row drops its column at 390", async () => {
-    if (!CHROME) return;
+  rendered("the lede, its note and 怎么做到的 share one x; a tileless row drops its column at 390", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 1180]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -357,5 +355,5 @@ html,body{margin:0;background:var(--bg)} #probe{margin:0 auto;width:${w < 700 ? 
         expect(got.tiledPad, `${w}: a tiled row keeps its tile`).toBe(16);
       }
     });
-  }, 60000);
+  });
 });

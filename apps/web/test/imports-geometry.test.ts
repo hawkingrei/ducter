@@ -1,10 +1,10 @@
 // D672 (polish103): the installed plugin row's one meta line (its source's short name,
 // 你加的 / Added by you, and the check) keeps the two-line rhythm and never spills at 390 or 1180,
 // rendered under the real app.css in headless Chrome. The full URL is never the row's own text.
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -33,8 +33,7 @@ window.__audit = () => {
 </script></body></html>`;
 
 describe("the installed plugin row's meta line keeps its two-line rhythm", () => {
-  test("the source is the short name, never the URL, and the line wraps without spilling", async () => {
-    if (!CHROME) return; // a machine without Chrome skips the rendered geometry tests too
+  rendered("the source is the short name, never the URL, and the line wraps without spilling", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 1180]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false, screenWidth: w, screenHeight: 900 });
@@ -47,5 +46,5 @@ describe("the installed plugin row's meta line keeps its two-line rhythm", () =>
         expect(v.metaH, `a real meta line at ${w}`).toBeGreaterThan(0);
       }
     });
-  }, 60000);
+  });
 });

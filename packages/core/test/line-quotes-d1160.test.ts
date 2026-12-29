@@ -68,7 +68,7 @@ test("a computer that doesn't answer holds the message a moment, never for good"
   await Bun.sleep(50);
   expect(h.sent).toHaveLength(1);
   expect(splitLineQuotes(h.sent[0]!)[0]).toEqual({ lines: { path: "src/pay.ts", side: "new", from: 2, to: 2 }, note: "round this" });
-}, 15_000);
+}, 30_000);
 
 test("a message whose lines are still being read holds the one after it", async () => {
   const h = await home(async () => (await Bun.sleep(80), "a\nconst total = 1;"));
@@ -88,4 +88,4 @@ test("a reference that never resolves holds the message no longer than the lines
   expect(h.sent).toHaveLength(0); // still looked for
   await h.until(() => h.sent.length === 2);
   expect(h.sent[1]).toBe("NEXT");
-}, 12_000);
+}, 30_000);

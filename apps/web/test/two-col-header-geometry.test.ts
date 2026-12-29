@@ -4,23 +4,11 @@
 // No action control is under 44 x 44, and nothing wraps. The real app's branching is checked in
 // full-screen-header.test.tsx; this renders the same classes against the real CSS in Chrome.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
-
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, "/usr/bin/google-chrome", "/usr/bin/chromium"].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of ["google-chrome", "chromium"]) {
-    const found = Bun.which(n);
-    if (found) return found;
-  }
-  return undefined;
-}
 
 const conv = `<span class="rail-toggle"><button class="icon-btn" data-44 aria-label="partners rail">…</button></span>
 <button class="who-face" data-44 aria-label="partner"></button>
@@ -68,41 +56,19 @@ ${fullTask(w < 720)}
 }
 </script></body></html>`;
 
-const browser = chrome();
-if (!browser) {
-  test.skip("the two-column header fits every width (no Chrome or Chromium here)", () => {});
-} else {
-  test("one leading way up, one ⋯, one fill, one places button; 44 x 44; never wraps", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ducter-two-col-"));
-    const file = join(dir, "headers.html");
-    try {
-      writeFileSync(file, html);
-      const run = spawnSync(
-        browser,
-        ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${join(dir, "profile")}`, "--virtual-time-budget=2000", "--window-size=1400,1400", "--dump-dom", `file://${file}`],
-        { encoding: "utf8", timeout: 60000, maxBuffer: 32 * 1024 * 1024 },
-      );
-      const out = `${run.stdout ?? ""}`;
-      const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-      if (!m) throw new Error(`Chrome drew no result (status ${run.status}): ${out.slice(-800)} ${run.stderr?.slice(-800) ?? ""}`);
-      const got = JSON.parse(m[1]!.replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
-      expect(got.bad).toEqual([]);
-      expect(css).toContain(".top .task-more .more-btn {");
-      expect(css).toMatch(/\.top \.task-more \.more-btn \{[^}]*width: 44px;/);
-      expect(css).toMatch(/\.top \.task-more \.more-btn \{[^}]*height: 44px;/);
-      expect(css).toMatch(/\.top \.btn\.sm\.nav \{[^}]*height: 44px;/);
-      expect(css).toMatch(/\.top \.rail-toggle \.icon-btn \{[^}]*width: 44px;[^}]*height: 44px;/);
-      expect(css).toMatch(/\.top \.who-face \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
-      expect(css).toMatch(/\.top\.crumbs \.crumb \{[^}]*min-width: 44px;/);
-      expect(css).toMatch(/\.top \.task-menu \[role\^="menuitem"\] \{[^}]*min-height: 44px;/);
-      expect(css).toMatch(/\.top \{[^}]*flex-wrap: nowrap;/);
-    } finally {
-      try {
-        rmSync(dir, { recursive: true, force: true });
-      } catch {}
-    }
-  }, 90_000);
-}
+rendered("one leading way up, one ⋯, one fill, one places button; 44 x 44; never wraps", async () => {
+  const got = await drawn(html, { width: 1400, height: 1400 });
+  expect(got.bad).toEqual([]);
+  expect(css).toContain(".top .task-more .more-btn {");
+  expect(css).toMatch(/\.top \.task-more \.more-btn \{[^}]*width: 44px;/);
+  expect(css).toMatch(/\.top \.task-more \.more-btn \{[^}]*height: 44px;/);
+  expect(css).toMatch(/\.top \.btn\.sm\.nav \{[^}]*height: 44px;/);
+  expect(css).toMatch(/\.top \.rail-toggle \.icon-btn \{[^}]*width: 44px;[^}]*height: 44px;/);
+  expect(css).toMatch(/\.top \.who-face \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
+  expect(css).toMatch(/\.top\.crumbs \.crumb \{[^}]*min-width: 44px;/);
+  expect(css).toMatch(/\.top \.task-menu \[role\^="menuitem"\] \{[^}]*min-height: 44px;/);
+  expect(css).toMatch(/\.top \{[^}]*flex-wrap: nowrap;/);
+});
 
 describe("the places and the task actions choose the compact form", () => {
   const views = readFileSync(join(import.meta.dir, "../src/views.tsx"), "utf8");

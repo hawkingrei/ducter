@@ -11,6 +11,7 @@ import { createModelCatalog } from "../src/models.ts";
 import { cleanBrain, openPartners } from "../src/partners.ts";
 import { renderPartners } from "../../partner/src/partner.ts";
 import { tempDir } from "./helpers.ts";
+import { frameMeant } from "../../../scripts/test/wait.ts";
 
 let stops: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -146,14 +147,7 @@ test("the settings frame carries brainOptions only with more than one partner", 
   ws.send(JSON.stringify({ t: "settings" }));
   // The home also sends settings of its own accord (an agent's check that ends): `ok` says which one is meant.
   type Settings = Extract<ServerFrame, { t: "settings" }>;
-  const settings = async (after: number, ok: (f: Settings) => boolean = () => true) => {
-    for (let i = 0; i < 300; i++) {
-      const f = frames.slice(after).find((x): x is Settings => x.t === "settings" && ok(x));
-      if (f) return f;
-      await Bun.sleep(10);
-    }
-    throw new Error("no settings frame");
-  };
+  const settings = (after: number, ok: (f: Settings) => boolean = () => true) => frameMeant(frames, "settings", ok, after);
   expect((await settings(0)).brainOptions).toBeUndefined();
   const at = frames.length;
   ws.send(JSON.stringify({ t: "partner_add", name: "小玛" }));

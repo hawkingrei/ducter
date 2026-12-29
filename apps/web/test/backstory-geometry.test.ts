@@ -5,13 +5,11 @@
 // clipped, when a floating control covers a text line, or when the question is not the loudest thing
 // on its card. DUCTER_SHOTS=dir writes the before and after pictures (2x).
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
-const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => existsSync(p));
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -226,49 +224,34 @@ const page = (states: State[], widths: number[], langs: ("zh" | "en")[], paper: 
 }
 </script></body></html>`;
 
-const run = (file: string, width: number) => {
-  const out = spawnSync(CHROME!, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${file}.profile`, "--virtual-time-budget=2000", `--window-size=${width},900`, "--dump-dom", `file://${file}`], { encoding: "utf8", timeout: 40000, maxBuffer: 32 * 1024 * 1024 });
-  const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(`${out.stdout ?? ""}`);
-  if (!m) throw new Error(`Chrome drew no result at ${width}: ${out.stderr?.slice(-400)}`);
-  return JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { bad: unknown[]; covered: boolean };
-};
-
-function shoot(states: State[], width: number) {
+async function shoot(states: State[], width: number) {
   const dir = process.env.DUCTER_SHOTS;
-  if (!dir || !CHROME) return;
+  if (!dir) return;
   mkdirSync(dir, { recursive: true });
   for (const lang of ["zh", "en"] as const) {
     for (const paper of ["light", "dark"] as const) {
-      const file = join(mkdtempSync(join(tmpdir(), "ducter-bk-shot-")), `s-${states.join("-")}-${width}-${lang}-${paper}.html`);
-      writeFileSync(file, page(states, [width], [lang], paper, states[0] === "before"));
-      spawnSync(CHROME, ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${file}.p`, "--force-device-scale-factor=2", "--virtual-time-budget=2000", `--window-size=${width},900`, `--screenshot=${join(dir, `web-${states.join("-")}-${width}-${lang}-${paper}.png`)}`, `file://${file}`], { timeout: 40000 });
-      rmSync(join(file, ".."), { recursive: true, force: true });
+      await withChrome(async (tab) => {
+        await tab.drawn(page(states, [width], [lang], paper, states[0] === "before"), { width, scale: 2 });
+        await tab.shot(join(dir, `web-${states.join("-")}-${width}-${lang}-${paper}.png`));
+      });
     }
   }
 }
 
 describe("the backstory and the subject lens (D722)", () => {
-  test("390 and 1180, zh and en: nothing spills, no label is clipped, the question stays loudest", () => {
-    if (!CHROME) return; // a machine without Chrome skips the rendered geometry tests
-    const dir = mkdtempSync(join(tmpdir(), "ducter-bk-"));
-    try {
-      for (const state of ["before", "collapsed", "opened", "lens", "named"] as State[]) {
-        for (const width of [390, 1180]) {
-          const file = join(dir, `${state}-${width}.html`);
-          writeFileSync(file, page([state], [width], ["zh", "en"], "light", state === "before"));
-          const got = run(file, width);
-          if (state === "before") {
-            // the baseline: the old floating ↓ did cover a line; the test proves it detects that
-            expect({ state, width, covered: got.covered }).toEqual({ state, width, covered: true });
-            continue;
-          }
-          expect({ state, width, bad: got.bad }).toEqual({ state, width, bad: [] });
+  rendered("390 and 1180, zh and en: nothing spills, no label is clipped, the question stays loudest", async () => {
+    for (const state of ["before", "collapsed", "opened", "lens", "named"] as State[]) {
+      for (const width of [390, 1180]) {
+        const got = await drawn<{ bad: unknown[]; covered: boolean }>(page([state], [width], ["zh", "en"], "light", state === "before"), { width });
+        if (state === "before") {
+          // the baseline: the old floating ↓ did cover a line; the test proves it detects that
+          expect({ state, width, covered: got.covered }).toEqual({ state, width, covered: true });
+          continue;
         }
+        expect({ state, width, bad: got.bad }).toEqual({ state, width, bad: [] });
       }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   test("the CSS keeps the quiet rules (no Chrome needed)", () => {
     // an entry's who is a small muted caption; its words regular body ink, never bold
@@ -287,20 +270,20 @@ describe("the backstory and the subject lens (D722)", () => {
     expect(conv.indexOf('class="lens-head"')).toBeLessThan(conv.indexOf('<main class="scroll"'));
   });
 
-  test("shots: before and after at 390 and 1180, zh and en, light and dark", () => {
-    if (!process.env.DUCTER_SHOTS || !CHROME) return;
+  rendered("shots: before and after at 390 and 1180, zh and en, light and dark", async () => {
+    if (!process.env.DUCTER_SHOTS) return;
     const before = join(process.env.DUCTER_SHOTS, "before");
     const after = join(process.env.DUCTER_SHOTS, "after");
     for (const width of [390, 1180]) {
       const old = process.env.DUCTER_SHOTS;
       process.env.DUCTER_SHOTS = before;
-      shoot(["before"], width);
+      await shoot(["before"], width);
       process.env.DUCTER_SHOTS = after;
-      shoot(["collapsed"], width);
-      shoot(["opened"], width);
-      shoot(["lens"], width);
-      shoot(["named"], width);
+      await shoot(["collapsed"], width);
+      await shoot(["opened"], width);
+      await shoot(["lens"], width);
+      await shoot(["named"], width);
       process.env.DUCTER_SHOTS = old;
     }
-  }, 900_000);
+  });
 });

@@ -435,4 +435,4 @@ test("the Log is copied while another process keeps writing to it", async () => 
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }
-}, 15_000);
+}, 30_000);

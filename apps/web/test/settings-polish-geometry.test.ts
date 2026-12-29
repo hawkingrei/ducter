@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { drawn, rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 const controls = readFileSync(join(import.meta.dir, "../src/controls.tsx"), "utf8");
@@ -144,8 +144,7 @@ window.__sheet = () => {
 </script></body></html>`;
 
 describe("Settings' shared controls hold at every width", () => {
-  test("no control under 44 on touch, none under 36 on a desktop, nothing past the sheet; Settings the whole screen below 1000 (D1016) and the whole-window page from 1000", async () => {
-    if (!CHROME) return; // a machine without Chrome already skips the other rendered geometry tests
+  rendered("no control under 44 on touch, none under 36 on a desktop, nothing past the sheet; Settings the whole screen below 1000 (D1016) and the whole-window page from 1000", async () => {
     await withChrome(async (tab) => {
       for (const w of [320, 390, 768, 1180]) {
         const touch = w <= 768;
@@ -184,7 +183,7 @@ describe("Settings' shared controls hold at every width", () => {
         }
       }
     });
-  }, 90000);
+  });
 });
 
 test("a bare switch keeps a 44-point box under a finger", () => {

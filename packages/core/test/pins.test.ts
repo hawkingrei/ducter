@@ -8,6 +8,7 @@ import { PINS_MAX, type Bodies, type PinView, type ServerFrame } from "@ducter/p
 import { startCore, type Core } from "../src/core.ts";
 import { openPins, PINS_FILE } from "../src/pins.ts";
 import { tempDir } from "./helpers.ts";
+import { frameMeant } from "../../../scripts/test/wait.ts";
 
 let stops: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -94,13 +95,13 @@ test("the socket: pinned after the welcome, a tap on one device reaches the othe
   const id = got[0]!.id;
   from = mac.frames.length;
   phone.send({ t: "pin_tick", id, item: "Umbrella", on: true });
-  expect(pinsOf(await mac.next((f) => f.t === "pins", from))[0]!.ticks).toEqual(["Umbrella"]);
+  expect((await frameMeant(mac.frames, "pins", (f) => !!f.pins[0]?.ticks?.length, from)).pins[0]!.ticks).toEqual(["Umbrella"]);
   from = phone.frames.length;
   phone.send({ t: "pin", seq: said(core, [CHOICES]), index: 0 });
   expect(await phone.next((f) => f.t === "pins" && !!(f as { refused?: string }).refused, from)).toMatchObject({ refused: "kind" });
   from = phone.frames.length;
   mac.send({ t: "unpin", id });
-  expect(pinsOf(await phone.next((f) => f.t === "pins", from))).toEqual([]);
+  await frameMeant(phone.frames, "pins", (f) => f.pins.length === 0, from);
   // A later welcome carries what is pinned now.
   phone.send({ t: "pin", seq, index: 0 });
   await mac.next((f) => f.t === "pins" && pinsOf(f).length === 1, mac.frames.length);

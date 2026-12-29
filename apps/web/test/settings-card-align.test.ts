@@ -2,10 +2,10 @@
 // update card's clay face is the button's box; a text button's words are its visible edge, so a
 // leading text button's hover padding is pulled into the row, never indenting its words. Rendered
 // under the real app.css in headless Chrome at 390 and 1180.
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME, withChrome } from "./chrome-probe.ts";
+import { rendered, withChrome } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -46,8 +46,7 @@ window.__align = () => {
 </script></body></html>`;
 
 describe("Settings cards keep one left edge", () => {
-  test("a clay face and a leading text button start on their card's text column at 390 and 1180", async () => {
-    if (!CHROME) return;
+  rendered("a clay face and a leading text button start on their card's text column at 390 and 1180", async () => {
     await withChrome(async (tab) => {
       for (const w of [390, 1180]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 700, screenWidth: w, screenHeight: 900 });
@@ -56,5 +55,5 @@ describe("Settings cards keep one left edge", () => {
         expect(bad, `${w}px: ${bad?.join("; ")}`).toEqual([]);
       }
     });
-  }, 60000);
+  });
 });

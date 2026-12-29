@@ -36,7 +36,7 @@ function round(log: { append: (e: never) => unknown }, n: number, text: string) 
 async function boot(work: string | null, answer: () => Promise<KeepMovingAnswer>) {
   const t = tempDir();
   stops.push(t.cleanup);
-  seedEnds(t.dir);
+  seedEnds(t.dir, { loops: false });
   const log = openLog({ path: join(t.dir, "ducter.db"), persona: "default" });
   for (let n = 1; n <= 6; n++) round(log as never, n, `第 ${n} 个修好了，等 nightly。`);
   const last = log.read({ fromSeq: 0, limit: 100_000, kinds: ["routine_run"] }).filter((e) => (e.body as Bodies["routine_run"]).state === "started").at(-1)!.ts;

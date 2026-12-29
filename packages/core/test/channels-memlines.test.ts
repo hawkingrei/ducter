@@ -193,7 +193,7 @@ describe("the memory line's freshness on edit surfaces (D709)", () => {
     await rig.linked("slack");
     const { u } = await turn(rig, "slack", "好，我记着。");
     await waitFor(() => rig!.sl.sent("chat.postMessage").some((m) => String(m.text).includes("我记着")));
-    clock.advance(3 * 60_000); // past MEM_EDIT_WINDOW_MS
+    await rig.later(3 * 60_000); // past MEM_EDIT_WINDOW_MS
     rig.log.append({ stream: "channel", origin: "partner", kind: "memory_noted", body: { title: "周报每周五下午发", memoryId: "m-1", replyTo: u.seq } });
     await rig.hub.idle();
     await new Promise((r) => setTimeout(r, 50));

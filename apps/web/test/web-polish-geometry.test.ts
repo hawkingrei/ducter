@@ -4,10 +4,9 @@
 // on that line); the whole-screen task bar gives its title 9 em before any secondary mark and folds
 // the crumbs first. Rendered under the real app.css in headless Chrome, as ask-geometry does.
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -97,21 +96,6 @@ const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
   }
   </script></body></html>`;
 
-/** Chrome or Chromium, wherever this machine keeps it (the composer-geometry pattern). */
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [
-    process.env.CHROME_PATH,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-  ].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  return undefined;
-}
-
 describe("web polish geometry", () => {
   test("the source row's action keeps its label in the trailing column or under the text", () => {
     expect(css).toMatch(/\.ocard \.ocol \.btn > \.lbl \{[^}]*overflow: visible/);
@@ -122,29 +106,8 @@ describe("web polish geometry", () => {
     expect(css).toMatch(/\.top\.crumbs \.here \{[^}]*min-width: 9em/);
   });
 
-  const browser = chrome();
-  if (!browser) {
-    test.skip("the rows render at 1440 and 390 (no Chrome or Chromium here)", () => {});
-  } else {
-    test("the rows render at 1440 and 390 with no cut label and a title's room (Chrome)", () => {
-      const dir = mkdtempSync(join(tmpdir(), "ducter-polish-geometry-"));
-      const file = join(dir, "polish.html");
-      const profile = join(dir, "profile");
-      try {
-        writeFileSync(file, html);
-        const run = spawnSync(
-          browser,
-          ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--no-sandbox", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", `--user-data-dir=${profile}`, "--virtual-time-budget=2000", "--window-size=1500,1200", "--dump-dom", `file://${file}`],
-          { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 },
-        );
-        const out = `${run.stdout ?? ""}`;
-        const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(out);
-        if (!m) throw new Error(`Chrome drew no result (status ${run.status}):\n${out.slice(-800)}\n${run.stderr?.slice(-800) ?? ""}`);
-        const got = JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")) as { bad: { kind: string; w: number; why: string }[] };
-        expect(got.bad).toEqual([]);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    }, 30_000);
-  }
+  rendered("the rows render at 1440 and 390 with no cut label and a title's room (Chrome)", async () => {
+    const got = await drawn<{ bad: { kind: string; w: number; why: string }[] }>(html, { width: 1500, height: 1200 });
+    expect(got.bad).toEqual([]);
+  });
 });

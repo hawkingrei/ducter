@@ -4,10 +4,9 @@
 // cut in the middle. The rendered rules live in app.css; this test reads them and lays the real
 // markup out in headless Chrome at 1000 and 390.
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawn, rendered } from "./chrome-probe.ts";
 
 const css = readFileSync(join(import.meta.dir, "../static/app.css"), "utf8");
 
@@ -105,26 +104,6 @@ describe("Settings Batch A: the place (D754)", () => {
   });
 });
 
-/** Chrome or Chromium, wherever this machine keeps it; undefined where the test can only check the CSS. */
-function chrome(): string | undefined {
-  const home = process.env.HOME ?? "";
-  const paths = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    `${home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-  ].filter((p): p is string => !!p);
-  for (const p of paths) if (existsSync(p)) return p;
-  for (const n of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
-    const found = Bun.which(n);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 const seg = (labels: string[]) => `<div class="seg">${labels.map((x, i) => `<button type="button"${i === 0 ? ' class="on"' : ""}><span>${x}</span></button>`).join("")}</div>`;
 const row = (title: string, line: string, labels: string[]) => `<div class="chat-row"><span class="grow"><b>${title}</b><small>${line}</small></span>${seg(labels)}</div>`;
 
@@ -179,66 +158,35 @@ const page = (body: string) =>
 }
 </script></body></html>`;
 
-const browser = chrome();
-function render(body: string, size: string): any {
-  const dir = mkdtempSync(join(tmpdir(), "ducter-settings-r6-"));
-  const file = join(dir, "r6.html");
-  try {
-    writeFileSync(file, page(body));
-    const run = spawnSync(
-      browser!,
-      [
-        "--headless=new", "--use-mock-keychain",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--disable-crash-reporter",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--hide-scrollbars",
-        `--user-data-dir=${join(dir, "profile")}`,
-        "--virtual-time-budget=2000",
-        `--window-size=${size}`,
-        "--dump-dom",
-        `file://${file}`,
-      ],
-      { encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 },
-    );
-    const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(run.stdout ?? "");
-    if (!m) throw new Error(`Chrome drew no result (status ${run.status})`);
-    return JSON.parse(m[1]!.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+const render = (body: string, size: string) => {
+  const [width, height] = size.split(",").map(Number) as [number, number];
+  return drawn<any>(page(body), { width, height });
+};
+
+rendered("To-do sources' two rows start and end on one x, and their words keep 160", async () => {
+  const got = await render(desk, "1200,1200");
+  for (let i = 0; i < got.segs.length; i += 2) {
+    expect({ i, first: got.segs[i], second: got.segs[i + 1] }).toMatchObject({ i, first: { x: got.segs[i + 1].x }, second: { right: got.segs[i].right } });
   }
-}
+  for (const w of got.words) expect(w.w).toBeGreaterThanOrEqual(160);
+});
 
-if (!browser) {
-  test.skip("the rendered rows fit their shared columns (no Chrome or Chromium here)", () => {});
-} else {
-  test("To-do sources' two rows start and end on one x, and their words keep 160", () => {
-    const got = render(desk, "1200,1200");
-    for (let i = 0; i < got.segs.length; i += 2) {
-      expect({ i, first: got.segs[i], second: got.segs[i + 1] }).toMatchObject({ i, first: { x: got.segs[i + 1].x }, second: { right: got.segs[i].right } });
-    }
-    for (const w of got.words) expect(w.w).toBeGreaterThanOrEqual(160);
-  });
+rendered("a card foot's last action ends its words on the switches' edge", async () => {
+  const got = await render(desk, "1200,1200");
+  expect(got.footEdge.length).toBe(2);
+  for (const f of got.footEdge) expect(Math.abs(f.text - f.edge)).toBeLessThanOrEqual(0.6);
+});
 
-  test("a card foot's last action ends its words on the switches' edge", () => {
-    const got = render(desk, "1200,1200");
-    expect(got.footEdge.length).toBe(2);
-    for (const f of got.footEdge) expect(Math.abs(f.text - f.edge)).toBeLessThanOrEqual(0.6);
-  });
-
-  // D855: one rule for a row's pill on a phone: it stands on its title's line, at the row's
-  // right edge, and the note runs under both at the row's whole width, the wide pill and the short alike.
-  test("a phone row's pill stands on its title's line and the note runs under both", () => {
-    const got = render(phone, "500,900");
-    expect(got.pills.length).toBe(2);
-    for (const p of got.pills) {
-      expect(p.pick.y).toBeLessThan(p.b.bottom);
-      expect(p.pick.bottom).toBeGreaterThan(p.b.y);
-      expect(Math.abs(p.pick.right - (p.row.right - p.pad))).toBeLessThanOrEqual(1);
-      expect(p.small.y).toBeGreaterThanOrEqual(p.b.bottom - 1);
-      expect(p.small.right).toBeGreaterThan(p.pick.x);
-    }
-  });
-}
+// D855: one rule for a row's pill on a phone: it stands on its title's line, at the row's
+// right edge, and the note runs under both at the row's whole width, the wide pill and the short alike.
+rendered("a phone row's pill stands on its title's line and the note runs under both", async () => {
+  const got = await render(phone, "500,900");
+  expect(got.pills.length).toBe(2);
+  for (const p of got.pills) {
+    expect(p.pick.y).toBeLessThan(p.b.bottom);
+    expect(p.pick.bottom).toBeGreaterThan(p.b.y);
+    expect(Math.abs(p.pick.right - (p.row.right - p.pad))).toBeLessThanOrEqual(1);
+    expect(p.small.y).toBeGreaterThanOrEqual(p.b.bottom - 1);
+    expect(p.small.right).toBeGreaterThan(p.pick.x);
+  }
+});
