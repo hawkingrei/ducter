@@ -432,7 +432,31 @@ export function createWork(o: WorkOptions): Work {
   // D982: a task's own timer is held while the task waits on a person (never a round someone asked for).
   const quiet = o.waitsOnPerson ? createQuietWait({ waitsOnPerson: o.waitsOnPerson, ...(o.waitsElsewhere ? { elsewhere: o.waitsElsewhere } : {}), paused: (id) => !!o.stalls?.paused(id), driven: (id) => untils.drives(id), forced: (id) => loops.isForced(id) }) : undefined;
   const waiters = createWaiters({ log, clock: o.clock, check, readEvent, fetchWatch, minEveryMs: o.minEveryMs, judgeMinMs: o.judgeMinMs, restartLookMs: o.restartLookMs, ...(o.looked ? { looked: o.looked } : {}), ...(quiet ? { hold: (w: Bodies["waiter"], again?: boolean) => quiet.hold(w, again) } : {}) });
-  const untils = createUntils({ log, tasks, runner: o.runner, check, ...(o.clock ? { clock: o.clock } : {}) });
+  /**
+   * D-PENDING-ON: what a task waits for that is real and hasn't answered: a look or an event it set, the checks on its
+   * pull request, another task at work on that pull request or on what this one handed it. Facts, never its report.
+   */
+  const waitsFor = (taskId: string): string | undefined => {
+    const looks = (id: string) => waiters.views().find((v) => v.taskId === id && v.state === "armed" && !v.limit && (v.check || v.event || v.judge));
+    const set = looks(taskId);
+    if (set) return set.reason;
+    const prs = owned.standings(taskId);
+    for (const p of prs) if (p.standing?.checks?.pending.length) return `${p.ref}: ${p.standing.checks.pending.slice(0, 3).join(", ")}`;
+    const busy = (id: string) => ((c) => !!c && (c.attention === "queued" || (c.attention === "working" && c.residency === "hot") || (isActive(c.attention) && !!looks(id))))(tasks.get(id));
+    const beside = new Set(prs.flatMap((p) => owned.on(p.ref)).filter((id) => id !== taskId));
+    for (const c of tasks.list()) {
+      if (c.taskId === taskId || !busy(c.taskId)) continue;
+      if (beside.has(c.taskId)) return `"${c.title}"`;
+      const got = log.read({ stream: `task:${c.taskId}`, kinds: ["task_event"], text: `(${taskId}), which works for the same person`, limit: 5 }).at(-1);
+      if (got && !log.read({ stream: `task:${c.taskId}`, kinds: ["report"], limit: 1 }).some((e) => e.seq > got.seq && (e.body as Bodies["report"]).state !== "progress")) return `"${c.title}"`;
+    }
+    // Handed over, and still on its way (bring-files.ts).
+    const way = new Map<string, Bodies["bring"]>();
+    for (const e of log.read({ kinds: ["bring"], limit: 500 })) ((b) => way.set(b.bringId, b))(e.body as Bodies["bring"]);
+    for (const b of way.values()) if (b.state === "coming" && b.by?.taskId === taskId) return `"${tasks.get(b.taskId)?.title ?? b.taskId}"`;
+    return undefined;
+  };
+  const untils = createUntils({ log, tasks, runner: o.runner, waitsFor, check, ...(o.clock ? { clock: o.clock } : {}) });
   let keepRules: ((of: { taskId: string } | { routineId: string }, part?: "ring" | "standing", lang?: LangTag) => string | undefined) | undefined;
   let keepGoal: ((routineId: string) => string | undefined) | undefined;
   let keepGoOn: ((routineId: string, reports: string[]) => Promise<boolean>) | undefined;

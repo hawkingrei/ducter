@@ -411,7 +411,7 @@ test("D1111: news for a task that couldn't be brought back rests a while, then g
 });
 
 // D1214: two tasks that look after one PR, each reporting whatever it is told: they must not keep each other awake.
-test("answers go straight back and forth; the fourth in a row with nothing pushed wakes nobody, and the partner has it once", async () => {
+test("answers go straight back and forth; from the fourth in a row with nothing pushed they are gathered and go late, and the partner has it once", async () => {
   const { gh, exec } = fakeGitHub();
   const { clock, log, tasks, work, sent } = setup(exec);
   for (const id of ["maker", "checker"]) openTask(log, id, `${id} of the PR`), checkpoint(log, id, { gitRef: gh.head, owns: ["acme/app#42"] });
@@ -434,7 +434,8 @@ test("answers go straight back and forth; the fourth in a row with nothing pushe
     answer();
     if (i % 5 === 4) await work.owned.sweep(), answer();
   }
-  expect(sent.map((x) => x.taskId)).toEqual(["maker", "checker", "maker"]);
+  // D-PENDING-ON: kept, not dropped: gathered after 10 minutes, then 30, then 90.
+  expect(sent.map((x) => x.taskId)).toEqual(["maker", "checker", "maker", "checker", "maker"]);
   const handed = () => log.read({ kinds: ["owned_news"], limit: 500 }).map((e) => e.body as Bodies["owned_news"]).filter((b) => b.stuck);
   expect(handed()).toMatchObject([{ taskId: "checker", pr: "acme/app#42", stuck: { from: "maker", text: "maker looked again" } }]);
   // A push: what was kept goes straight to the checker, and they may talk again.
@@ -465,9 +466,9 @@ test("with nothing pushed for days, two tasks may start again only after longer 
     await flush();
     await work.owned.sweep();
   }
-  expect(sent.length).toBeLessThanOrEqual(20);
+  expect(sent.length).toBeLessThanOrEqual(25);
   expect(log.read({ kinds: ["owned_news"], limit: 900 }).filter((e) => (e.body as Bodies["owned_news"]).stuck).length).toBeLessThanOrEqual(5);
-});
+}, 20_000);
 
 test("a line kept back between two tasks outlives a message that couldn't be sent (D1214)", async () => {
   const { gh, exec } = fakeGitHub();

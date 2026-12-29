@@ -42,6 +42,8 @@ const OTHER_SOON_MS = 5_000;
 const OTHER_GAP_MS = 4 * 60_000;
 /** D1214: answers in a row about one pull request, nothing pushed: a finding, its answer, the answer to that. */
 const HOPS_MAX = 3;
+/** D-PENDING-ON: a line past that waits this long, gathered with what follows; each time nothing was made in between, three times as long. */
+const KEPT_MS = 10 * 60_000;
 const OUTPUT_MAX = 512 * 1024;
 const SEEN_IDS = 300;
 const GONE = new Set(["dropped", "superseded"]);
@@ -418,7 +420,7 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
     try {
       const was = new Set(before.ids ?? []);
       const stands = seen.state === "open" ? standingText(taskId, seen.standing, new Set((seen.ids ?? []).filter((id) => !was.has(id)))) : "";
-      if (facts.some((f) => f.kind !== "other")) talks.delete(pr); // a review, a check: what is said now is about that
+      if (facts.some((f) => f.kind !== "other")) clock.clearTimeout(talks.get(pr)?.timer), talks.delete(pr); // a review, a check: what is said now is about that
       kept = takeQuiet(taskId, pr);
       if (kept.length) lines = [...lines, ...kept];
       await r.send(taskId, [fill(w.head, { pr }), ...lines, ...(stands ? ["", stands] : []), "", w.tail].join("\n"), undefined, "partner");
@@ -449,11 +451,11 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
   /**
    * D1214: what tasks on one pull request say of it goes straight to the others: a finding, the answer to it,
    * "fixed". With nothing pushed that could go on for ever, so the answers in a row are counted: hops, one for
-   * each time another task that had been told speaks. From the fourth on a line wakes nobody; it is kept for the
+   * each time another task that had been told speaks. From the fourth on a line is gathered: it goes late, or with the
    * next real news, and the partner looks once. A push, a review or a comment, or someone's words start it again; so
    * do some hours, each time twice as many. A task that was told nothing of it always gets through.
    */
-  interface Talk { hops: number; by: string; told: Set<string>; since: number; times: number; over: boolean; head?: string }
+  interface Talk { hops: number; by: string; told: Set<string>; since: number; times: number; over: boolean; head?: string; /** How often what was kept went out late, and the clock for the next. */ late: number; timer?: unknown }
   const talks = new Map<string, Talk>();
   const quiet = new Map<string, Map<string, string[]>>(); // taskId -> pr -> lines that wake nobody by themselves
   const takeQuiet = (taskId: string, pr: string): string[] => {
@@ -465,7 +467,7 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
   const tooMany = (pr: string, by: string, head: string | undefined): boolean => {
     const now = clock.now();
     let t = talks.get(pr);
-    if (!t || now - t.since >= quietFor(t.times)) talks.set(pr, (t = { hops: 1, by, told: new Set(), since: now, times: t?.over ? t.times + 1 : 0, over: false, ...(head ? { head } : {}) }));
+    if (!t || now - t.since >= quietFor(t.times)) talks.set(pr, (t = { hops: 1, by, told: new Set(), since: now, times: t?.over ? t.times + 1 : 0, over: false, late: t?.late ?? 0, ...(t?.timer !== undefined ? { timer: t.timer } : {}), ...(head ? { head } : {}) }));
     else if (t.by !== by) {
       if (t.told.has(by)) t.hops++;
       t.by = by;
@@ -474,8 +476,27 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
   };
   /** Something real happened: they may talk again, and what was kept goes out. */
   const talkAgain = (pr: string) => {
+    clock.clearTimeout(talks.get(pr)?.timer);
     if (!talks.delete(pr)) return;
     for (const taskId of quiet.keys()) putBack(taskId, pr, takeQuiet(taskId, pr));
+  };
+
+  /**
+   * D-PENDING-ON: what was kept is a finding all the same, and its owner may rest on it, or have said done
+   * (2026-12-29: two failures and "still to be pushed", kept for hours). It goes out late, together.
+   */
+  const keptGoesOut = (pr: string) => {
+    const t = talks.get(pr);
+    if (!t || t.timer !== undefined) return;
+    t.timer = clock.setTimeout(() => {
+      const now = talks.get(pr);
+      if (stopped || !now) return;
+      delete now.timer;
+      now.late++;
+      for (const taskId of quiet.keys()) putBack(taskId, pr, takeQuiet(taskId, pr));
+      void sweep();
+    }, KEPT_MS * 3 ** Math.min(t.late, 5));
+    (t.timer as { unref?: () => void } | undefined)?.unref?.();
   };
 
   const awaitingDecision = (taskId: string) => {
@@ -630,7 +651,10 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
       fresh = false;
       noteOwns(b.taskId, b.owns);
       declare(b.taskId, b.owns, e.ts, undefined, true);
+      // D-PENDING-ON: a commit nobody on it has named before is something made, pushed or not.
+      const made = !!b.gitRef && ![...gitRefs.keys()].some((id) => ownCommit(id, b.gitRef!));
       noteRef(b.taskId, b.gitRef);
+      if (made && talks.size) for (const pr of owns.get(b.taskId)?.keys() ?? []) talkAgain(pr);
       // D924: a PR let go only for a review, claimed again: watched again, said once.
       for (const x of takenBack.splice(0)) log.append({ stream: `task:${x.taskId}`, origin: "system", kind: "owned_news", body: { taskId: x.taskId, pr: x.pr, news: [], seen: x.seen } });
       // D496: a PR just declared is looked at soon, so where it stands (a request for changes
@@ -666,6 +690,7 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
         const t = talks.get(pr)!;
         const c = tasks.get(taskId);
         const seen = m.get(pr)!;
+        if (kept) keptGoesOut(pr);
         if (!kept) tellSoon(taskId, pr);
         else if (!t.over && c && !GONE.has(c.attention) && !seen.letGo && (!seen.state || seen.state === "open")) {
           t.over = true;
@@ -736,6 +761,7 @@ export function createOwned(o: { log: LogStore; tasks: CoreRegistry; runner: () 
       stopped = true;
       unsubscribe();
       if (timer !== undefined) clock.clearTimeout(timer);
+      for (const t of talks.values()) clock.clearTimeout(t.timer);
     },
   };
 }

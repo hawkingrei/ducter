@@ -1076,7 +1076,7 @@ export interface Bodies {
   };
   // One try's verdict, after the task's turn ended with a report.
   // progress: how much of a countable goal holds after the try (4 of 6 checks pass), when known.
-  until_try: { taskId: string; n: number; verdict: "met" | "better" | "same" | "worse" | "unknown"; summary: string; by: "check" | "judge"; tokens?: number; progress?: Progress; /** D1175: the goal's parts after this try, the same list from try to try. */ parts?: GoalPart[]; /** D1175: no next try was sent: all that is left waits on others. */ rests?: true };
+  until_try: { taskId: string; n: number; verdict: "met" | "better" | "same" | "worse" | "unknown"; summary: string; by: "check" | "judge"; tokens?: number; progress?: Progress; /** D1175: the goal's parts after this try, the same list from try to try. */ parts?: GoalPart[]; /** D1175: no next try was sent: all that is left waits on others. */ rests?: true; /** D-PENDING-ON: what outside it had not answered yet when this try moved nothing: it is no failed try. */ waits?: string };
   // D114: a routine (例行). One snapshot per change; the latest wins.
   routine: RoutineBody;
   // D427: a task that keeps going in rounds (it rests on its own wait between them). Ducter keeps
@@ -1107,7 +1107,7 @@ export interface Bodies {
   keep_ring: { keepId: string; at: string; label?: string };
   // D1182: an Auto's rounds stay at one place and no rule would free it. To the partner, which looks into it: `held`,
   // `end` (why its wait can never come) and `told` (their words its rounds already heard) are a small model's reading.
-  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[] };
+  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[]; /** D-PENDING-ON: nothing is stuck: a day their words named has come, and the work goes on. */ due?: { at: string; sentence: string } };
   // D1221: a change to what an Auto is told that the person said Go to and that couldn't be made: the partner says so.
   keep_words_failed: { keepId: string; title: string; why: "moved" | "failed"; error?: string; taskId?: string };
   /**

@@ -282,9 +282,10 @@ message can't reach the task. However much its own files and commits move, it he
 it may be wrong, and that a piece held on purpose stays held.
 
 **Between two tasks on one pull request** (`owned.ts`). The 5 seconds are for an owner in the middle of its turn. A finding, the answer to it and
-the answer to that go straight through. The fourth answer in a row with nothing pushed wakes nobody: it is kept for the next real news, and the
-partner looks at both once. A push, a review or a comment, or the person's words start the count again and send what was kept; else it
-starts again after four hours, then eight, sixteen, a day. A task that had been told nothing of it always gets through.
+the answer to that go straight through. The fourth answer in a row with nothing pushed is kept: it goes with the next real news, and else
+by itself, gathered, after ten minutes, then thirty, ninety and so on, as it may be the finding its owner rests on (D-PENDING-ON). The
+partner looks at both once. A push, a new commit on record, pushed or not, a review or a comment, or the person's words start the count again
+and send what was kept; else it starts again after four hours, then eight, sixteen, a day. A task that had been told nothing of it always gets through.
 
 **The person's Run now is their word.** On a task in rounds they had stopped, it starts the round and ends the Stop. The clock's own rounds
 start nothing there: they come again at their rhythm, with no retry and no card. Run now and How often are never read as a stop.

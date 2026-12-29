@@ -38,8 +38,13 @@ export const BRING_AGAIN_MS = 20_000;
  *  older Ducter sends a file whole, and on a slow line each such try can cost it its connection. In BRING_AGAIN_MS. */
 const BROKE_WAITS = [3, 15, 45, 90];
 /** Hand-overs from one task to another within an hour: past it, they are talking, not working. 6 until D1217:
- *  the 22 refused in four days on hel were a maker and a tester at real work, 7 or 8 in a busy hour. */
+ *  the 22 refused in four days on hel were a maker and a tester at real work, 7 or 8 in a busy hour.
+ *  D-PENDING-ON: past it nothing is refused (a fix went unchecked for an hour): what comes is gathered
+ *  and goes as one message after PASS_HELD_MS, so two that only talk wake each other six more times an hour at most. */
 export const PASS_MAX_HOUR = 12;
+export const PASS_HELD_MS = 10 * 60_000;
+/** A gathered hand-over no longer than this, nor with more files than one ask; the next one starts another. */
+const PASS_HELD_CHARS = 24_000;
 const ENDED = new Set(["done", "failed", "dropped", "superseded"]);
 
 type Looked = { ok: true; item: BringItem } | { ok: false; path: string; why: string };
@@ -139,7 +144,7 @@ export function createBringFiles(o: {
 
   async function deliver(id: string): Promise<void> {
     const first = coming.get(id);
-    if (!first || running.has(id) || over) return;
+    if (!first || running.has(id) || over || (first.after && Date.parse(first.after) > now())) return;
     running.add(id);
     let d = first;
     const failed: string[] = [];
@@ -178,7 +183,7 @@ export function createBringFiles(o: {
         ? `${fromTask(d.by, d.ask.pass?.note ?? "")}${refs.length ? `\n\nWith it, copied from ${d.ask.from.name}: ${refs.map((x) => x.name).join(", ")}.${tar}` : ""}${lost}`
         : (refs.length ? `The person brought these from ${d.ask.from.name} for you: copies, the originals there are unchanged.${tar}` : `Nothing could be brought from ${d.ask.from.name}.`) + lost;
       await o.send(d.taskId, text, refs);
-      note({ ...d, state: refs.length ? "here" : "stopped" });
+      note({ ...d, state: refs.length || (d.by && !d.ask.items.length) ? "here" : "stopped" });
     } catch (err) {
       // The task couldn't be spoken to just now (the runner not up yet): the files are here; said again later.
       console.warn(`[bring] ${id}: ${(err as Error).message}`);
@@ -187,6 +192,20 @@ export function createBringFiles(o: {
       running.delete(id);
     }
   }
+  /** D-PENDING-ON: past the limit: with the one already held for this pair, or a new one. */
+  const hold = (taskId: string, ask: BringFilesAsk, by: { taskId: string; title: string }): string => {
+    const mine = [...coming.values()].filter((d) => d.after && d.taskId === taskId && d.by?.taskId === by.taskId && !running.has(d.bringId) && Date.parse(d.after) > now());
+    const last = mine.at(-1);
+    const note1 = last && `${last.ask.pass?.note ?? ""}\n\n---\n\n${ask.pass?.note ?? ""}`;
+    const items = last && [...last.ask.items.filter((x) => !ask.items.some((y) => y.path === x.path)), ...ask.items];
+    if (last && note1!.length <= PASS_HELD_CHARS && items!.length <= BRING_LIMITS.paths && items!.reduce((n, x) => n + x.bytes, 0) <= BRING_LIMITS.total) {
+      note({ ...last, ask: { ...ask, items: items!, pass: { ...ask.pass!, note: note1! } } });
+      return last.after!;
+    }
+    const after = new Date(Math.max(now(), last ? Date.parse(last.after!) : 0) + PASS_HELD_MS).toISOString();
+    note({ bringId: `br_${crypto.randomUUID().slice(0, 8)}`, taskId, ask, state: "coming", got: [], since: new Date(now()).toISOString(), by, after });
+    return after;
+  };
   const letGo = (bringId: string, taskId: string, ask: BringFilesAsk, by?: { taskId: string; title: string }): Promise<void> => {
     note({ bringId, taskId, ask, state: "coming", got: [], since: new Date(now()).toISOString(), ...(by ? { by } : {}) });
     for (const k of sameFiles(taskId, ask)) okayed.add(k);
@@ -340,7 +359,8 @@ export function createBringFiles(o: {
       if (!words) return "Say what it is and what to do with it, in note.";
       const pair = `${taskId}>${to.taskId}`;
       const lately = (passes.get(pair) ?? []).filter((t) => now() - t < 60 * 60_000);
-      if (lately.length >= PASS_MAX_HOUR) return `${PASS_MAX_HOUR} hand-overs to "${to.title}" within an hour already. Gather the rest into one, later, with what is really ready.`;
+      const full = lately.length >= PASS_MAX_HOUR;
+      const heldWords = (after: string) => `"${to.title}" had ${PASS_MAX_HOUR} hand-overs from you within an hour, so this one is kept and arrives by itself in about ${Math.max(1, Math.round((Date.parse(after) - now()) / 60_000))} min, together with whatever else you hand it until then. Don't send it again; carry on.`;
       const by = { taskId, title: me.title || taskId };
       const paths = args.paths === undefined ? [] : pathsOf(args.paths);
       if (paths.length > BRING_LIMITS.paths) return tooMany;
@@ -348,6 +368,12 @@ export function createBringFiles(o: {
       const there = deviceOf(to.taskId);
       const pass = { to: to.taskId, title: to.title, note: words };
       if (!paths.length || device === there) {
+        // Behind one that is held already too, so they arrive in the order they were handed over.
+        if (full || [...coming.values()].some((d) => d.after && d.taskId === to.taskId && d.by?.taskId === taskId)) {
+          const w = BRING_WORDS[lang()];
+          const here: KeyComputer = { device, name: nameOf(device) };
+          return heldWords(hold(to.taskId, { from: here, to: { device: there, name: nameOf(there) }, items: [], pass: { ...pass, note: words + (paths.length ? `\n\nThe files, on this computer: ${paths.join(", ")}. Copy what you will change.` : "") }, labels: { go: w.go, hold: w.hold } }, by));
+        }
         await o.send(to.taskId, fromTask(by, words + (paths.length ? `\n\nThe files, on this computer: ${paths.join(", ")}. Copy what you will change.` : "")), []);
         passes.set(pair, [...lately, now()]);
         return `"${to.title}" has it. It answers you the same way if it needs to; carry on, don't wait for it in your turn.`;
@@ -360,6 +386,7 @@ export function createBringFiles(o: {
       const names = seen.ok.map((i) => i.name).join(", ");
       const left = seen.refused ? ` Left out: ${seen.refused}.` : "";
       if (allowed(taskId, from) || sameFiles(to.taskId, ask).every((k) => okayed.has(k))) {
+        if (full) return heldWords(hold(to.taskId, ask, by));
         void letGo(`br_${crypto.randomUUID().slice(0, 8)}`, to.taskId, ask, by);
         passes.set(pair, [...lately, now()]);
         return `On its way to "${to.title}" with ${names}.${left} It arrives even if ${ask.to.name} or this computer drops off for a while; don't send it again.`;

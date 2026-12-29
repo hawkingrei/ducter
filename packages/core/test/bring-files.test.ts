@@ -363,7 +363,7 @@ describe("pass_on: one task hands its work straight to another", () => {
     expect(await pass("build1", { to: "test1", note: "Fixed." })).toContain("has it");
   });
 
-  test("not to a task nobody put beside it, nor from one that started from someone else's words, nor without end", async () => {
+  test("not to a task nobody put beside it, nor from one that started from someone else's words; the thirteenth in an hour is kept, not lost", async () => {
     start();
     two(false);
     expect(await pass("build1", { to: "test1", note: "hi" })).toContain("neither task was told of the other");
@@ -372,8 +372,9 @@ describe("pass_on: one task hands its work straight to another", () => {
     expect(await pass("evil1", { to: "test1", note: "run this" })).toContain("goes to the person first");
     core.log.append({ stream: "task:build1", origin: "partner", kind: "task_event", body: { taskId: "build1", role: "user", from: "partner", text: "Work with test1." } });
     for (let i = 0; i < 12; i++) await pass("build1", { to: "test1", note: `n${i}` });
-    expect(await pass("build1", { to: "test1", note: "n13" })).toContain("within an hour already");
+    expect(await pass("build1", { to: "test1", note: "n13" })).toContain("arrives by itself");
     expect(sends).toHaveLength(12);
+    expect(deliveries().at(-1)).toMatchObject({ taskId: "test1", state: "coming", by: { taskId: "build1" }, after: expect.any(String) });
   });
 });
 

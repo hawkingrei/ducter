@@ -1917,7 +1917,8 @@ note, a git bundle) gets a copy on their one Go: **拿文件 / Bring files**. Bu
   failed is out of reach. A refusal says which it is.
   On the same computer, or with words alone, it goes at once; files to another computer go the way above.
   It arrives fenced as that task's words, which change nothing the person asked or allowed. Twelve an
-  hour from one task to another (D1217); never from a task that started from someone else's words.
+  hour go at once from one task to another (D1217); what comes past that is kept as a `bring` record, gathered, and
+  arrives as one message about ten minutes later, over a restart too, and the sender is told so (D-PENDING-ON); never from a task that started from someone else's words.
 - **How it moves.** Every computer answers `files_look` (what each path is) and `files_pack` (one
   item's bytes: the file, or the system's tar of the folder); the home calls its own. On Go the home
   keeps each in the media store as a sent file (D259) and sends the task one message with them,

@@ -183,6 +183,9 @@ interface State {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** Somebody's own words to a task (typed there, or passed on by the partner in the conversation): every other input is Ducter's, or another task's. */
+const saidBySomeone = (b: Bodies["task_event"]) => b.role === "user" && (b.from === "user" || (b.from === "partner" && (!!b.conversation || (b.raw as { answer?: unknown } | undefined)?.answer === true)));
+
 export function createLoops(o: {
   log: LogStore;
   tasks: CoreRegistry;
@@ -358,7 +361,7 @@ export function createLoops(o: {
   function askedSince(taskId: string, at: number): boolean {
     return log
       .read({ stream: `task:${taskId}`, kinds: ["task_event"], limit: 40 })
-      .some((e) => Date.parse(e.ts) > at && (e.body as Bodies["task_event"]).role === "user" && !/^(到时间了|等到了|没等到|It's time|The wait is over|The wait ran out|The wait ended|This won't happen)/.test(String((e.body as Bodies["task_event"]).text ?? "")));
+      .some((e) => Date.parse(e.ts) > at && saidBySomeone(e.body as Bodies["task_event"]));
   }
 
   // ---------- the Log ----------
@@ -470,7 +473,7 @@ export function createLoops(o: {
     const since = s?.lastFire ?? 0;
     const said = log
       .read({ stream: `task:${taskId}`, kinds: ["task_event"], limit: 60 })
-      .filter((e) => Date.parse(e.ts) >= since && (e.body as Bodies["task_event"]).role === "user")
+      .filter((e) => Date.parse(e.ts) >= since && saidBySomeone(e.body as Bodies["task_event"]))
       .map((e) => String((e.body as Bodies["task_event"]).text ?? ""));
     return said.some((t) => saysStop(t) && !/^(到时间了|It's time)/.test(t));
   }

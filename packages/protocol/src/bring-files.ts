@@ -56,6 +56,8 @@ export interface BringDelivery {
   got: { path: string; ref: MediaRef }[];
   /** ISO time it was let go. */
   since: string;
+  /** D-PENDING-ON: a hand-over past the hour's limit: held until then, gathered with what follows it. */
+  after?: string;
 }
 
 /** D1175: how long Ducter keeps at a delivery whose computer stays away. */

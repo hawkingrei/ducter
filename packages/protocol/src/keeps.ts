@@ -82,6 +82,12 @@ export interface KeepEnd {
    * whether or not code can test that it is over; null: they only look and tell. Absent: not read yet.
    */
   work?: string | null;
+  /** D-PENDING-ON: the Log's head when it was read: words of the person's after it have it read again before it counts. */
+  seq?: number;
+  /** D-PENDING-ON: the Log's head when it ended the work. It fires once; after that it counts only when the person spoke since. */
+  spent?: number;
+  /** D-PENDING-ON: a day their words name for work carried on: the partner hears that it came, once (`told`), and the work goes on. */
+  due?: { at: string; sentence: string; told?: string };
 }
 
 /** How a Keep came to be: made as one (keep_make), or carried over on start from an older record. */
