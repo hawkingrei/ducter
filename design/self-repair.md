@@ -267,6 +267,8 @@ steps left, each with whose it is, or that this is standing work. It assumes no 
 | its own | told to carry on at that stop, whatever timer it set for itself, unless it comes within two minutes; a step that needs a check or an event it set (`after`) waits for it, work beside it doesn't; not a round of an Auto's clock (that clock asks the same reading) |
 | the person's | told to ask them now, one question: what is done, what Go does, the link |
 | another task's, or something outside, on a pull request it looks after | nothing is said. Its own timer is held at the steps of a wait on the person (30, 60, 120 min); news of the pull request wakes it |
+| another task's, and one task works on the same thing (a hand-over between the two in the last day, or the pull request this one's evidence last named and that one looks after) | that task hears the step with the report's words, as that task's, also when it rests or said done (D1225). Not when the report named that pull request (it went there as it came), nor while it works on what it was handed |
+| another task's, and several or none may be meant, or the person stopped it, or this one began with someone else's words | the partner hears the step and the report, once; with none, only when no pull request or wait would bring it |
 | another's or something outside, with no pull request watched and no wait set | told once to set a wait, or to say who has it |
 | nobody's | nothing is said; for an Auto that says done, this is its end |
 
@@ -281,9 +283,15 @@ message can't reach the task. However much its own files and commits move, it he
 (no push, no review, no word of the person's); then the partner looks. What the person ended, as done too, is never pushed on. Every message says
 it may be wrong, and that a piece held on purpose stays held.
 
+**A step for another task is said once (D1225).** What was passed on stays in the record (`act.passed`), and the next reading sees it, so a
+step said again in other words is marked as told (`told`); code takes that mark only while that task hasn't moved, for four hours at most. A done report is
+read too when another task works on the same thing, though this one holds nothing open. Not read: a report in the middle of a turn that goes on, and
+one of a task with a goal, an open question that holds everything, or an agent's limit; they are read at the next stop without it.
+These words are in the count below, two tasks tied by a hand-over alone under a count of their own, at most twelve in a day; then the partner.
+
 **Between two tasks on one pull request** (`owned.ts`). The 5 seconds are for an owner in the middle of its turn. A finding, the answer to it and
 the answer to that go straight through. The fourth answer in a row with nothing pushed is kept: it goes with the next real news, and else
-by itself, gathered, after ten minutes, then thirty, ninety and so on, as it may be the finding its owner rests on (D-PENDING-ON). The
+by itself, gathered, after ten minutes, then thirty, ninety and so on, as it may be the finding its owner rests on (D1225). The
 partner looks at both once. A push, a new commit on record, pushed or not, a review or a comment, or the person's words start the count again
 and send what was kept; else it starts again after four hours, then eight, sixteen, a day. A task that had been told nothing of it always gets through.
 

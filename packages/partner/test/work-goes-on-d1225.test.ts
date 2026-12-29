@@ -1,4 +1,4 @@
-// D-PENDING-ON: what the partner reads when a goal gets nowhere, or a day somebody named for work has come:
+// D1225: what the partner reads when a goal gets nowhere, or a day somebody named for work has come:
 // look into it and change something first; the person is asked only when it can't go on without them.
 import { expect, test } from "bun:test";
 import type { LogEvent } from "@ducter/protocol";
@@ -19,4 +19,11 @@ test("a day that came is said as a reading that may be wrong, and as no end", ()
   expect(day).toContain("It may have read wrong");
   expect(day).toContain("goes on; nothing was stopped");
   expect(day).toContain("Six screens of eleven.");
+});
+
+test("a step nobody is known to have comes with the report and the tasks it may be for", () => {
+  const act = { key: "k", at: 0, moved: "m", told: 0, since: 0 };
+  const e = say("next_step", { taskId: "t1", key: "k", steps: [], act, stuck: true, step: { what: "push the 7 fixes", among: ["t2", "t3"], text: "Still to be pushed." } });
+  for (const x of ["push the 7 fixes", "(t2)", "(t3)", "Still to be pushed.", "say nothing at all"]) expect(e).toContain(x);
+  expect(e).not.toContain("telling it so changed nothing");
 });

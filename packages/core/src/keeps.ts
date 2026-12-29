@@ -665,7 +665,7 @@ export function createKeeps(o: {
   endLook?: (ref: string, kind: "pr" | "issue") => Promise<"open" | "merged" | "closed" | undefined>;
   /** D612: whether a task is a review task (D650: only its Keep keeps a review standing). */
   isReviewTask?: (taskId: string) => boolean;
-  /** D-PENDING-ON: work ended only by its own list, or by the person: neither an end's look nor a done report ends it. */
+  /** D1225: work ended only by its own list, or by the person: neither an end's look nor a done report ends it. */
   listed?: (taskId: string) => boolean;
 }): Keeps {
   const theirs = ownWordsOf(o.someoneElse);
@@ -750,7 +750,7 @@ export function createKeeps(o: {
   }
   repairOwners();
 
-  /** D-PENDING-ON: a day in words about work is a day to hear of, never an end: only a watch ends by one. */
+  /** D1225: a day in words about work is a day to hear of, never an end: only a watch ends by one. */
   const asRead = (end: KeepEnd): KeepEnd => {
     if (end.look?.kind !== "date" || !end.work) return end;
     const { look, sentence, ...rest } = end;
@@ -1016,7 +1016,7 @@ export function createKeeps(o: {
           asking.delete(k.keepId);
           const cur = byId.get(k.keepId);
           if (!r0 || !cur) return;
-          // D-PENDING-ON: read again from all their words. No answer: the old one doesn't count, and it is asked again in a while.
+          // D1225: read again from all their words. No answer: the old one doesn't count, and it is asked again in a while.
           if (cur.end && endStands(cur) === "old") {
             if (r0.end.said === "failed") return void againAt.set(k.keepId, clock.now() + READ_AGAIN_MS);
             const { spent, due } = cur.end;
@@ -1048,7 +1048,7 @@ export function createKeeps(o: {
 
   // ---------- D650: a testable end ends it by itself, the minute it holds ----------
 
-  /** D-PENDING-ON: a reading again that failed: the next one, no sooner than this. */
+  /** D1225: a reading again that failed: the next one, no sooner than this. */
   const READ_AGAIN_MS = 10 * 60_000;
   const againAt = new Map<string, number>();
   /** The newest thing said to a task for the person; kept, as the ends are looked at every minute. */
@@ -1058,7 +1058,7 @@ export function createKeeps(o: {
     return newest.get(taskId);
   };
   /**
-   * D-PENDING-ON: whether an end that has a look counts now. `old`: the person has spoken to the work since it was
+   * D1225: whether an end that has a look counts now. `old`: the person has spoken to the work since it was
    * read, so it is read again first. `spent`: it ended this once and they have said nothing since.
    */
   function endStands(k: KeepBody): "counts" | "old" | "spent" | undefined {
@@ -1594,7 +1594,7 @@ export function createKeeps(o: {
     };
     log.append({ stream: `keep:${k.keepId}`, origin: "system", kind: "keep_stuck", body, ...(k.persona ? { persona: k.persona } : {}) } as never);
   }
-  /** D-PENDING-ON: a day their words named has come and the work isn't over: the partner hears it, once, with how far it is. */
+  /** D1225: a day their words named has come and the work isn't over: the partner hears it, once, with how far it is. */
   function dayCame(k: KeepBody, due: NonNullable<KeepEnd["due"]>) {
     put({ ...k, end: { ...k.end!, due: { ...due, told: iso(clock.now()) } } });
     const rounds = roundsDone(k);

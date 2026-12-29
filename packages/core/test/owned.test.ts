@@ -434,7 +434,7 @@ test("answers go straight back and forth; from the fourth in a row with nothing 
     answer();
     if (i % 5 === 4) await work.owned.sweep(), answer();
   }
-  // D-PENDING-ON: kept, not dropped: gathered after 10 minutes, then 30, then 90.
+  // D1225: kept, not dropped: gathered after 10 minutes, then 30, then 90.
   expect(sent.map((x) => x.taskId)).toEqual(["maker", "checker", "maker", "checker", "maker"]);
   const handed = () => log.read({ kinds: ["owned_news"], limit: 500 }).map((e) => e.body as Bodies["owned_news"]).filter((b) => b.stuck);
   expect(handed()).toMatchObject([{ taskId: "checker", pr: "acme/app#42", stuck: { from: "maker", text: "maker looked again" } }]);

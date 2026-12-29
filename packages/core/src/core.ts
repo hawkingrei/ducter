@@ -73,6 +73,8 @@ import { countdownAsk, countdownMinutes } from "./ask-countdown.ts";
 import { kindOf, type Waiters } from "./waiters.ts";
 import { nextAsk, type NextAsk } from "./next-ask.ts";
 import { createNextSteps, type NextSteps } from "./next-step.ts";
+import { createHanded } from "./handed.ts";
+import { prIdentity } from "@ducter/protocol/src/owned.ts";
 import { createWork, type Work } from "./work.ts";
 import { WORK_SYSTEM } from "./straight-read.ts";
 import { folderQuestion, IN_FOLDER, theirWords } from "./folder-read.ts";
@@ -541,7 +543,7 @@ export interface CoreOptions {
   nextAsk?: NextAsk;
   /** D1220: reads what of a message holds (tests pass a fake; none: every message stays whole). */
   holdsAsk?: HoldsAsk;
-  keeps?: { /** D-PENDING-ON: work only its own list, or the person, ends (a fake in tests). */ listed?: (taskId: string) => boolean; /** D1221 */ wordsAsk?: import("./auto-words.ts").KeepWordsAsk; endAsk?: import("./keeps.ts").KeepEndAsk; roundAsk?: import("./keeps.ts").KeepRoundAsk; movingAsk?: import("./keeps.ts").KeepMovingAsk; rulesAsk?: import("./keeps.ts").KeepRulesAsk; /** D989 (#579): the cheap model that rewrites a routine's brief when the words change. */ briefAsk?: import("./keeps.ts").KeepBriefAsk; /** Experiment (research/277): the examples judge (a fake in tests). */ exampleJudge?: import("./keep-examples.ts").ExampleJudge; /** D650: the read a testable end runs (a fake in tests). */ endLook?: (ref: string, kind: "pr" | "issue") => Promise<"open" | "merged" | "closed" | undefined>; /** D829 (research/266): how a Keep's file is read (a fake in tests; the home's gh otherwise). */ specRead?: import("./keep-specs.ts").SpecReader; specEveryMs?: number; /** D831: the writes (pull requests, statuses); a fake in tests. */ specGit?: import("./auto-git.ts").AutoGit; /** D831: this computer's keeper login (tests pass one; absent: `gh api user`). */ specLogin?: () => Promise<string | undefined>; /** D831 (brief e §3): other Ducters this home knows of (a bare `runs-on` login is then ambiguous). */ specOtherDucters?: () => string[]; /** D854: how an Auto's check runs (a fake in tests; a checkout under the data folder otherwise). */ checkExec?: import("./auto-check.ts").CheckExec; /** D890: sweep bound Autos for a Ready check (default: on, off under test). */ readySweep?: boolean; /** D950: how the home writes a gate pin line here (a fake in tests; under test without one, nothing is written). */ pinWrite?: (line: string) => { ok: true } | { ok: false; error: string } };
+  keeps?: { /** D1225: work only its own list, or the person, ends (a fake in tests). */ listed?: (taskId: string) => boolean; /** D1221 */ wordsAsk?: import("./auto-words.ts").KeepWordsAsk; endAsk?: import("./keeps.ts").KeepEndAsk; roundAsk?: import("./keeps.ts").KeepRoundAsk; movingAsk?: import("./keeps.ts").KeepMovingAsk; rulesAsk?: import("./keeps.ts").KeepRulesAsk; /** D989 (#579): the cheap model that rewrites a routine's brief when the words change. */ briefAsk?: import("./keeps.ts").KeepBriefAsk; /** Experiment (research/277): the examples judge (a fake in tests). */ exampleJudge?: import("./keep-examples.ts").ExampleJudge; /** D650: the read a testable end runs (a fake in tests). */ endLook?: (ref: string, kind: "pr" | "issue") => Promise<"open" | "merged" | "closed" | undefined>; /** D829 (research/266): how a Keep's file is read (a fake in tests; the home's gh otherwise). */ specRead?: import("./keep-specs.ts").SpecReader; specEveryMs?: number; /** D831: the writes (pull requests, statuses); a fake in tests. */ specGit?: import("./auto-git.ts").AutoGit; /** D831: this computer's keeper login (tests pass one; absent: `gh api user`). */ specLogin?: () => Promise<string | undefined>; /** D831 (brief e §3): other Ducters this home knows of (a bare `runs-on` login is then ambiguous). */ specOtherDucters?: () => string[]; /** D854: how an Auto's check runs (a fake in tests; a checkout under the data folder otherwise). */ checkExec?: import("./auto-check.ts").CheckExec; /** D890: sweep bound Autos for a Ready check (default: on, off under test). */ readySweep?: boolean; /** D950: how the home writes a gate pin line here (a fake in tests; under test without one, nothing is written). */ pinWrite?: (line: string) => { ok: true } | { ok: false; error: string } };
   /** D661 (private research, 2026-11-27 §3.3 rule 4): the cheap model's one line per report (tests and demos pass a fake). */
   gists?: { ask?: import("./gists.ts").TaskGistAsk };
   /** D661 demo/test seam: false leaves the old board (no derived truth, no gists), for a before shot. */
@@ -3432,6 +3434,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     groups: (keepId) => chatGroups.of(keepId),
   }));
   // D1214: work that isn't finished never rests without a next step and someone who takes it.
+  const handed = createHanded(log, () => clock.now());
   const steps = (nextSteps = createNextSteps({
     log,
     tasks,
@@ -3446,6 +3449,20 @@ export function startCore(opts: CoreOptions = {}): Core {
     held: (id) => !!channelDoorRef?.asksPerson(id) || work.untils.active(id) || !!stallsRef?.paused(id) || inTerminal.lent(id),
     busy: (id) => freshLook.busy(id),
     round: (id) => work.routines.ofTask(id),
+    // D1225: another task's step reaches the task whose step it is.
+    beside: (id) => {
+      const me = tasks.get(id);
+      if (!me) return [];
+      const live = (c: TaskCard | undefined): c is TaskCard => !!c && c.taskId !== id && c.persona === me.persona && !["dropped", "superseded", "failed"].includes(c.attention);
+      const out = new Map<string, string | undefined>();
+      const named = log.read({ stream: `task:${id}`, kinds: ["report"], limit: 200 }).map((e) => ((e.body as Bodies["report"]).evidence ?? []).map((x) => prIdentity(x.ref)).filter((x): x is string => !!x)).findLast((x) => x.length);
+      for (const pr of named ?? []) for (const t of work.owned.on(pr)) if (live(tasks.get(t)) && !out.get(t)) out.set(t, pr);
+      const day = clock.now() - 24 * 3_600_000;
+      for (const c of tasks.list()) if (live(c) && !out.has(c.taskId) && Date.parse(c.updatedAt) > day && handed.lately(id, c.taskId)) out.set(c.taskId, undefined);
+      return [...out].map(([t, pr]) => ({ id: t, ...(pr ? { pr } : {}) }));
+    },
+    handedTo: (from, to) => handed.unanswered(from, to),
+    pass: (...a) => work.owned.pass(...a),
   }));
   // D1220: each thing the person says to a task is read once for what of it still holds after its step.
   const holds = createHolds({
@@ -5818,6 +5835,7 @@ export function startCore(opts: CoreOptions = {}): Core {
       holdings.stop();
       closeLoopRepair.stop();
       steps.stop();
+      handed.stop();
       work.stop();
       prMerges.stop();
       limitWaits.stop();

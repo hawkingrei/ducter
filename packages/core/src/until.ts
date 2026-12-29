@@ -5,7 +5,7 @@
 //   observation that came back after a different one); the task finishing on its own (failed,
 //   dropped); or the user (until_action stop).
 // A stop short of the condition puts the task on needs-you with the reason, and wakes the partner;
-// D-PENDING-ON: except no progress and circles: those go to the partner alone, which changes something or asks.
+// D1225: except no progress and circles: those go to the partner alone, which changes something or asks.
 // A try that moved nothing while something real hadn't answered yet (another task's check, CI) is no failed try.
 // D1175 (research/327): a judged goal is kept as its parts, split once and marked after each try.
 // A try is progress when a part closes, not when its report sounds better (on hel, 72 of 80 tries
@@ -149,7 +149,7 @@ export function createUntils(opts: {
   runner: () => Runner | undefined;
   check?: (spec: CheckSpec, w: { taskId?: string }) => Promise<CheckResult>;
   judge?: Judge;
-  /** D-PENDING-ON: what outside the task it waits for that hasn't answered yet, in a few words; from facts, never its report. */
+  /** D1225: what outside the task it waits for that hasn't answered yet, in a few words; from facts, never its report. */
   waitsFor?: (taskId: string) => string | undefined;
   clock?: Clock;
 }): Untils {

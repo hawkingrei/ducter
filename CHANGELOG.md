@@ -18,7 +18,8 @@ en: Work you asked to keep going keeps going, and no longer stops halfway by its
   go on without you.
 - When one task hands a lot to another, nothing is turned away any more: what comes past the limit is gathered and arrives
   about ten minutes later.
-- What a checking task finds always reaches the task that has to fix it, also when that one rests or has said it's done.
+- When a checking task finds something another task has to fix, that task hears it and goes on, also when it rests or has said
+  it's done. When it isn't clear which task has to act, your partner finds out.
 - After the update, work that such a day had stopped stays as it is. Say go on, and it goes on.
 
 ## 0.1.336 - 2026-12-29
