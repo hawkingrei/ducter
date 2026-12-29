@@ -14,6 +14,7 @@
 // must hear (an ask in a report, a rest, ten tries that closed nothing) reaches it while the loop runs.
 // met wakes the partner too (core suppresses the task's own done report while the loop runs, so
 // the user hears the outcome once).
+import { partsDone } from "./talk.ts";
 import type { Attention, Bodies, CheckSpec, GoalPart, LangTag, LogEvent } from "@ducter/protocol";
 import { fill, words } from "@ducter/protocol";
 import { langOfText } from "./lang.ts";
@@ -143,6 +144,13 @@ const sinceClosed = (tries: Bodies["until_try"][]): number => {
   return n;
 };
 
+/** D1225: stops with nothing moved before the person is asked: the partner looked for another way after each one before. */
+const STUCK_MAX = 3;
+const STUCK_ASK = {
+  zh: "「{condition}」换了几种做法还是没有进展，卡在：{summary}。你可以说说换个什么做法、哪一部分先不要，或者就到这里。",
+  en: "“{condition}” got nowhere, and other ways were tried. What holds it: {summary}. You can say what to try instead, which part to leave out, or to leave it here.",
+};
+
 export function createUntils(opts: {
   log: LogStore;
   tasks: CoreRegistry;
@@ -161,10 +169,37 @@ export function createUntils(opts: {
 
   const snapshot = (l: Loop) => log.append({ stream: `task:${l.u.taskId}`, origin: "system", kind: "until", body: { ...l.u } });
 
+  /** D1225: how often it stopped with nothing moved since the person last spoke to it, or a part of it was last done: from the Log, whoever started it again. */
+  const stuckTimes = (taskId: string): number => {
+    const said = Math.max(0, ...(saidOf?.(taskId) ?? []).filter((x) => x.own).map((x) => Date.parse(x.at)));
+    let n = 0;
+    let done: number | undefined;
+    let of: number | undefined; // another list of parts is counted anew
+    for (const e of log.read({ stream: `task:${taskId}`, kinds: ["until", "until_try"], limit: 2000 })) {
+      if (e.kind === "until_try") {
+        const t = e.body as Bodies["until_try"];
+        const now = partsDone(t);
+        if (now === undefined) continue;
+        const total = t.progress?.total ?? t.parts?.length;
+        if (done !== undefined && total === of && now > done) n = 0;
+        [done, of] = [now, total];
+        continue;
+      }
+      const u = e.body as Bodies["until"];
+      if (u.state === "stopped" && (u.stop === "no_progress" || u.stop === "oscillation") && Date.parse(e.ts) > said) n++;
+    }
+    return n;
+  };
+
   const end = (l: Loop, stop: NonNullable<Bodies["until"]["stop"]>, why: string) => {
     if (l.u.state !== "on") return;
     l.u.state = stop === "met" ? "met" : "stopped";
     l.u.stop = stop;
+    const asks = stop === "max" || ((stop === "no_progress" || stop === "oscillation") && stuckTimes(l.u.taskId) + 1 >= STUCK_MAX);
+    if (asks && stop !== "max") {
+      l.u.asks = clip(l.tries.at(-1)?.summary || why, 300);
+      why = fill(words(STUCK_ASK, langOfText(l.u.condition)), { condition: l.u.condition, summary: clip(l.u.asks, 160) });
+    }
     clock.clearTimeout(l.rest);
     loops.delete(l.u.taskId);
     snapshot(l);
@@ -174,7 +209,7 @@ export function createUntils(opts: {
       if (card && !ENDED.includes(card.attention) && card.attention !== "done") tasks.setState(l.u.taskId, "done", card.residency);
     } else if (stop !== "task_finished" && stop !== "user") {
       const card = tasks.get(l.u.taskId);
-      if (card && !ENDED.includes(card.attention)) tasks.setState(l.u.taskId, stop === "max" ? "needs_you" : "blocked", card.residency, clip(why, 160));
+      if (card && !ENDED.includes(card.attention)) tasks.setState(l.u.taskId, asks ? "needs_you" : "blocked", card.residency, clip(why, l.u.asks ? 400 : 160));
     }
   };
 

@@ -148,8 +148,12 @@
   `until` texts included; the old snapshot stays in the Log. A date is checked by the clock; a PR or an
   issue by the home's own read, on the minute and whenever a holder already read it, so it ends the
   minute the sentence holds: the Keep is 已完成, its mechanism ends, and its task hears it once and
-  finishes. **Nothing guessed ends unfinished work (D1225).** A date ends only a watch. For work carried on (`end.work`) it is
-  kept as `end.due`: when that day comes the partner hears it once, with how far the work is, and the work goes on. An end
+  finishes. **Nothing guessed ends unfinished work (D1225).** The reading tells three things
+  apart. A day it is to stop on, whatever is left ("until Friday", "stop on Jan 3"), ends it, work or watch (`end.stops`). A day it
+  should be ready by is kept as `end.due`: the partner hears it once, with the person's words and how far the work is, and the work goes
+  on. A length of time is no date. An end set on a card, on its page or by the partner (`end.given`) stays there; a reading only adds
+  how Ducter can test it, and one that names no stop ends nothing. A date read before Ducter asked this is read again before it counts.
+  Three readings at once; one that fails changes nothing and is tried again after 10 minutes, then 20, 40, a day at most. An end
   counts only while the person has said nothing to the work since it was read (`end.seq`); else it is read again from all their
   words first, and a reading that fails ends nothing. It fires once (`end.spent`). The task is told whose reading the end is,
   and that newer words of the person win. Only somebody's own words bring a loop back after its end, never Ducter's line about it.

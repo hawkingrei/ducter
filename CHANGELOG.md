@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.337 - 2026-12-29
+## 0.1.338 - 2026-12-29
 
 <!-- whats-new
 zh: 你说接着做，它就一直做下去，不会自己停在半路
@@ -8,18 +8,18 @@ en: Work you asked to keep going keeps going, and no longer stops halfway by its
 -->
 
 **Work you asked for keeps going**
-- A day in your words no longer ends unfinished work. When it comes, your partner looks at how far the work is, tells you if
-  that matters, and the work goes on. Before, "spend 8 hours on it" could be read as an end that same night, and everything
-  after it was cut off. "Watch this until Friday" still ends on Friday.
+- An end is only what you said. "Stop on Friday, whatever is left" and "watch this until Friday" end on Friday. "Done by Friday"
+  is a day your partner looks at: how far the work is, whether you need to know, and the work goes on. "Spend 8 hours on it"
+  is no end at all; before, it could be read as one that same night, and everything after it was cut off.
 - What you said last counts. If you said something after an end was read from your words, all your words are read again before
-  that end can stop anything, and the same end stops work only once.
+  that end can stop anything. An end you set on an Auto stays there. Go on is heard, however much was done in between.
 - Waiting is no longer taken for getting nowhere. While another task still checks a fix, or the checks on a pull request still
-  run, the goal waits. When a goal really is stuck, your partner looks for another way first, and asks you only if it can't
-  go on without you.
-- When one task hands a lot to another, nothing is turned away any more: what comes past the limit is gathered and arrives
-  about ten minutes later.
-- When a checking task finds something another task has to fix, that task hears it and goes on, also when it rests or has said
-  it's done. When it isn't clear which task has to act, your partner finds out.
+  run, the goal waits. When a goal really is stuck, your partner looks for another way first; when that gets nowhere either,
+  you are asked, with what holds it and what you can do.
+- What one task hands to another is never turned away. When two of them only answer each other and nothing gets made, their
+  messages are gathered and go less and less often; a new commit, a finished part or a word from you lets them talk again.
+- What waits to be handed over arrives in order, also after a restart. If the other task is over, the one that sent it is told;
+  if you stopped it, it hears it when you say go on.
 - After the update, work that such a day had stopped stays as it is. Say go on, and it goes on.
 
 ## 0.1.336 - 2026-12-29

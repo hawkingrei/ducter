@@ -73,8 +73,6 @@ import { countdownAsk, countdownMinutes } from "./ask-countdown.ts";
 import { kindOf, type Waiters } from "./waiters.ts";
 import { nextAsk, type NextAsk } from "./next-ask.ts";
 import { createNextSteps, type NextSteps } from "./next-step.ts";
-import { createHanded } from "./handed.ts";
-import { prIdentity } from "@ducter/protocol/src/owned.ts";
 import { createWork, type Work } from "./work.ts";
 import { WORK_SYSTEM } from "./straight-read.ts";
 import { folderQuestion, IN_FOLDER, theirWords } from "./folder-read.ts";
@@ -103,7 +101,7 @@ import { actedStager, doneForYou, modelActedAsk, modelActedExtract } from "./pro
 import { registerProactiveTools } from "./proactive/tools.ts";
 import { createWsHandler, type WsData } from "./ws.ts";
 import { createKeyCopy } from "./key-copy.ts";
-import { computerCall, createBringFiles } from "./bring-files.ts";
+import { computerCall, createBringFiles, type BringFiles } from "./bring-files.ts";
 import { createConnectionAsk } from "./connection-ask.ts";
 import { MCP_CALL_WAIT } from "@ducter/protocol/src/harness-facts.ts";
 import { openPartners, type Partners, type PartnerError } from "./partners.ts";
@@ -824,7 +822,7 @@ export function triggersPartner(e: LogEvent, decisionFor?: (id: string) => Bodie
   if (e.kind === "keep_words_failed") return true; // D1221
   // D1214: a task told twice what comes next, with nothing moved.
   if (e.kind === "next_step") return !!(e.body as Bodies["next_step"]).stuck;
-  if (e.kind === "owned_news") return !!(e.body as Bodies["owned_news"]).stuck;
+  if (e.kind === "task_talk") return !!(e.body as Bodies["task_talk"]).stuck; // D1225
   // D473: a failure Ducter couldn't mend by itself goes to the partner to rethink, with what was tried.
   if (e.kind === "mend") return (e.body as Bodies["mend"]).rung === "rethink";
   // An incoming Bridge message wakes the partner, unless it was set aside or predates Bridge (D170).
@@ -1253,7 +1251,9 @@ export function startCore(opts: CoreOptions = {}): Core {
   };
   let nextSteps: NextSteps | undefined;
   const ranFor = new Map<string, number>();
+  let bringRef: BringFiles | undefined;
   const work = createWork({
+    hand: (...a) => bringRef?.hand(...a),
     log,
     tasks,
     mcp,
@@ -1997,7 +1997,7 @@ export function startCore(opts: CoreOptions = {}): Core {
     ...(opts.keyCopy?.call ? { call: opts.keyCopy.call } : {}),
   });
   // D1021: 拿文件 / Bring files a task needs from another of the person's computers, on their one Go.
-  const bringFiles = createBringFiles({
+  const bringFiles = (bringRef = createBringFiles({
     log,
     decisions,
     tasks,
@@ -2009,10 +2009,12 @@ export function startCore(opts: CoreOptions = {}): Core {
     ...(standing ? { standing } : {}),
     ...(opts.bringAgainMs ? { againMs: opts.bringAgainMs } : {}),
     media: () => mediaRef.store,
-    send: (taskId, text, media) => (runner ? runner.send(taskId, text, undefined, "ducter", undefined, media.length ? media : undefined, { answer: true }) : Promise.reject(new Error("runner is not available"))),
+    talk: work.talk,
+    stopped: (taskId) => !!nextSteps?.stoppedByThem(taskId),
+    send: (taskId, text, media, go) => (runner ? runner.send(taskId, text, undefined, "ducter", undefined, media.length ? media : undefined, go ? { answer: true } : undefined) : Promise.reject(new Error("runner is not available"))),
     ...(opts.bringCall ? { call: opts.bringCall } : {}),
     now: () => clock.now(),
-  });
+  }));
   // D1134: a task's own write in the person's connection, with its files, on one card.
   const connectionAsk = createConnectionAsk({
     log,
@@ -3434,7 +3436,6 @@ export function startCore(opts: CoreOptions = {}): Core {
     groups: (keepId) => chatGroups.of(keepId),
   }));
   // D1214: work that isn't finished never rests without a next step and someone who takes it.
-  const handed = createHanded(log, () => clock.now());
   const steps = (nextSteps = createNextSteps({
     log,
     tasks,
@@ -3449,20 +3450,6 @@ export function startCore(opts: CoreOptions = {}): Core {
     held: (id) => !!channelDoorRef?.asksPerson(id) || work.untils.active(id) || !!stallsRef?.paused(id) || inTerminal.lent(id),
     busy: (id) => freshLook.busy(id),
     round: (id) => work.routines.ofTask(id),
-    // D1225: another task's step reaches the task whose step it is.
-    beside: (id) => {
-      const me = tasks.get(id);
-      if (!me) return [];
-      const live = (c: TaskCard | undefined): c is TaskCard => !!c && c.taskId !== id && c.persona === me.persona && !["dropped", "superseded", "failed"].includes(c.attention);
-      const out = new Map<string, string | undefined>();
-      const named = log.read({ stream: `task:${id}`, kinds: ["report"], limit: 200 }).map((e) => ((e.body as Bodies["report"]).evidence ?? []).map((x) => prIdentity(x.ref)).filter((x): x is string => !!x)).findLast((x) => x.length);
-      for (const pr of named ?? []) for (const t of work.owned.on(pr)) if (live(tasks.get(t)) && !out.get(t)) out.set(t, pr);
-      const day = clock.now() - 24 * 3_600_000;
-      for (const c of tasks.list()) if (live(c) && !out.has(c.taskId) && Date.parse(c.updatedAt) > day && handed.lately(id, c.taskId)) out.set(c.taskId, undefined);
-      return [...out].map(([t, pr]) => ({ id: t, ...(pr ? { pr } : {}) }));
-    },
-    handedTo: (from, to) => handed.unanswered(from, to),
-    pass: (...a) => work.owned.pass(...a),
   }));
   // D1220: each thing the person says to a task is read once for what of it still holds after its step.
   const holds = createHolds({
@@ -5835,7 +5822,6 @@ export function startCore(opts: CoreOptions = {}): Core {
       holdings.stop();
       closeLoopRepair.stop();
       steps.stop();
-      handed.stop();
       work.stop();
       prMerges.stop();
       limitWaits.stop();

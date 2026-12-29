@@ -25,6 +25,7 @@
 //     itself once that is no longer so (D481). A round that only runs long is never said from the
 //     time alone (D481, principle 21): the partner gets its facts (its steps, what it waits on, how
 //     long its earlier rounds took) on a `mend` hand-over of class "round", looks, and judges.
+import { saidBySomeone } from "./said-so-far.ts";
 import type { Bodies, LangTag, LogEvent, OngoingHealth, RoutineTrigger, TaskLoopBody, WaiterView } from "@ducter/protocol";
 import { fill, words } from "@ducter/protocol";
 import type { LogStore, Runner, WorkerLinks } from "@ducter/protocol/src/internal.ts";
@@ -182,9 +183,6 @@ interface State {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
-
-/** Somebody's own words to a task (typed there, or passed on by the partner in the conversation): every other input is Ducter's, or another task's. */
-const saidBySomeone = (b: Bodies["task_event"]) => b.role === "user" && (b.from === "user" || (b.from === "partner" && (!!b.conversation || (b.raw as { answer?: unknown } | undefined)?.answer === true)));
 
 export function createLoops(o: {
   log: LogStore;
@@ -360,7 +358,7 @@ export function createLoops(o: {
   /** Someone's words reached the task after this (not a wake of its own). */
   function askedSince(taskId: string, at: number): boolean {
     return log
-      .read({ stream: `task:${taskId}`, kinds: ["task_event"], limit: 40 })
+      .read({ stream: `task:${taskId}`, kinds: ["task_event"], text: '"role":"user"', limit: 400 }) // its own steps, however many, hide none
       .some((e) => Date.parse(e.ts) > at && saidBySomeone(e.body as Bodies["task_event"]));
   }
 
@@ -472,7 +470,7 @@ export function createLoops(o: {
     const s = loops.get(taskId);
     const since = s?.lastFire ?? 0;
     const said = log
-      .read({ stream: `task:${taskId}`, kinds: ["task_event"], limit: 60 })
+      .read({ stream: `task:${taskId}`, kinds: ["task_event"], text: '"role":"user"', limit: 400 })
       .filter((e) => Date.parse(e.ts) >= since && saidBySomeone(e.body as Bodies["task_event"]))
       .map((e) => String((e.body as Bodies["task_event"]).text ?? ""));
     return said.some((t) => saysStop(t) && !/^(到时间了|It's time)/.test(t));

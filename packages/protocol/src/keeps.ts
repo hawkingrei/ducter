@@ -86,7 +86,11 @@ export interface KeepEnd {
   seq?: number;
   /** D1225: the Log's head when it ended the work. It fires once; after that it counts only when the person spoke since. */
   spent?: number;
-  /** D1225: a day their words name for work carried on: the partner hears that it came, once (`told`), and the work goes on. */
+  /** D1225: a date look: their words say it stops on that day, whatever is left. A date without it was read before Ducter asked that: it is read again before it counts. */
+  stops?: true;
+  /** D1225: the sentence was set when it was made or changed (its card, its page, the partner): a reading adds to it and never takes it away. */
+  given?: true;
+  /** D1225: a day it should be ready by: the partner hears that it came, once (`told`), and the work goes on. */
   due?: { at: string; sentence: string; told?: string };
 }
 

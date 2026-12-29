@@ -21,6 +21,7 @@ import { createRoutines, type Routines } from "./routines.ts";
 import { createUntils, type Untils } from "./until.ts";
 import { createLoops, type Loops } from "./loops.ts";
 import { createOwned, type Owned } from "./owned.ts";
+import { createTalk, type Talk } from "./talk.ts";
 import { endTaskByPerson } from "./end-task.ts";
 import { restAttention } from "./attention.ts";
 import { createQuietWait } from "./quiet-wait.ts";
@@ -35,6 +36,7 @@ export interface Work {
   loops: Loops;
   /** D483: what tasks own outside (their PRs), watched for them. */
   owned: Owned;
+  talk: Talk;
   frames: WorkFrames;
   /** D599: one check run where a task runs (its computer, its folder), as a wait's look runs it. */
   look(spec: CheckSpec, taskId: string, outputMax?: number): Promise<CheckResult>;
@@ -77,6 +79,8 @@ export interface WorkOptions {
   restartLookMs?: number;
   /** D483: how often owned PRs are looked at (tests). */
   ownedEveryMs?: number;
+  /** D1225: words from one task to another, on the record (bring-files.ts). */
+  hand?: (from: string, to: string, text: string) => void;
   defaultZone?: string;
   /** #407: the conversation a routine run's report is read in: its task's partner's. */
   conversationOf?: (taskId: string) => string;
@@ -472,7 +476,8 @@ export function createWork(o: WorkOptions): Work {
     for (const id of ids) o.connections?.grant(to, id);
   };
   const routines = createRoutines({ log, tasks, waiters, runner: o.runner, clock: o.clock, persona: o.persona, defaultZone: o.defaultZone, ...(o.zone ? { zone: o.zone } : {}), rules: (routineId, part, lang) => keepRules?.({ routineId }, part, lang), goal: (routineId) => keepGoal?.(routineId), goOn: async (routineId, reports) => (await keepGoOn?.(routineId, reports)) ?? false, ...(o.conversationOf ? { conversationOf: o.conversationOf } : {}), ...(o.routineGate ? { gate: o.routineGate } : {}), ...(o.routineCap ? { dailyCap: o.routineCap } : {}), ...(o.routineGoes ? { goes: o.routineGoes } : {}), ...(o.connections ? { carryReads: (from, to) => carryReads(from, to) } : {}) });
-  const owned = createOwned({ log, tasks, runner: o.runner, check, clock: o.clock, ...(o.ownedEveryMs ? { everyMs: o.ownedEveryMs } : {}) });
+  const talk = createTalk({ log, clock: o.clock ?? realClock, persona: (id) => tasks.get(id)?.persona });
+  const owned = createOwned({ log, tasks, runner: o.runner, talk, ...(o.hand ? { hand: o.hand } : {}), check, clock: o.clock, ...(o.ownedEveryMs ? { everyMs: o.ownedEveryMs } : {}) });
   // D528: a time as the person reads it, in their zone ("15:13"; another day: "2026-11-25 15:13", with the zone named).
   const localTime = (ms: number, from?: number): string => {
     const z = o.zone?.() ?? o.defaultZone;
@@ -1033,6 +1038,7 @@ export function createWork(o: WorkOptions): Work {
     routines,
     loops,
     owned,
+    talk,
     look: (spec, taskId, outputMax) => check(spec, { taskId }, outputMax),
     setKeepRules: (f) => void (keepRules = f),
     setKeepGoal: (f) => void (keepGoal = f),
@@ -1074,6 +1080,7 @@ export function createWork(o: WorkOptions): Work {
       unsubscribe();
       loops.stop();
       owned.stop();
+      talk.stop();
       routines.stop();
       untils.stopAll();
       waiters.stop();

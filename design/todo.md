@@ -5676,3 +5676,10 @@ all, Add a folder and Share, and now carry the shared 关闭. Owed: the walk its
 - **Another account on a worker** (D820 keeps those on the home): its own switch per computer comes
   with it.
 - **A clock that drifts after the install (D1223).** Your devices could say when a computer's clock and the home's differ, from the times they already exchange. Trigger: a second case like hel's, or two computers whose times disagree in one task.
+
+## Hand-overs between tasks, after D1225
+
+- **Files packed when they were handed over.** A held hand-over copies its files when it goes, so a build that was built again
+  in the meantime arrives as the newer one under the older note. *Trigger:* a tester that tried another build than its note named.
+- **A report's line for a pull request's owner that isn't held** waits up to five minutes in memory for the next look, and a restart in
+  between loses it (the partner has the report). *Trigger:* one record for all of it comes with `ducter/keeps-on-steps`.

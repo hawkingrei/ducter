@@ -21,9 +21,13 @@ test("a day that came is said as a reading that may be wrong, and as no end", ()
   expect(day).toContain("Six screens of eleven.");
 });
 
-test("a step nobody is known to have comes with the report and the tasks it may be for", () => {
-  const act = { key: "k", at: 0, moved: "m", told: 0, since: 0 };
-  const e = say("next_step", { taskId: "t1", key: "k", steps: [], act, stuck: true, step: { what: "push the 7 fixes", among: ["t2", "t3"], text: "Still to be pushed." } });
-  for (const x of ["push the 7 fixes", "(t2)", "(t3)", "Still to be pushed.", "say nothing at all"]) expect(e).toContain(x);
-  expect(e).not.toContain("telling it so changed nothing");
+test("a goal stuck for the third time is asked about, with what holds it", () => {
+  const e = say("until", { taskId: "t1", condition: "it can go out", maxTries: 20, state: "stopped", stop: "no_progress", asks: "the signing key is missing" });
+  for (const x of ["the signing key is missing", "Ask them once", "what they can do about it"]) expect(e).toContain(x);
+});
+
+test("a day that came brings the person's own words, and lets it stop the work when they say so", () => {
+  const e = say("keep_stuck", { keepId: "kp1", title: "the app", held: "", due: { at: "2026-12-29T00:00:00.000Z", sentence: "ends on Dec 29", said: "Stop on Dec 29, whatever is left." }, n: 0, since: "2026-12-28T00:00:00.000Z", wakes: [], reports: [] });
+  expect(e).toContain("Stop on Dec 29, whatever is left.");
+  expect(e).toContain("stop it");
 });

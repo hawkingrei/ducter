@@ -958,7 +958,7 @@ export interface Bodies {
    * more (`refusal`), or the person took it back.
    */
   pr_merge: { taskId: string; pr: string; state: "waiting" | "merged" | "stopped"; at: string; since?: string; head?: string; base?: string; queued?: true; ours?: true; updating?: true; ref?: string; refusal?: import("./refusals.ts").Refusal };
-  owned_news: { taskId: string; pr: string; news: string[]; seen: OwnedSeen; /** D680 (D677): what was told, as facts the clients word (never read from `news`). */ facts?: OwnedFact[]; /** D1214: two tasks answered each other about it several times with nothing pushed: what the last one said wakes nobody, the partner looks once. */ stuck?: { from: string; text: string } };
+  owned_news: { taskId: string; pr: string; news: string[]; seen: OwnedSeen; /** D680 (D677): what was told, as facts the clients word (never read from `news`). */ facts?: OwnedFact[]; };
   // D341: a task bound to one outside to-do (item null: unbound). by: who bound it (the person in
   // New task, the partner when it took one, or a standing go).
   task_bound: { taskId: string; item: SourceItemRef | null; by: "you" | "partner" | "rule" };
@@ -1067,6 +1067,8 @@ export interface Bodies {
     maxTries: number; // default 20
     state: "on" | "met" | "stopped";
     stop?: "met" | "max" | "no_progress" | "oscillation" | "user" | "task_finished";
+    /** D1225: it stopped several times with nothing moved, whatever way was tried: the person is asked; what holds it. */
+    asks?: string;
     /**
      * D1175: said to the partner while the loop runs (its tries' reports are otherwise held back):
      * asks: the last report asked for something to be passed on or done by someone else; waits:
@@ -1107,9 +1109,11 @@ export interface Bodies {
   keep_ring: { keepId: string; at: string; label?: string };
   // D1182: an Auto's rounds stay at one place and no rule would free it. To the partner, which looks into it: `held`,
   // `end` (why its wait can never come) and `told` (their words its rounds already heard) are a small model's reading.
-  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[]; /** D1225: nothing is stuck: a day their words named has come, and the work goes on. */ due?: { at: string; sentence: string } };
+  keep_stuck: { keepId: string; title: string; held: string; end?: string; n: number; since: string; taskId?: string; wakes: string[]; reports: { at: string; text: string }[]; told?: string[]; /** D1225: nothing is stuck: a day their words named has come, and the work goes on. */ due?: { at: string; sentence: string; /** The person's own words, newest first. */ said?: string } };
   // D1221: a change to what an Auto is told that the person said Go to and that couldn't be made: the partner says so.
   keep_words_failed: { keepId: string; title: string; why: "moved" | "failed"; error?: string; taskId?: string };
+  /** D1225: two tasks were held back from only answering each other (core/src/talk.ts): the count as it stands, absent: free again. stuck: the partner looks, once. */
+  task_talk: { taskId: string; with: string; pair?: { answers: number; n: number; late: number; last?: { from: string; at: number }; heard?: true }; stuck?: { from: string; text: string } };
   /**
    * D1214: what comes next for a task's work and whose step it is, as read once when it stopped
    * (core/src/next-step.ts). key: the facts it was read under; the same facts are never read twice.
@@ -1119,13 +1123,11 @@ export interface Bodies {
   next_step: {
     taskId: string;
     key: string;
-    steps: { who: "own" | "person" | "agent" | "outside"; what: string; ready?: true; after?: true; on?: string; pr?: string; /** D1225: agent: that task, or the partner, has heard it already. */ told?: true }[];
+    steps: { who: "own" | "person" | "agent" | "outside"; what: string; ready?: true; after?: true; on?: string; pr?: string; }[];
     standing?: true;
     said?: "own" | "person" | "wait";
     stuck?: true;
-    /** D1225: with stuck: steps for another task, and no one task was found that they are for (among: the ones it may be). text: the report's words. */
-    step?: { what: string; among: string[]; text: string };
-    act: { /** D1225: the steps passed on to another task, or the partner (to: "partner"), in the last day; moved: how that one's work stood then. */ passed?: { to: string; what: string; at: number; moved: string }[]; key: string; at: number; moved: string; told: number; since: number; report?: number; times?: number; asked?: string; /** The pull request it was told to ask the person about, owner/repo#n@head (D1222). */ pr?: string; day?: { out: string; told: number; since: number }; handed?: Record<string, number> };
+    act: { key: string; at: number; moved: string; told: number; since: number; report?: number; times?: number; asked?: string; /** The pull request it was told to ask the person about, owner/repo#n@head (D1222). */ pr?: string; day?: { out: string; told: number; since: number }; handed?: Record<string, number> };
   };
   /**
    * D1220: one message of theirs to a task, read once as it came (core/src/holds.ts): which pieces of it

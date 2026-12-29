@@ -18,6 +18,9 @@ import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { readMarks } from "@ducter/protocol/src/marked-note.ts";
 import { cutAt, endsOf, ownSentences, sentencesOf } from "./holds-ask.ts";
 
+/** Somebody's own words to a task (typed there, or passed on by the partner in the conversation): every other input is Ducter's, or another task's. */
+export const saidBySomeone = (b: Bodies["task_event"]) => b.role === "user" && (b.from === "user" || (b.from === "partner" && (!!b.conversation || (b.raw as { answer?: unknown } | undefined)?.answer === true)));
+
 export interface SaidWord {
   /** Where it is in the Log, and the task it was said to: each word points at its own place, so several tasks' can be read as one. */
   seq: number;
