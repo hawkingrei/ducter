@@ -12,6 +12,7 @@ import { createRunner, registerTaskTools } from "../src/index.ts";
 import { limitHit, mergeLimits, resetFromWords, seenReset } from "../src/limit-hit.ts";
 import { codexLimits, nativeUsage } from "../src/native-usage.ts";
 import { Normalizer } from "../src/normalize.ts";
+import { lifeFrame } from "../src/oar.ts";
 import { createFakeCore, waitFor, type FakeCore } from "./fake-core.ts";
 
 // 2026-11-17 17:40 UTC = 01:40 in Shanghai.
@@ -248,4 +249,23 @@ test("stopped by the person after the limit: a move changes the agent and starts
   expect(fake.sessions.length).toBe(1);
   expect(core.tasks.get(id)!.attention).toBe("blocked");
   await runner.dispose();
+});
+
+test("D1224: Claude Code's own name for a turn's error goes with its end, once; a subagent's doesn't", () => {
+  const n = new Normalizer(() => undefined);
+  const end = () => n.push({ kind: "turn_ended", outcome: { kind: "failed", failure: "model_unavailable", reason: "There's an issue with the selected model", status: 404 } } as never).at(-1)!.raw;
+  expect(nativeUsage("assistant", { type: "assistant", error: "model_not_found", parent_tool_use_id: "t1" })?.error).toBeUndefined();
+  n.native(nativeUsage("assistant", { type: "assistant", error: "model_not_found", message: {} }));
+  expect(end()).toMatchObject({ type: "model_not_found", status: 404 });
+  expect(end()).not.toHaveProperty("type");
+});
+
+test("D1224: thinking OAR gives no event for is a sign of life; a started turn, the person's own words and a ping are not", () => {
+  const claude = (event: object) => lifeFrame("stream_event", { type: "stream_event", event });
+  for (const m of ["item/reasoning/summaryTextDelta", "item/reasoning/textDelta", "item/agentMessage/delta"]) expect(lifeFrame(m, { delta: "x" })).toBe(true);
+  for (const m of ["item/started", "rawResponseItem/completed"]) expect(lifeFrame(m, { item: { type: "reasoning" } })).toBe(true);
+  expect(claude({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "" } })).toBe(true);
+  expect(claude({ type: "ping" })).toBe(false);
+  expect(lifeFrame("item/started", { item: { type: "userMessage" } })).toBe(false);
+  expect(lifeFrame("turn/started", { turn: { id: "u1" } })).toBe(false);
 });

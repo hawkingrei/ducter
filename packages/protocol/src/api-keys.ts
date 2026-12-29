@@ -40,6 +40,8 @@ export interface KeyProviderInfo {
   id: KeyProvider;
   /** The provider's own name, as people know it (zh, en). */
   name: { zh: string; en: string };
+  /** Where the key is made, when one name has two sites with separate accounts (Kimi): said when a key is added. */
+  site?: string;
   /** The variable the key is kept under in keys.env, the one its agent reads. */
   env: string;
   /** Which AI agent thinks with it: the first of these that this computer can run. */
@@ -103,6 +105,7 @@ export const KEY_PROVIDER_INFO: Record<KeyProvider, KeyProviderInfo> = {
   "moonshot-cn": {
     id: "moonshot-cn",
     name: both("Kimi（月之暗面）", "Kimi (Moonshot)"),
+    site: "platform.kimi.com",
     env: "MOONSHOT_API_KEY",
     harnesses: ["pi"],
     // D1224 (#980): kimi-k2.6 and kimi-k2.7-code are closed to accounts made since 2026-11-01 and end
@@ -114,6 +117,7 @@ export const KEY_PROVIDER_INFO: Record<KeyProvider, KeyProviderInfo> = {
   moonshot: {
     id: "moonshot",
     name: both("Kimi（Moonshot 国际站）", "Kimi (Moonshot)"),
+    site: "platform.kimi.ai",
     env: "MOONSHOT_API_KEY",
     harnesses: ["pi"],
     pi: { provider: "moonshotai", model: "moonshotai/kimi-k3.1-pro", then: ["moonshotai/kimi-k3"], was: ["moonshotai/kimi-k2.6"], defaultGone: true },
@@ -268,8 +272,9 @@ export const keyName = (p: KeyProvider, lang: LangTag) => words(KEY_PROVIDER_INF
  * them as they are). Never the key itself.
  */
 export function keyWords(r: KeyResult, stays?: { zh: string; en: string }): { zh: string; en: string } {
-  const zn = r.provider ? keyName(r.provider, "zh") : "";
-  const en = r.provider ? keyName(r.provider, "en") : "";
+  const site = r.provider && KEY_PROVIDER_INFO[r.provider].site;
+  const zn = site ? `Kimi（${site}）` : r.provider ? keyName(r.provider, "zh") : "";
+  const en = site ? `Kimi (${site})` : r.provider ? keyName(r.provider, "en") : "";
   if (r.ok && r.preparing)
     return {
       zh: `这把 ${zn} 的密钥能用。我在这台电脑上装好用它要的东西，一两分钟就好；想问什么，现在就可以发给我。`,
@@ -343,4 +348,17 @@ export function brainAfter(brain: Brain | undefined, by: PickedBy | undefined, h
   const line = [pi.model!, ...(pi.then ?? [])];
   const next = line[line.indexOf(model) + 1]; // a retired one isn't in the line: its first
   return next ? { ...brain, model: next } : undefined;
+}
+
+/**
+ * D1224 (#980): what to think with once a key for `provider` is kept, when the old one was for another site of
+ * the same service (Kimi's two): both live under one name, so the old key is gone and the same model is asked
+ * for where the new one works. Undefined: nothing to move.
+ */
+export function brainAtSite(brain: Brain | undefined, provider: KeyProvider): Brain | undefined {
+  const to = KEY_PROVIDER_INFO[provider];
+  const [from, ...name] = brain?.harness === "pi" ? (brain.model ?? "").split("/") : [];
+  if (!to.pi || !from || from === to.pi.provider) return undefined;
+  const was = Object.values(KEY_PROVIDER_INFO).find((i) => i.pi?.provider === from);
+  return was?.env === to.env ? { ...brain!, model: `${to.pi.provider}/${name.join("/")}` } : undefined;
 }

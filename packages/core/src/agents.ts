@@ -409,8 +409,10 @@ export async function updateAgent(sys: AgentSys, i: AgentRunInput): Promise<Agen
       if (i.signal?.aborted) return await back("stopped");
       if (!ok) {
         const put = await back("version", "it stopped answering after the update");
+        const old = !put.ok && put.rolledBack ? await answers() : true;
+        if (!put.ok && i.signal?.aborted) return { ok: false, reason: "stopped", from, to: i.to, rolledBack: put.rolledBack };
         // The old one doesn't answer either: the update isn't why, so the new one goes back on.
-        if (!put.ok && put.rolledBack && !(await answers()) && !i.signal?.aborted) {
+        if (!put.ok && !old) {
           await sys.run(argv, { timeoutMs: AGENT_UPDATER_MS, ...(plan.env ? { env: plan.env } : {}) });
           const now = await i.detect();
           if (now?.version === after.version) return { ok: true, from, to: after.version };

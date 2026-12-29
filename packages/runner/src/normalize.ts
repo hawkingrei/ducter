@@ -144,6 +144,8 @@ export class Normalizer {
   private turnBase: { input: number; output: number; cached: number; written: number } | undefined;
   /** D288: what the native frame said about a compaction about to be read (before / after). */
   private compactNative: NativeCompact | undefined;
+  /** D1224: Claude Code's own name for the error its turn is about to end on (`model_not_found`). */
+  private errorNative: string | undefined;
 
   /** D521: canStop: the session can stop one task by its id (OAR stopTask); a start says so for the ones it can (never a Codex background terminal: OAR has no stop for a tool call). */
   constructor(
@@ -159,6 +161,7 @@ export class Normalizer {
   native(n: NativeUsage | undefined): HarnessEvent[] {
     if (!n) return [];
     if (n.compact) this.compactNative = n.compact;
+    if (n.error) this.errorNative = n.error;
     return n.limits ? [{ role: "system", limits: n.limits, raw: { kind: "limits" } }] : [];
   }
 
@@ -337,7 +340,8 @@ export class Normalizer {
         // D1224 (#980): every failure keeps its reason and status: without them a refused key, an empty account
         // and a model that is gone were all just "unknown" (ai-trouble.ts reads them).
         const limit = o.kind === "failed" && (o.failure === "quota" || o.failure === "rate_limited" || !!readFreeLimit(String(o.reason ?? ""), Date.now()));
-        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, failure: o.failure, ...(limit && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: keepReason(String(o.reason)) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}) } });
+        out.push({ role: "system", text, turnEnd: true, usage: this.turnOf(this.usage()), raw: { kind: "turn_ended", outcome: o.kind, failure: o.failure, ...(limit && o.resetsAt ? { resetsAt: o.resetsAt } : {}), ...(o.kind === "failed" && o.reason ? { reason: keepReason(String(o.reason)) } : {}), ...(o.kind === "failed" && typeof o.status === "number" ? { status: o.status } : {}), ...(o.kind === "failed" && this.errorNative ? { type: this.errorNative } : {}) } });
+        this.errorNative = undefined;
         break;
       }
       case "exited":

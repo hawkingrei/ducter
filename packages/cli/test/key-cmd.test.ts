@@ -28,6 +28,12 @@ test("--json: the result and its words, never the key; the brain set when nothin
     // A choice already made stays.
     writeFileSync(join(dir, "settings.json"), JSON.stringify({ brain: { harness: "codex" } }));
     expect(brainFromKeyFile(dir, "pi", "deepseek/deepseek-flash")).toBe(false);
+    // D1224: a key from Kimi's other site replaced the first: the same model there. Nothing chosen and an agent signed in: left alone.
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ brain: { harness: "pi", model: "moonshotai-cn/kimi-k3" }, brainBy: "you" }));
+    expect(brainFromKeyFile(dir, "pi", "moonshotai/kimi-k3.1-pro", "moonshot", false)).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"))).toEqual({ brain: { harness: "pi", model: "moonshotai/kimi-k3" }, brainBy: "you" });
+    writeFileSync(join(dir, "settings.json"), "{}");
+    expect(brainFromKeyFile(dir, "pi", "moonshotai/kimi-k3.1-pro", "moonshot", false)).toBe(false);
     // Empty stdin, or the wrong words: a shape line, exit 1.
     const out2: string[] = [];
     expect(await cmdKey({ dataDir: dir, lang: "en", json: false, rest: ["add"], stdin: async () => "", print: (s) => out2.push(s) })).toBe(1);

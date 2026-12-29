@@ -40,7 +40,8 @@ over by itself: tell it when to carry on.
   once. A key from another service takes over when no other AI can answer; otherwise it's kept for tasks, and
   you switch in **Settings › Partner**.
   Kimi's sites for China (platform.kimi.com) and for elsewhere (platform.kimi.ai) have separate accounts
-  and keys; paste either, and Ducter finds which one it is from.
+  and keys; paste either, and Ducter finds which one it is from. A key from the other site replaces the one
+  you had, and your partner goes on with the same model there.
 - **Out of credit.** Top up your account with that service. Ducter tries again every ten minutes.
 - **No longer offers a model.** When Ducter picked the model, it moves to the next one by itself and
   tells you. When you picked it, choose another in **Settings › Partner**.
@@ -48,6 +49,9 @@ over by itself: tell it when to carry on.
   check that the container can reach the internet and that its DNS works.
 - **Thinking for too long.** It starts over once. If that takes too long as well, it stops and tells you:
   ask again, or pick another model in **Settings › Partner**.
+- **No answer came within some minutes.** It tries once more a few minutes later. If no answer comes then
+  either, it stops and tells you: ask again, or pick another AI in **Settings › Partner**.
+- **It couldn't tell you a task's result.** The line names the task: open it to see the result.
 - **Signed out.** Sign in again in **Settings › Your devices**.
 
 ### The server ran out of memory

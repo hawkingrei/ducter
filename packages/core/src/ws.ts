@@ -1418,7 +1418,10 @@ export function createWsHandler(deps: WsDeps) {
             const held = deps.core.brainHold?.now();
             const t = held?.trouble;
             const same = !!t?.provider && t.provider === result.provider;
-            const instead = !same && !!t?.provider && (t.kind === "auth" || t.kind === "balance") && !!held?.waits;
+            // Kimi's two sites share one name in the key file: the old site's key is gone, whoever answers now.
+            const moved = !!result.provider && !!deps.settings?.brainToSite(result.provider);
+            if (result.provider) deps.partners?.brainToSite(result.provider);
+            const instead = !same && !moved && !!t?.provider && (t.kind === "auth" || t.kind === "balance") && !!held?.waits;
             if (instead) deps.settings?.brainToKey(result.harness, result.model);
             if (held && (same || instead || (!t?.provider && held.from === result.harness))) deps.core.brainHold?.again?.(held.from);
             const brain = deps.settings?.get().brain;

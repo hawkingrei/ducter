@@ -145,6 +145,7 @@ func TestAiTroubleShots(t *testing.T) {
 		{"balance", kimi(protocol.AiTrouble{Kind: "balance", Detail: "Your account is suspended, please check your plan and billing details"}), "Kimi（月之暗面）的账户没有余额了。去充值一下。好了我就接着回你。", "Your Kimi (Moonshot) account is out of credit. Top it up. I'll answer as soon as it works."},
 		{"moved", kimi(protocol.AiTrouble{Kind: "model", Model: "kimi-k2.6", Next: "kimi-k3.1-pro", Detail: "Not found the model kimi-k2.6 or Permission denied"}), "Kimi（月之暗面）没有 kimi-k2.6 这个模型了，我换成了 kimi-k3.1-pro，接着回你。", "Kimi (Moonshot) no longer offers kimi-k2.6, so I switched to kimi-k3.1-pro. Your answer is on its way."},
 		{"down", kimi(protocol.AiTrouble{Kind: "unreachable", Detail: "Connection error.: getaddrinfo ENOTFOUND api.moonshot.cn"}), "连不上 Kimi（月之暗面）。看看运行 Ducter 的电脑能不能上网。好了我就接着回你。", "I can't reach Kimi (Moonshot). Check that the computer running Ducter is online. I'll answer as soon as it works."},
+		{"silent", kimi(protocol.AiTrouble{Kind: "silent", Detail: "Request timed out."}), "又试了一次，等了 10 分钟，还是没有等到 Kimi（月之暗面）的回答，我先停在这里。要再试，跟我说一声；也可以去设置 › 伙伴换一个 AI。", "I tried again and no answer came from Kimi (Moonshot) within 10 minutes, so I've stopped here. Tell me to try once more, or pick another AI in Settings › Partner."},
 		{"signedout", protocol.AiTrouble{Kind: "auth", Detail: "OAuth token has expired. Please run /login"}, "Claude Code 的登录失效了。去设置 › 你的设备重新登录一下。好了我就接着回你。", "Claude Code is signed out. Sign in again in Settings › Your devices. I'll answer as soon as it works."},
 	} {
 		for _, lang := range []i18n.Lang{i18n.ZH, i18n.EN} {

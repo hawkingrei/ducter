@@ -61,7 +61,7 @@ export interface BrainHold {
   onChange(fn: () => void): () => void;
   /** D440: nothing on the home can think: its agents were read and none that may be the partner is installed and signed in. */
   blind(): boolean;
-  /** D440: the home's agents were read again (core calls it on every devices change): a home that could not think and now can wakes what waited. */
+  /** D440: the home's agents were read again (core calls it on every devices change): a home that could not think and now can, or another agent that can answer, wakes what waited. */
   seen(): void;
   stop(): void;
   /** D536: the same holds as a partner thinking with another agent sees them (its own base). */
@@ -224,17 +224,18 @@ export function createBrainHold(o: BrainHoldDeps): BrainHold {
     const home = o.home();
     return !!home && !home.some((x) => isHarness(x.harness) && HARNESSES[x.harness].partner && x.loggedIn && x.installed !== false);
   };
-  let wasBlind = blind();
+  /** Who could answer, as last looked. */
+  const canAnswer = () => `${blind()} ${next() ?? ""}`;
+  let could = canAnswer();
 
   const api: BrainHold = {
     now: () => view(),
     blind,
     ahead: () => aheadOn(o.base()),
     seen() {
-      const b = blind();
-      if (b === wasBlind) return;
-      wasBlind = b;
-      if (!b && !stopped) emit();
+      const was = could;
+      could = canAnswer();
+      if (could !== was && !blind() && !stopped) emit();
     },
     hit: (hit) => hitOn(o.base(), hit),
     ok(harness) {
@@ -340,6 +341,7 @@ export function createBrainHold(o: BrainHoldDeps): BrainHold {
     }
     record(h);
     arm(h);
+    could = canAnswer();
     emit();
     return { ...(v ? { now: v } : {}), tell };
   }

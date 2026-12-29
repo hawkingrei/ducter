@@ -142,7 +142,8 @@ One table (`packages/protocol/src/harnesses.ts`), one adapter (`packages/runner/
   and on the line said; the sentence is shown behind See why, never matched. The type comes first, then OAR's
   class, then the status. How a turn ended is judged once, in `runTurn` (`Unanswered`), and acted on in
   `heldTurn`; `raw.kind: "alive"` (runner/oar.ts, the partner's session only, at most every 5 s) is what a
-  turn still thinking or writing shows. `brainBy` in settings.json and partners.json says who picked the model. `brainNow.held.say` is the line
+  turn still thinking or writing shows, from OAR's events and from raw frames it reads none from (`lifeFrame`).
+  Out of time, seen alive or not, a message runs once more at most (`cutLong` in state.json, per message). `brainBy` in settings.json and partners.json says who picked the model. `brainNow.held.say` is the line
   for Settings, written by the home for every client.
 - **A free key's day (D449, research/195).** The key check keeps whether a key is on a free tier
   (OpenRouter's `is_free_tier`; a Gemini key always) in `<dataDir>/free-budget.json`

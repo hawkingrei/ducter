@@ -2682,6 +2682,13 @@ export function startCore(opts: CoreOptions = {}): Core {
     if ((thinksWith = JSON.stringify(brain)) === was) return;
     for (const h of new Set([(JSON.parse(was ?? "{}") as { harness?: string }).harness, brain?.harness])) if (h) brainHold.again(h);
   });
+  // The same for another partner's own agent or model.
+  let theirs = new Map(partners.list().map((p) => [p.id, p.brain]));
+  const offPartners = partners.onChange(() => {
+    const was = theirs;
+    theirs = new Map(partners.list().map((p) => [p.id, p.brain]));
+    for (const [id, brain] of theirs) if (JSON.stringify(brain) !== JSON.stringify(was.get(id))) for (const b of [was.get(id), brain]) if (b) brainHold.again(b.harness);
+  });
   const workFrames: typeof work.frames = {
     ...work.frames,
     waiter: (id, action) => handoversRef?.act(id, action) ?? limitWaits.act(id, action) ?? (action === "handoff" ? Promise.resolve(false) : work.frames.waiter(id, action)),
@@ -5809,6 +5816,7 @@ export function startCore(opts: CoreOptions = {}): Core {
       work.stop();
       prMerges.stop();
       limitWaits.stop();
+      offPartners();
       brainHold.stop();
       freeBudget.stop();
       freshLook.stop();

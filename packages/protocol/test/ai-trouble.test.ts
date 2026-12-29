@@ -79,7 +79,7 @@ test("D1224: an error too long to keep whole keeps its type", () => {
 });
 
 test("D1224: with no model named, the line names none", () => {
-  const t = readTrouble("codex", { failure: "model_unavailable", status: 404, reason: "unexpected status 404 Not Found" }).trouble!;
+  const t = readTrouble("codex", { failure: "model_unavailable", reason: "The model is not supported" }).trouble!;
   expect(troubleHere(t, "Codex")).toEqual({ zh: "Codex 用不了现在选的模型。换一个模型。\n好了就按顺序回你。", en: "Codex can't use the model it's set to. Pick another model.\nMessages are answered in order once it works." });
 });
 
@@ -126,4 +126,30 @@ test("D1224: the way to mend it: the partner's page, Your devices for a sign-in,
   for (const kind of ["balance", "unreachable"] as const) expect(troubleWay({ kind })).toBeUndefined();
   // Ducter already moved to another model: nothing left to do.
   expect(troubleWay({ kind: "model", next: "kimi-k3.1-pro" })).toBeUndefined();
+});
+
+test("D1224: a 404 with no error of the provider's own is an error to try again, whatever OAR calls it; a named one is a model that is gone", () => {
+  const kind = (harness: string, reason: string, more: object = {}) => readTrouble(harness, { failure: "model_unavailable", status: 404, reason, ...more }, M).kind;
+  for (const r of ["404 404 page not found", "404 status code (no body)", "404 <html><body>Not Found</body></html>"]) expect(kind("pi", r)).toBeUndefined();
+  expect(kind("codex", "unexpected status 404")).toBeUndefined();
+  expect(kind("claude-code", "API Error: 404 page not found")).toBeUndefined();
+  expect(kind("claude-code", 'API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: opus-9"}}')).toBe("model");
+  expect(kind("claude-code", "There's an issue with the selected model.", { type: "model_not_found" })).toBe("model");
+});
+
+test("D1224: what reads as a sentence stays one: only what looks like a value goes", () => {
+  const says = (s: string) => providerError(s).said;
+  for (const s of [
+    "The model gpt-5.1-codex-max is not available on your plan",
+    "The model deepseek-v4-pro is not available",
+    "Usage limit reached, resets at 2026-12-29T10:00:00Z",
+    "Your organization has disabled this. Use an Anthropic API key instead, or ask your admin to enable access",
+    "This model's maximum context length is short. However, you requested more tokens than allowed.",
+    "该令牌额度已用尽，请到控制台充值",
+  ])
+    expect(says(s)).toBe(s);
+  expect(says("password was hunter2 for user me")).toBe("password was … for user me");
+  expect(says("The credential madeUpValueTAIL is not accepted here")).toBe("The credential … is not accepted here");
+  expect(says("令牌 madeup0123TAIL 已失效，请重新创建")).not.toContain("TAIL");
+  expect(says("Rate limit reached for organization org-1a2b3c4d5e6f on requests")).not.toContain("1a2b");
 });

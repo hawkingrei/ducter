@@ -5,7 +5,7 @@
 // key_add frame).
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HARNESSES, keyWords, words, type HarnessId, type KeyResult, type LangTag } from "@ducter/protocol";
+import { HARNESSES, brainAtSite, keyWords, words, type Brain, type HarnessId, type KeyProvider, type KeyResult, type LangTag } from "@ducter/protocol";
 
 const USAGE = {
   en: "Usage: ducter key add < key.txt (the key is read from stdin, never the command line)",
@@ -29,7 +29,7 @@ export interface KeyCmd {
 }
 
 /** With nothing chosen in settings.json, the pasted key's agent becomes what the partner thinks with. */
-export function brainFromKeyFile(dataDir: string, harness: HarnessId, model?: string): boolean {
+export function brainFromKeyFile(dataDir: string, harness: HarnessId, model?: string, provider?: KeyProvider, blind = true): boolean {
   if (!HARNESSES[harness]?.partner) return false;
   const path = join(dataDir, "settings.json");
   let data: Record<string, unknown> = {};
@@ -40,9 +40,11 @@ export function brainFromKeyFile(dataDir: string, harness: HarnessId, model?: st
       return false; // never overwrite a file we can't read
     }
   }
-  if (data.brain !== undefined) return false;
-  data.brain = { harness, ...(model ? { model } : {}) };
-  data.brainBy = "ducter"; // D1224: its own pick, so it may move when the provider retires it
+  // D1224: one from the other site of the same service replaced the old key: the same model there.
+  const moved = provider && data.brain ? brainAtSite(data.brain as Brain, provider) : undefined;
+  if (!moved && (data.brain !== undefined || !blind)) return false;
+  data.brain = moved ?? { harness, ...(model ? { model } : {}) };
+  if (!moved) data.brainBy = "ducter"; // D1224: its own pick, so it may move when the provider retires it
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
   renameSync(tmp, path);
@@ -61,7 +63,7 @@ export async function cmdKey(c: KeyCmd): Promise<number> {
   else {
     const blind = c.signedIn ? !(await c.signedIn().catch(() => false)) : true;
     result = await addKey(raw, { dataDir: c.dataDir, lang: c.lang, ...(c.fetch ? { fetch: c.fetch } : {}), ...(c.canRun ? { canRun: c.canRun } : {}), ...(c.prepare ? { prepare: c.prepare } : {}) });
-    if (result.ok && result.harness && !result.needs && blind) brainFromKeyFile(c.dataDir, result.harness, result.model);
+    if (result.ok && result.harness && !result.needs) brainFromKeyFile(c.dataDir, result.harness, result.model, result.provider, blind);
   }
   const said = keyWords(result);
   if (c.json) print(JSON.stringify({ ...result, say: said }));

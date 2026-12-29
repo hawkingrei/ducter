@@ -1581,6 +1581,11 @@ const SESSION_OVER: ReadonlySet<string> = new Set(["runtime_exited", "disposed",
 
 const LIFE: ReadonlySet<string> = new Set(["reasoning", "text_delta", "tool_call_input_delta", "tool_call_progress"]);
 const BEAT_MS = 5_000;
+/** The same in a frame OAR reads no event from: Codex's reasoning, Claude's thinking while its words are withheld. */
+export const lifeFrame = (type: string, native: unknown): boolean => {
+  const n = native as { type?: string; event?: { type?: string }; item?: { type?: string } } | undefined;
+  return (/^item\//.test(type) && /delta$/i.test(type)) || (/^(?:item|rawResponseItem)\//.test(type) && n?.item?.type === "reasoning") || (n?.type === "stream_event" && !!n.event && n.event.type !== "ping");
+};
 
 function wrapSession(s: Session, preamble?: string, harness?: HarnessId, mem: { lead?: string; turnEnded?: () => void; servers?: string[]; beats?: boolean } = {}): HarnessSessionExt {
   // At turn_ended OAR has already folded the turn's usage (live, claude 2.1.319: contextUsage()
@@ -1610,12 +1615,19 @@ function wrapSession(s: Session, preamble?: string, harness?: HarnessId, mem: { 
   // D782: the commands the session announced itself when it started (Claude Code's
   // system/init `slash_commands`, research/08), so a / in the task lists them at once.
   let announced: NativeEntry[] | undefined;
+  // D1224 (#980): thinking, and words or a call being written, say nothing until they are whole. The partner
+  // hears that much is going on, now and then, so a turn at work is never taken for one that got no answer.
+  let beat = 0;
+  const alive = () => {
+    if (mem.beats && Date.now() - beat > BEAT_MS) (beat = Date.now()), push([{ role: "system", raw: { kind: "alive" } }]);
+  };
   const unRaw = s.rawEvents?.((r) => {
     if (r.kind !== "frame" || r.agentPath.length) return;
+    if (lifeFrame(r.body.type, r.body.native)) alive();
     const said = announcedCommands(r.body.native);
     if (said) announced = said;
     const n = nativeUsage(r.body.type, r.body.native);
-    if (n?.limits) push(normalizer.native({ limits: n.limits }));
+    if (n?.limits || n?.error) push(normalizer.native(n.limits ? { limits: n.limits } : { error: n.error! }));
   });
   /** D288: a compaction's sizes, from the native frame its compaction_ended was read from. */
   const nativeOf = (seq: number) => {
@@ -1642,11 +1654,8 @@ function wrapSession(s: Session, preamble?: string, harness?: HarnessId, mem: { 
     if (harness && REPORTS_MCP_STARTUP.has(harness)) while (!ended && unknown() && Date.now() - t0 < TOOLS_WAIT.first) await sleep(Math.min(250, TOOLS_WAIT.first));
     while (!ended && pending() && Date.now() - t0 < TOOLS_WAIT.ready) await sleep(250);
   };
-  // D1224 (#980): thinking, and words or a call being written, say nothing until they are whole. The partner
-  // hears that much is going on, now and then, so a turn at work is never taken for one that got no answer.
-  let beat = 0;
   const unsubscribe = s.events((ev) => {
-    if (mem.beats && LIFE.has(ev.kind) && !ev.agentPath.length && Date.now() - beat > BEAT_MS) (beat = Date.now()), push([{ role: "system", raw: { kind: "alive" } }]);
+    if (LIFE.has(ev.kind) && !ev.agentPath.length) alive();
     if (ev.kind === "mcp_server_startup" && !ev.agentPath.length) {
       startup.set(String((ev as { server?: unknown }).server), String((ev as { status?: unknown }).status));
       startupWake?.();

@@ -623,4 +623,13 @@ describe("D1224 (#980): an update of the agent the partner thinks with", () => {
     expect(await go(after, () => (++n === 1 ? Promise.resolve(true) : (b.abort(), new Promise<boolean>(() => {}))), { signal: b.signal })).toMatchObject({ ok: false, reason: "stopped", rolledBack: true });
     expect(await version(after)).toBe("1.5.1");
   });
+
+  test("Stop while the old one is asked says stopped, not that the new version is at fault", async () => {
+    const f = machine(), c = new AbortController();
+    let n = 0;
+    const r = await go(f, async () => (++n === 1 ? true : (await version(f)) === "1.5.1" ? (c.abort(), false) : false), { signal: c.signal });
+    expect(r).toMatchObject({ ok: false, reason: "stopped", rolledBack: true });
+    expect(r).not.toHaveProperty("detail");
+    expect(await version(f)).toBe("1.5.1");
+  });
 });

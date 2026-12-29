@@ -9,7 +9,7 @@
 // another can be removed: its id is never given again, so its conversation is never inherited.
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HARNESSES, brainAfter, isHarnessId, type Bodies, type Brain, type HarnessId, type LogEvent, type PartnerAsk, type PickedBy, type TaskAgentId } from "@ducter/protocol";
+import { HARNESSES, brainAfter, brainAtSite, isHarnessId, type Bodies, type Brain, type HarnessId, type KeyProvider, type LogEvent, type PartnerAsk, type PickedBy, type TaskAgentId } from "@ducter/protocol";
 import { agentIdOk } from "@ducter/protocol/src/harnesses.ts";
 import type { LogStore } from "@ducter/protocol/src/internal.ts";
 import { DEFAULT_PARTNER, PARTNERS_MAX, channelOf, cleanAbout, cleanPartnerProfile, isCustomFigureSlug, isFigure, isLook, lookForFigure, nextFigure, normalizePartnerOrder, partnerNameProblem, lastLine, type PartnerFigure, type PartnerFigureId, type PartnerInfo, type PartnerLast, type PartnerLook, type PartnerProfile } from "@ducter/protocol/src/partners.ts";
@@ -109,6 +109,8 @@ export interface Partners {
   set(id: string, patch: { name?: string; look?: unknown; /** D565 / #374 */ figure?: unknown; about?: unknown; /** #374: null clears it. */ profile?: unknown; /** D536: null: the default's again. */ brain?: unknown; /** D770: null: New tasks start again. */ taskAgent?: unknown; /** D1085: null: New tasks start's again. */ taskEffort?: unknown; /** D967: "me" | "other" */ talks?: unknown; /** D958: the kinds it looks out for ([] clears). */ looksOut?: unknown }): { ok: true; partner: PartnerInfo } | { ok: false; error: PartnerError };
   /** D1224: its own model is gone at the provider: the next one, set on its own record, when Ducter picked it. */
   modelGone(id: string, harness: string, model: string | undefined): string | undefined;
+  /** D1224: a key for the other site of the same service was kept: those on it ask for the same model there. */
+  brainToSite(provider: KeyProvider): void;
   /** D486: removes another partner (never the default). Its conversation stays in the Log; its tasks become the default's. */
   remove(id: string): { ok: true; partner: PartnerInfo } | { ok: false; error: PartnerError };
   /** Reorders partners for display and shortcuts (default included); persists in partners.json. */
@@ -422,7 +424,7 @@ export function openPartners(opts: {
         const brain = patch.brain === null ? undefined : cleanBrain(patch.brain);
         if (patch.brain !== null && !brain) return { ok: false, error: "unknown" };
         const { brain: was, brainBy, ...rest } = next;
-        const by = was && brain && was.harness === brain.harness && was.model === brain.model ? brainBy : "you";
+        const by = was && brain && was.harness === brain.harness && was.model === brain.model && was.effort !== brain.effort ? brainBy : "you";
         next = brain ? { ...rest, brain, ...(by ? { brainBy: by } : {}) } : rest;
       }
       if (patch.taskAgent !== undefined) {
@@ -462,6 +464,13 @@ export function openPartners(opts: {
       file = { ...file, others: file.others.map((x) => (x.id === id ? { ...x, brain, brainBy: "ducter" as const } : x)) };
       save();
       return brain.model;
+    },
+    brainToSite(provider) {
+      sync(false);
+      const others = file.others.map((p) => ({ ...p, ...((b) => (b ? { brain: b } : {}))(brainAtSite(p.brain, provider)) }));
+      if (JSON.stringify(others) === JSON.stringify(file.others)) return;
+      file = { ...file, others };
+      save();
     },
     remove(id) {
       sync(false);

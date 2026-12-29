@@ -9,11 +9,12 @@
 // as "unknown" with its status still in the reason.
 import { redact } from "./redact.ts";
 import { KEY_PROVIDER_INFO, type KeyProvider } from "./api-keys.ts";
+import { HARNESS_FACTS } from "./harness-facts.ts";
 
 /**
  * auth: the key or sign-in isn't accepted; balance: the account has no money left; model: that
  * model isn't offered (any more, or to this account); refused: it answered no for a reason of its
- * own (403); unreachable: no connection; silent: it took the question and never said a word.
+ * own (403); unreachable: no connection; silent: it took the question and no answer came in time.
  */
 export type AiTroubleKind = "auth" | "balance" | "model" | "refused" | "unreachable" | "silent";
 
@@ -26,6 +27,8 @@ export interface AiTrouble {
   status?: number;
   /** The provider's own short words, with nothing secret in them. */
   detail?: string;
+  /** Kind "silent": how long was waited. */
+  minutes?: number;
   /** The model Ducter moved to by itself (kind "model"): said, and nothing left to do. */
   next?: string;
 }
@@ -35,6 +38,8 @@ export interface FailedTurn {
   failure?: string;
   status?: number;
   reason?: string;
+  /** The agent's own name for it, when it gives one beside its sentence (Claude Code's `error` category). */
+  type?: string;
 }
 
 /** Error types and codes that say more than their status does (Kimi answers an empty account with a 429). Gemini's are its status and its details' reason. */
@@ -51,6 +56,7 @@ const TYPES: Record<string, AiTroubleKind | "busy"> = {
   credit_balance_exhausted: "balance",
   resource_not_found_error: "model",
   model_not_found: "model",
+  not_found_error: "model",
   NOT_FOUND: "model",
   PERMISSION_DENIED: "refused",
   INVALID_ARGUMENT: "refused",
@@ -75,20 +81,33 @@ const NO_CONNECTION = /^(?:API Error: )?Connection error\.|\b(?:ENOTFOUND|ECONNR
 const TIMED_OUT = /^Request timed out\./;
 
 const DETAIL_MAX = 240;
-/** The rest of a sentence: up to a full stop that ends one (a dot inside a key doesn't). */
-const AFTER_KEY = /(keys?|tokens?|bearer|secrets?|passwords?|authorization|密钥|令牌|密码)(?![a-z])(?:(?![.!?](?:\s|$)|[。！？]).)+/gi;
+/** The rest of a sentence after a word that names a key: up to a full stop that ends one (a dot inside a key doesn't). */
+const AFTER_KEY = /(keys?|tokens?|bearer|credentials?|secrets?|passwords?|authorization|密钥|令牌|密码|凭据|凭证)(?![a-z])(?:(?![.!?](?:\s|$)|[。！？]).)+/gi;
+/** One word, or words joined as names are ("quota-exceeded", "platform.example.test/billing"): not a value. */
+const PLAIN = /^[A-Za-z]?[a-z]{0,18}(?:['’_./-][A-Za-z]?[a-z]{0,18})*$/;
+const secretLike = (r: string) => {
+  const v = r.replace(/^[("'<[]+|[)"'>\].,;:!?]+$/g, "");
+  return /\d/.test(v) || (v.length >= 12 && !PLAIN.test(v));
+};
+/** The models Ducter names itself, without their provider. */
+const MODELS = new Set([...Object.values(HARNESS_FACTS).flatMap((f) => Object.keys(f.models.value)), ...Object.values(KEY_PROVIDER_INFO).flatMap((i) => [i.pi?.model ?? "", ...(i.pi?.then ?? []), ...(i.pi?.was ?? [])])].map((m) => m.split("/").at(-1)!));
+/** A run that mixes letters and digits and is no key: a day (and hour), or a model Ducter knows or asked for. */
+const kept = (r: string, model?: string) => /^\d{4}-\d\d-\d\d(?:T\d\d)?$/.test(r) || MODELS.has(r) || r === model?.split("/").at(-1) || r === model;
 /**
  * What a provider said, for the person and the Log. Less is shown rather than every key's shape known: an
- * address is only its host, and an email, any run of 12 or more that mixes letters and digits, and whatever
- * follows "key", "token" or "bearer" in its sentence are left out. Nothing readable left: undefined.
+ * address is only its host, and an email, any run of 12 or more that mixes letters and digits, and what looks
+ * like a value after "key", "token" or "bearer" in its sentence are left out. Plain words, a day and time, and
+ * a model Ducter knows stay. Nothing readable left: undefined.
  */
-function shown(s: unknown): string | undefined {
+function shown(s: unknown, model?: string): string | undefined {
   if (typeof s !== "string") return undefined;
   const t = redact(s.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").replace(/\s+/g, " "))
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/(\S+)/gi, (_u, rest: string) => /(?:^|@)((?:[\w-]+\.)+[\w-]+|localhost)(?::\d+)?$/i.exec(rest.split(/[/?#]/)[0]!)?.[1] ?? "…")
-    .replace(AFTER_KEY, "$1 …")
+    .replace(/\b(bearer)\s+(?!tokens?\b)\S+/gi, "$1 …")
+    .replace(AFTER_KEY, (all, word: string) => word + all.slice(word.length).replace(/=\S+/g, "=…").replace(/[!-~]{4,}/g, (r) => (secretLike(r) ? "…" : r)))
     .replace(/\S+@\S+/g, "…")
-    .replace(/[\w+/=~*•-]{12,}/g, (r) => (/[a-z]/i.test(r) && /\d/.test(r) ? "…" : r))
+    .replace(/[a-z]{20,}/gi, "…")
+    .replace(/[\w+/=~*•-]{12,}/g, (r) => (/[a-z]/i.test(r) && /\d/.test(r) && !kept(r, model) ? "…" : r))
     .trim();
   if (!/\p{Script=Han}{4}|[a-z]{2,}\W+[a-z]{2,}/iu.test(t)) return undefined;
   return t.length > DETAIL_MAX ? `${t.slice(0, DETAIL_MAX - 1)}…` : t;
@@ -97,7 +116,7 @@ function shown(s: unknown): string | undefined {
 const STATUS_WORDS: Record<number, string> = { 400: "Bad request", 401: "Unauthorized", 402: "Payment required", 403: "Forbidden", 404: "Not found", 429: "Too many requests", 500: "Server error", 502: "Bad gateway", 503: "Service unavailable", 504: "No answer in time" };
 
 /** An agent's envelope around a provider's error: a status, then its body, `401: {…}` or `401 {…}`. */
-const ENVELOPE = /^\s*(?:(\d{3}):?\s+)?([\s\S]*)$/;
+const ENVELOPE = /^\s*(?:API Error: (?=\d{3}\b))?(?:(\d{3}):?\s+)?([\s\S]*)$/;
 const parsed = (s: string): any => {
   try {
     return s.trimStart().startsWith("{") ? JSON.parse(s) : undefined;
@@ -117,7 +136,7 @@ export function keepReason(reason: string, max = 800): string {
 }
 
 /** The status, types and sentence out of that envelope. body: the provider itself answered, with an error of its own. */
-export function providerError(reason: string | undefined): { status?: number; types: string[]; said?: string; body?: true } {
+export function providerError(reason: string | undefined, model?: string): { status?: number; types: string[]; said?: string; body?: true } {
   const [, status, rest] = ENVELOPE.exec(reason ?? "")!;
   let e: any = parsed(rest!);
   // Google's SDK puts the whole answer, as text, in its error's message.
@@ -127,7 +146,7 @@ export function providerError(reason: string | undefined): { status?: number; ty
     e = inner;
   }
   const types = [e?.code, e?.type, ...(Array.isArray(e?.details) ? e.details.map((d: any) => d?.reason) : []), e?.status].filter((x): x is string => typeof x === "string");
-  const said = shown(e ? e.message : rest!.trimStart().startsWith("{") ? undefined : rest); // a body cut short by whoever sent it is no sentence
+  const said = shown(e ? e.message : rest!.trimStart().startsWith("{") ? undefined : rest, model); // a body cut short by whoever sent it is no sentence
   return { ...(status ? { status: Number(status) } : {}), types, ...(said ? { said } : {}), ...(types.length || typeof e?.message === "string" ? { body: true as const } : {}) };
 }
 
@@ -142,12 +161,15 @@ export const keyProviderOf = (model: string | undefined): KeyProvider | undefine
  * hold's own "too busy"). Undefined kind: nothing structured says; `detail` still carries its words.
  */
 export function readTrouble(harness: string, f: FailedTurn, model?: string): { kind?: AiTroubleKind | "busy"; trouble?: AiTrouble; detail?: string } {
-  const p = providerError(f.reason);
+  const p = providerError(f.reason, model);
+  const types = [...(f.type ? [f.type] : []), ...p.types];
   const status = f.status ?? p.status;
+  // A proxy or a wrong address answers 404 too, and OAR reads any 404 as a model that is gone.
+  const bare = status === 404 && !p.body && !types.some((t) => TYPES[t]);
   const kind =
-    p.types.map((t) => TYPES[t]).find(Boolean) ??
-    CLASSES[f.failure ?? ""] ??
-    (status !== undefined ? (status === 404 && !p.body ? undefined : STATUS[status]) : TIMED_OUT.test(f.reason ?? "") ? "silent" : NO_CONNECTION.test(f.reason ?? "") ? "unreachable" : undefined);
+    types.map((t) => TYPES[t]).find(Boolean) ??
+    (bare ? undefined : CLASSES[f.failure ?? ""]) ??
+    (status !== undefined ? (bare ? undefined : STATUS[status]) : TIMED_OUT.test(f.reason ?? "") ? "silent" : NO_CONNECTION.test(f.reason ?? "") ? "unreachable" : undefined);
   const detail = p.said ?? STATUS_WORDS[status ?? 0];
   if (!kind || kind === "busy") return { ...(kind ? { kind } : {}), ...(detail ? { detail } : {}) };
   const provider = harness === "pi" ? keyProviderOf(model) : undefined;
@@ -183,7 +205,7 @@ export function troubleHere(t: AiTrouble, from: string, to?: string): { zh: stri
     model: model ? [`${zh}没有 ${model} 这个模型了。换一个模型。`, `${en} no longer offers ${model}. Pick another model.`] : [`${zh}用不了现在选的模型。换一个模型。`, `${en} can't use the model it's set to. Pick another model.`],
     refused: [`${zh}拒绝了这次请求。换一个 AI 试试。`, `${en} refused the request. Try another AI.`],
     unreachable: [`连不上${zh}。看看运行 Ducter 的电脑能不能上网。`, `Can't reach ${en}. Check that the computer running Ducter is online.`],
-    silent: [`${zh}收到了消息，一直没有回应。`, `${en} got the message but never answered.`],
+    silent: [`${t.minutes ? `等了 ${t.minutes} 分钟，` : ""}没有等到${zh}的回答。`, `No answer came from ${en}${t.minutes ? ` within ${t.minutes} minutes` : ""}.`],
   };
   const [z, e] = why[t.kind];
   return to ? { zh: spaced(`${z}\n这会儿先用${to}答你。`), en: `${e}\n${to} is answering for now.` } : { zh: spaced(`${z}\n好了就按顺序回你。`), en: `${e}\nMessages are answered in order once it works.` };

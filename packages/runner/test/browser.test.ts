@@ -448,8 +448,8 @@ describe("browser status line, identity, task model", () => {
 
   test("D1224 (#980): the partner hears that its AI is at work while nothing is whole yet; a task's session stays as it was", async () => {
     const port = createOarHarnessPort({ loadRuntime: async () => scriptedRuntime({ id: "claude", turn: async (t) => void (await t.think("Weighing")) }) });
-    const heard = async (readOnly: boolean) => {
-      const s = await port.start({ harness: "claude-code", cwd: tmpdir(), mcp: [], permissionMode: "bypass", ...(readOnly ? { readOnly: true } : {}) });
+    const heard = async (readOnly: boolean, from = port) => {
+      const s = await from.start({ harness: "claude-code", cwd: tmpdir(), mcp: [], permissionMode: "bypass", ...(readOnly ? { readOnly: true } : {}) });
       const kinds: unknown[] = [];
       const read = (async () => {
         for await (const ev of s.events()) {
@@ -464,6 +464,19 @@ describe("browser status line, identity, task model", () => {
     };
     expect(await heard(true)).toBe(true);
     expect(await heard(false)).toBe(false);
+    // Thinking that OAR reads no event from (Claude Code's withheld thinking) still arrives as a frame.
+    const rt = scriptedRuntime({ id: "claude", turn: async () => void (await Bun.sleep(30)) });
+    const quiet = new Proxy(rt, {
+      get: (r, k, self) =>
+        k !== "session"
+          ? Reflect.get(r, k, self)
+          : async (...a: Parameters<typeof rt.session>) => {
+              const s = await rt.session(...a);
+              const native = { type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "" } } };
+              return Object.assign(s, { rawEvents: (fn: (r: object) => void) => (setTimeout(() => fn({ kind: "frame", seq: 1, agentPath: [], body: { type: "stream_event", native } }), 5), () => {}) });
+            },
+    });
+    expect(await heard(true, createOarHarnessPort({ loadRuntime: async () => quiet as never }))).toBe(true);
   });
 });
 

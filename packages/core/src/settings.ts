@@ -5,7 +5,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bodies, DecideBackendKind, MemCheckAnswer, MemDoneOp, MemDoneWhy, MemItem, MemItemPast, MemView, NewTasks, PeersSettings, QuietHours, Settings, SettingsPatch, TalkLanguage, TaskAccount } from "@ducter/protocol";
-import { accountOfKey, cleanOn, moreAccounts, patchTaskAccount, DEFAULT_PROACTIVE_BUDGET, FIRST_MEETS, isFirstMeet, DEFAULT_AFTER_CHOICES, DEFAULT_PROACTIVE, HARNESSES, PROACTIVE_MODES, baseTag, inferLanguages, isHarnessId, normalizeTag, brainAfter, type Brain, type PickedBy, type HarnessId, type LangTag, type ProactiveMode, type YourLanguages } from "@ducter/protocol";
+import { accountOfKey, cleanOn, moreAccounts, patchTaskAccount, DEFAULT_PROACTIVE_BUDGET, FIRST_MEETS, isFirstMeet, DEFAULT_AFTER_CHOICES, DEFAULT_PROACTIVE, HARNESSES, PROACTIVE_MODES, baseTag, inferLanguages, isHarnessId, normalizeTag, brainAfter, brainAtSite, type Brain, type KeyProvider, type PickedBy, type HarnessId, type LangTag, type ProactiveMode, type YourLanguages } from "@ducter/protocol";
 import { agentIdOk } from "@ducter/protocol/src/harnesses.ts";
 import type { LogStore, MemIdentity, SettingsApi } from "@ducter/protocol/src/internal.ts";
 import { resolveWindows, type WindowsInput } from "@ducter/protocol/src/harness-facts.ts";
@@ -183,6 +183,8 @@ export interface SettingsStore extends SettingsApi {
   modelGone(harness: string, model: string | undefined): string | undefined;
   /** D1224 (#980): a key that works, pasted because the partner's own key stopped: it thinks with this one from now on (the same agent keeps how hard it thinks). */
   brainToKey(harness: HarnessId, model?: string): void;
+  /** D1224: a key for the other site of the same service was kept over the old one: the same model there. */
+  brainToSite(provider: KeyProvider): boolean;
   /** D250: the mode set by Ducter for a reason the person gave (不再需要 to the morning note). */
   setProactive(mode: ProactiveMode, by: "chosen" | "keep_note"): void;
   /** D295: the glance at Mem itself (mem-glance.ts), read on each view. */
@@ -699,6 +701,14 @@ export function openSettings(opts: {
       changed();
       return next.model;
     },
+    brainToSite(provider) {
+      const next = brainAtSite(data.brain, provider);
+      if (!next) return false;
+      data.brain = next;
+      save();
+      changed();
+      return true;
+    },
     brainToKey(harness, model) {
       if (!HARNESSES[harness]?.partner) return;
       const effort = data.brain?.harness === harness ? data.brain.effort : undefined;
@@ -864,8 +874,11 @@ export function openSettings(opts: {
         const effort = typeof b.effort === "string" && /^[a-z0-9_-]{1,20}$/i.test(b.effort.trim()) ? b.effort.trim() : undefined;
         const next: Brain = { harness: b.harness, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
         const cur = get().brain;
-        // D1224: another agent or model is the person's pick; only how hard it thinks leaves whose pick it was.
-        if (cur.harness !== next.harness || cur.model !== next.model) data.brainBy = "you";
+        // D1224: an agent or model named here is the person's pick, the same one too; only how hard it thinks leaves whose pick it was.
+        if ((cur.harness !== next.harness || cur.model !== next.model || cur.effort === next.effort) && data.brainBy !== "you") {
+          data.brainBy = "you";
+          save();
+        }
         if (cur.harness !== next.harness || cur.model !== next.model || cur.effort !== next.effort) (data.brain = next), did.push("brain");
       }
       const ta = patch.taskAccounts;
