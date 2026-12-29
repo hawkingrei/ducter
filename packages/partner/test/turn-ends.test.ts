@@ -216,6 +216,7 @@ const WHO = {
   result: (w: ReturnType<typeof world>) => w.report(),
   wake: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "expired", reason: "The shop's reply", taskId: "tk9" }),
   check: (w: ReturnType<typeof world>) => w.wake("waiter", { waiterId: "w1", state: "fired", kind: "check", check: { command: "true" }, reason: "The shop's page" }),
+  agent: (w: ReturnType<typeof world>) => w.wake("bridge_msg", { direction: "in", messageId: "m1", from: "Reviewer", agent: "Reviewer", text: "The plan reads well" }),
   reminder: (w: ReturnType<typeof world>) => w.wake(...timer("Call Mom")),
   routine: (w: ReturnType<typeof world>) => w.wake("routine", { routineId: "r1", name: "Morning news", state: "paused", pausedBy: "system" }),
   group: (w: ReturnType<typeof world>) => w.wake(...inGroup("Ann")),
@@ -239,10 +240,10 @@ const CONTRACT: [Did, "refused" | "out of time" | "died", string[], string[]][] 
   ["looked up", "died", ["1 partway", "2 untold", "2 unfinished", "1"], ["1 partway", "2 words", "2 words", "1"]],
   ["acted", "died", ["1 partway", "1 untold", "1 unfinished", "1"], ["1 partway", "1 untold", "1 unfinished", "1"]],
 ];
-/** What is meant for the person ends as a result does, by its own name; a reminder that would wait for an AI is told and done; a check and a group's message are Ducter's own wakes. */
+/** What is meant for the person ends as a result does, by its own name; a reminder that would wait for an AI is told and done; an agent's message and a group's are Ducter's own wakes. */
 const inWords = (who: string, cell: string, end: string) => {
   if (who === "group") return cell.replace("unfinished", "group");
-  if (who === "wake" || who === "routine") return cell.replace(/untold|rest/, "unfinished");
+  if (who === "wake" || who === "check" || who === "routine") return cell.replace(/untold|rest/, "unfinished");
   if (who !== "reminder") return cell;
   return /held|once/.test(cell) ? (end === "died" ? "2 reminder" : "1 reminder") : cell.replace(/untold|rest/, "reminder");
 };
@@ -276,7 +277,7 @@ for (const [did, end, always, once] of CONTRACT)
     );
     expect(got).toEqual(
       cells.map(({ who, spoke, twice }) => {
-        const col = ["result", "wake", "routine", "reminder"].includes(who) ? 1 : who === "check" || who === "group" ? 2 : who === "round" ? 3 : 0;
+        const col = ["result", "wake", "check", "routine", "reminder"].includes(who) ? 1 : who === "agent" || who === "group" ? 2 : who === "round" ? 3 : 0;
         return [who, spoke ? "spoke" : "said nothing", twice ? "fails again" : "then works", inWords(who, (spoke ? SPOKE : twice ? always : once)[col]!, end)].join(", ");
       }),
     );
@@ -304,12 +305,20 @@ test("A result's one more run is counted over a restart, whatever stopped the fi
   expect(b.said().map(lineOf)).toEqual(["held", "untold"]);
 });
 
-test("A hold only a check met is told to the person's next message, hours, tries and a restart later", async () => {
+test("A wait with a check (\"tell me when the page says X\") is the person's: why it waits is said at once, and once", async () => {
+  const w = world({ turn: (s) => fail(s, BALANCE) });
+  await WHO.check(w);
+  expect(w.said().map(lineOf)).toEqual(["held"]);
+  await w.night();
+  expect(w.said().map(lineOf)).toEqual(["held"]);
+});
+
+test("A hold only an agent's message met is told to the person's next message, hours, tries and a restart later", async () => {
   for (const restart of [false, true]) {
     const dir = restart ? mkdtempSync(join(tmpdir(), "ducter-turn-ends-")) : undefined;
     const turn = (s: FakeSession) => fail(s, BALANCE);
     let w = world({ turn, ...(dir ? { dir } : {}) });
-    await WHO.check(w);
+    await WHO.agent(w);
     for (let i = 0; i < 6; i++) await w.later();
     expect(w.said()).toEqual([]);
     if (dir) await w.stop(), (w = world({ turn, dir, core: w.fc })), await w.settle();

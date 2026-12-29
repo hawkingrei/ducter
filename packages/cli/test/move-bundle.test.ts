@@ -332,6 +332,35 @@ describe("ducter move --bundle and --receive", () => {
     live.close?.();
   });
 
+  test("a file Ducter rewrites all the while is copied as one of its versions, and a backup never fails for it", async () => {
+    const state = join(dataDir, "partner", "state.json");
+    mkdirSync(join(dataDir, "partner"), { recursive: true });
+    const write = (path: string, n: number) => writeFileSync(path, JSON.stringify({ n, pad: String(n % 10).repeat(20_000 + n), end: n }));
+    write(state, 0);
+    let n = 0;
+    const writing = setInterval(() => write(state, ++n), 1); // in place, as an older Ducter does
+    const other = Bun.spawn([process.execPath, "-e", `const { writeFileSync } = require("node:fs"); for (let n = 1; ; n++) { writeFileSync(${JSON.stringify(join(dataDir, "settings.json"))}, JSON.stringify({ n, pad: String(n % 10).repeat(200_000 + n), end: n })); await Bun.sleep(1); }`]);
+    try {
+      await Bun.sleep(100);
+      for (let i = 0; i < 5; i++) {
+        const file = join(home, `rewritten-${i}.ducter`);
+        const r = await bundle(file);
+        expect(r.out).not.toContain("changed while");
+        expect(r.code).toBe(0);
+        const target = join(home, `rewritten-new-${i}`, ".ducter");
+        expect((await receive(file, target)).code).toBe(0);
+        for (const name of ["partner/state.json", "settings.json"]) {
+          const got = JSON.parse(readFileSync(join(incomingOf(target), name), "utf8")) as { n: number; end: number };
+          expect(got.end).toBe(got.n);
+        }
+      }
+    } finally {
+      clearInterval(writing);
+      other.kill();
+      await other.exited;
+    }
+  });
+
   test("the new computer's words: sign-ins, the Mem handover, and no pairing again (zh)", async () => {
     const file = join(home, "zh.ducter");
     const lines: string[] = [];

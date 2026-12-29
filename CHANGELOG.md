@@ -20,6 +20,7 @@ en: When your partner's AI can't answer, it says why and what to do
   done for it. If the AI's own program crashes, it is taken up again too, or, when your partner had already looked something
   up or done something, you are told that it stopped.
 - A reminder that comes due while the AI is down reaches you right then. A routine or a task's result that has to wait says why.
+- A backup file made while your partner is working no longer fails because a file changed under it.
 - If work stops partway, you hear that it did and why. When a task's result couldn't be told, one line points to the task.
 
 **Updates that check themselves**
