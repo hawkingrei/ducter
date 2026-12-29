@@ -511,7 +511,8 @@ export function createPast(d: PastDeps): Past {
   const fieldsOf = (c: TaskCard, it: PastItem): [PastField, string][] => {
     const doc = docs.get(c.taskId);
     const out: [PastField, string][] = [];
-    if (it.mark?.name) out.push(["name", it.mark.name.toLowerCase()]);
+    const called = it.mark?.name ?? c.name; // D-PENDING-NAME: found by what the lists called it
+    if (called) out.push(["name", called.toLowerCase()]);
     out.push(["title", (it.original ?? (it.mark?.name ? "" : it.title)).toLowerCase() || (c.original ?? c.title).toLowerCase()]);
     if (it.mark?.tags?.length) out.push(["tag", it.mark.tags.join("\n").toLowerCase()]);
     if (it.branch || it.integrated?.ref) out.push(["branch", `${it.branch ?? ""} ${it.integrated?.ref ?? ""}`.toLowerCase()]);
@@ -529,7 +530,7 @@ export function createPast(d: PastDeps): Past {
     const doc = docs.get(c.taskId);
     switch (f) {
       case "name":
-        return it.mark?.name ?? "";
+        return it.mark?.name ?? c.name ?? "";
       case "title":
         return it.original ?? it.title;
       case "tag":

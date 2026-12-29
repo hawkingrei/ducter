@@ -1522,11 +1522,24 @@ func NewEvent(seq int64, ts, persona, stream string, origin Origin, kind string,
 
 // ---------- On hand snapshot ----------
 
+// TaskRole is said after a task's name: As is review or test (Of: the task whose work it is; N from the
+// second on), or round (one round of an Auto, which the name is then; At: when it began).
+type TaskRole struct {
+	As string `json:"as"`
+	Of string `json:"of,omitempty"`
+	N  int    `json:"n,omitempty"`
+	At string `json:"at,omitempty"`
+}
+
 type TaskCard struct {
 	TaskID  string `json:"taskId"`
 	Persona string `json:"persona"`
 	Title   string `json:"title"`
-	Project string `json:"project"`
+	// D-PENDING-NAME: what lists call it (the person's own, its work's, its Auto's, or the one written for
+	// it), and what it is to that work.
+	Name    string    `json:"name,omitempty"`
+	Role    *TaskRole `json:"role,omitempty"`
+	Project string    `json:"project"`
 	// D654 (private research, 2026-11-27 §3.2): the project's identity and name, derived once in core. The
 	// Mac reads these; it never derives a project from a folder name again.
 	ProjectKey   string    `json:"projectKey,omitempty"`

@@ -5,12 +5,13 @@ import { untrustedJoin, untrustedOf } from "@ducter/protocol/src/untrusted.ts";
 import { mergedElsewhere, mergeStopStands, prGoesOn, prUrl, type TaskPR } from "@ducter/protocol/src/pr-state.ts";
 import { handoffLine, type HandoffBody, type HandoffLine } from "@ducter/protocol/src/handoff.ts";
 import type { LogStore, TaskRegistry } from "@ducter/protocol/src/internal.ts";
+import type { CheckKind, TaskChecks } from "@ducter/protocol/src/task-name.ts";
 import { realClock, type Clock } from "./clock.ts";
 
 /** D120: the partner's call changed before its brief arrived, so this early open was dropped unstarted (runner.ts). */
 export const neverStarted = (c: Pick<TaskCard, "attention" | "reason">) => c.attention === "dropped" && c.reason === "not started";
 
-export const PROJECTED_KINDS = ["task_open", "pr_merge", "task_state", "body_selected", "report", "decision", "decision_resolved", "decision_later", "decision_back", "decision_seen", "waiter", "waiter_look", "until", "until_try", "routine", "routine_run", "job_status", "task_held", "task_bound", "source_seen", "source_write", "owned_news", "folder_moved", "handoff", "import_run", "import_removed"] as const;
+export const PROJECTED_KINDS = ["task_open", "task_named", "pr_merge", "task_state", "body_selected", "report", "decision", "decision_resolved", "decision_later", "decision_back", "decision_seen", "waiter", "waiter_look", "until", "until_try", "routine", "routine_run", "job_status", "task_held", "task_bound", "source_seen", "source_write", "owned_news", "folder_moved", "handoff", "import_run", "import_removed"] as const;
 
 /** D216: a step or the agent's words, the kind On hand's latest line is made from. */
 export const isStepEvent = (b: Bodies["task_event"]) =>
@@ -72,6 +73,10 @@ export interface CoreRegistry extends TaskRegistry {
   /** D1099: a pinned task (or one in a pinned group) is always told to the clients: its row and its
    *  desk need its name and state however long ago it finished. */
   setPinned(fn: (taskId: string) => boolean): void;
+  /** D-PENDING-NAME: the tasks under way or pinned that nobody has named, and the work a review among them stands on. */
+  toName(): { taskId: string; title: string; persona: string }[];
+  /** D-PENDING-NAME: what lists call the tasks under way now, each once; `not`: leave that task's out. */
+  namesNow(not?: string): string[];
 }
 
 /** `zone` is the person's time zone for what "today" means (D310); the core's own when none. */
@@ -93,6 +98,7 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
   const decisionBody = new Map<string, NonNullable<TaskCard["pendingDecision"]>>();
   const waiters = new Map<string, Bodies["waiter"] & { persona?: string }>(); // armed only
   const routineNames = new Map<string, string>();
+  const onceRoutines = new Set<string>(); // D-PENDING-NAME: opened once at its time: a task like any other, never a round
   const routineReports = new Map<string, "every" | "on_change" | "needs_you">(); // D584: how its runs report
   const runOf = new Map<string, { routineId: string; name: string; reports?: "every" | "on_change" | "needs_you" }>(); // a routine's run task
   // D216: each task's latest step, kept live; a card not looked up since boot reads its stream once.
@@ -102,6 +108,9 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
   let goingOf: (taskId: string) => boolean = () => false;
   let terminalOf: (taskId: string) => TaskCard["terminal"] = () => undefined;
   let pinnedOf: (taskId: string) => boolean = () => false;
+  // D-PENDING-NAME: who reviews or tests a task's work, in the order they were opened.
+  const checkedBy = new Map<string, { id: string; as: CheckKind }[]>();
+  const checksOf = new Map<string, TaskChecks>();
   let markOf: (persona: string, taskId: string) => PastMark | undefined = () => undefined;
   // D204: the Ducter folder the person moved, per computer. A place opened before it still resolves
   // through the old path (the Log is append-only; folder_moved is the mapping, not a rewrite).
@@ -171,6 +180,7 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
           taskId: b.taskId,
           persona: e.persona,
           title: b.title,
+          ...(prev?.name ? { name: prev.name } : {}),
           project: b.project,
           // D654 (private research, 2026-11-27 §3.2): the project identity core stamped at open (absent on an
           // older task: the snapshot's decorator derives it from the place).
@@ -212,6 +222,18 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
           // D508: and its PRs.
           ...(prev?.prs ? { prs: prev.prs } : {}),
         });
+        if (b.checks && b.checks.task !== b.taskId && cards.has(b.checks.task) && !checksOf.has(b.taskId)) {
+          // A review of a review is about the same work: both stand under it.
+          const work = checksOf.get(b.checks.task)?.task ?? b.checks.task;
+          checksOf.set(b.taskId, { task: work, as: b.checks.as });
+          checkedBy.set(work, [...(checkedBy.get(work) ?? []), { id: b.taskId, as: b.checks.as }]);
+        }
+        break;
+      }
+      case "task_named": {
+        const b = e.body as Bodies["task_named"];
+        const c = cards.get(b.taskId);
+        if (c) c.name = b.name;
         break;
       }
       // D204: a computer's Ducter folder moved: every card it holds follows, now and on every replay.
@@ -323,6 +345,8 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
         const b = e.body as Bodies["routine"];
         routineNames.set(b.routineId, b.name);
         if (b.reports) routineReports.set(b.routineId, b.reports);
+        if (b.trigger?.kind === "time" && b.trigger.every === "once") onceRoutines.add(b.routineId);
+        else onceRoutines.delete(b.routineId);
         break;
       }
       case "routine_run": {
@@ -517,6 +541,21 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
   for (const e of log.read({ fromSeq: 0, limit: Number.MAX_SAFE_INTEGER, kinds: [...PROJECTED_KINDS] })) apply(e);
   log.subscribe(apply);
 
+  const roundOf = (c: TaskCard) => (c.fromRoutine && !onceRoutines.has(c.fromRoutine.routineId) ? c.fromRoutine.name : "");
+  /** D-PENDING-NAME: its own name: the person's, its Auto's, else the one written for it. */
+  const ownNameOf = (c: TaskCard) => markOf(c.persona, c.taskId)?.name ?? (roundOf(c) || c.name);
+  const nameIn = (c: TaskCard): Pick<TaskCard, "name" | "role"> => {
+    const mine = markOf(c.persona, c.taskId)?.name;
+    const ck = checksOf.get(c.taskId);
+    if (ck) {
+      const name = mine ?? ownNameOf(cards.get(ck.task)!) ?? c.name;
+      const alike = (checkedBy.get(ck.task) ?? []).filter((x) => x.as === ck.as && ((k) => !!k && !neverStarted(k))(cards.get(x.id)));
+      const n = alike.findIndex((x) => x.id === c.taskId) + 1;
+      return { ...(name ? { name } : {}), role: { as: ck.as, of: ck.task, ...(n > 1 ? { n } : {}) } };
+    }
+    const name = ownNameOf(c);
+    return { ...(name ? { name } : {}), ...(roundOf(c) && !mine ? { role: { as: "round" as const, at: c.openedAt } } : {}) };
+  };
   const copy = (c: TaskCard): TaskCard => {
     const out = structuredClone(c);
     const m = markOf(c.persona, c.taskId);
@@ -524,6 +563,8 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
       out.mark = m;
       if (m.name && m.name !== c.title) (out.original = c.title), (out.title = m.name);
     }
+    delete out.name;
+    Object.assign(out, nameIn(c));
     if (out.from) {
       const f = cards.get(out.from.taskId);
       if (f) out.from.title = markOf(f.persona, f.taskId)?.name ?? f.title;
@@ -541,7 +582,27 @@ export function createRegistry(log: LogStore, clock: Clock = realClock, zone: ()
     return latest.get(taskId);
   };
 
+  const underWay = (c: TaskCard) => !c.imported && !neverStarted(c) && (isActive(c.attention) || pinnedOf(c.taskId) || goingOf(c.taskId));
+
   return {
+    toName() {
+      const out = new Map<string, { taskId: string; title: string; persona: string }>();
+      for (const c of cards.values()) {
+        if (!underWay(c)) continue;
+        const ck = checksOf.get(c.taskId);
+        const x = ck ? cards.get(ck.task)! : c;
+        if (!ownNameOf(x) && x.title.trim()) out.set(x.taskId, { taskId: x.taskId, title: x.title, persona: x.persona });
+      }
+      return [...out.values()];
+    },
+    namesNow(not) {
+      const out = new Set<string>();
+      for (const c of cards.values()) {
+        const name = c.taskId !== not && underWay(c) ? nameIn(c).name : undefined;
+        if (name) out.add(name);
+      }
+      return [...out];
+    },
     get: (id) => {
       const c = cards.get(id);
       return c && copy(c);

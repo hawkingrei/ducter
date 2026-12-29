@@ -7,6 +7,7 @@ import { rowLines, signStill, signOf, type RowFact, type RowSays, type RowSign }
 import { Outcome } from "./onhand-brief.tsx";
 import { latestOf } from "./onhand.tsx";
 import { PartnerMark } from "./partners.tsx";
+import { RoleWord } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { RepeatGlyph } from "./past.tsx";
 import type { Task } from "./store.ts";
@@ -81,6 +82,7 @@ export function RowBody({ s, task, rest, more }: { s: RowSays; task: Task; rest?
       <span class="tr-tx">
         <span class="tr-1">
           <span class="t">{shortTitle(s.title)}</span>
+          <RoleWord word={s.role} />
           {s.partner && <PartnerMark persona={s.partner} />}
           {s.time && <span class={`tm${s.mark === "needs" ? " needs" : ""}`}>{s.time}</span>}
         </span>

@@ -8,6 +8,7 @@ import { A } from "./app.ts";
 import { BackGlyph, Facts, IconBtn, NavBtn, PlusMark } from "./controls.tsx";
 import { spoken, when } from "./format.ts";
 import { LANE, title } from "./store.ts";
+import { nameWords } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { Avatar, Places, stateSentenceOf } from "./views.tsx";
 import { useCanFill, useFill } from "./wide.ts";
@@ -132,11 +133,11 @@ export function forecast(now = Date.now()): Coming[] {
   };
   for (const task of b.lanes[LANE.needs]!) {
     const d = A.S.pendingDecision(task.id);
-    if (d && d.reversible && d.defaultOption === "go" && settlesByDefault(d)) add(d.defaultAt, shortTitle(title(task)));
+    if (d && d.reversible && d.defaultOption === "go" && settlesByDefault(d)) add(d.defaultAt, shortTitle(nameWords(task)));
   }
   for (const task of b.lanes[LANE.waiting]!) {
     const w = A.S.waiterFor(task.id);
-    if (w) add(w.until || w.at, shortTitle(title(task)));
+    if (w) add(w.until || w.at, shortTitle(nameWords(task)));
   }
   for (const w of A.S.armedWaiters().filter((w) => !w.taskId)) add(w.at, w.reason);
   if (items.length < 2) return [];

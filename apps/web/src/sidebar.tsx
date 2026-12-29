@@ -13,6 +13,7 @@ import { isGoing, StandItems } from "./going.tsx";
 import { Btn, Chev, CrossMark, Field, FindOpener, IconBtn, MoreButton, OnHandMark, PlusMark, SidebarHead, SidebarPlace, SidebarRow, SidebarSub } from "./controls.tsx";
 import { Menu, MenuHead, MenuItem, MenuSep } from "./menu.tsx";
 import { attention, finished, title, type Task } from "./store.ts";
+import { nameOf, nameWords } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { AutoPlaceMark, K, KeepMark, keepBeatWords, openKeep, prefetchKeep, runOf, runWords } from "./keep.tsx";
 import { atHandCount, COMPUTERS, doorItems, goAllTasks, L, lensGroups, lensName, lensOf, ongoingCount, onTheWay, OTHER, projectStart, prTrouble, readLens, setLens, waitsForYou, wayCount, soon } from "./onhand.tsx";
@@ -140,10 +141,10 @@ A.taskOrder = () => sidebarOrder();
 
 /** A row's title, right-hand words and second line. A task's are rowSays' (D1152): a second line only for
  *  what asks or why it stopped. */
-export function rowWords(it: SbItem): { title: string; full: string; right: string; second: string; tone?: "needs" | "failed"; partner?: string } {
+export function rowWords(it: SbItem): { title: string; full: string; right: string; second: string; role?: string; tone?: "needs" | "failed"; partner?: string } {
   if (it.task) {
     const s = rowSays(it.task, { room: "sidebar" });
-    return { title: shortTitle(s.title), full: rowTip(s), right: s.time, second: s.sentence, tone: s.ink === "needs" || s.ink === "failed" ? s.ink : undefined, partner: s.partner };
+    return { title: shortTitle(s.title), role: s.role, full: rowTip(s), right: s.time, second: s.sentence, tone: s.ink === "needs" || s.ink === "failed" ? s.ink : undefined, partner: s.partner };
   }
   if (it.keep) {
     const k = it.keep;
@@ -378,7 +379,7 @@ export function sidebarKey(e: KeyboardEvent) {
   }
   if (cur?.task && e.shiftKey && !e.altKey && e.code === "KeyG") {
     e.preventDefault();
-    if (!groupOfTask(cur.task.id)) newGroup([cur.task.id], shortTitle(title(cur.task)));
+    if (!groupOfTask(cur.task.id)) newGroup([cur.task.id], shortTitle(nameOf(cur.task)));
     return;
   }
   const inSb = !!(document.activeElement as HTMLElement | null)?.closest?.(".sb");
@@ -527,7 +528,7 @@ function dropAt(d: Drag, s: Slot) {
       if (g !== groupOfTask(it.task.id)) A.send({ t: "task_group", op: "add", groupId: g, taskIds: [it.task.id] });
       return;
     }
-    return newGroup([s.it.task.id, it.task.id], shortTitle(title(s.it.task)));
+    return newGroup([s.it.task.id, it.task.id], shortTitle(nameOf(s.it.task)));
   }
   if (s.part === "inprogress" || s.part === "needs") return; // its order is when each was opened
   if (s.part === it.part) return reorder(d, s);
@@ -574,7 +575,7 @@ function RowMenu({ it, close }: { it: SbItem; close: () => void }) {
           <StandItems task={it.task} close={close} pin={false} />
           <MenuSep />
           <MenuHead>{t("sidebar.group.put")}</MenuHead>
-          <MenuItem keys="⇧G" onClick={go(() => newGroup([it.task!.id], shortTitle(title(it.task!))))}>
+          <MenuItem keys="⇧G" onClick={go(() => newGroup([it.task!.id], shortTitle(nameOf(it.task!))))}>
             {t("sidebar.group.new")}
           </MenuItem>
           {groups
@@ -586,7 +587,7 @@ function RowMenu({ it, close }: { it: SbItem; close: () => void }) {
             ))}
           {inG && <MenuItem onClick={go(() => takeOut(it.task!.id))}>{t("focus.out")}</MenuItem>}
           <MenuSep />
-          <MenuItem onClick={go(() => ((SB.taskName = it.task!.id), (SB.taskNameDraft = title(it.task!)), A.changed()))}>{t("sidebar.task.rename")}</MenuItem>
+          <MenuItem onClick={go(() => ((SB.taskName = it.task!.id), (SB.taskNameDraft = nameOf(it.task!)), A.changed()))}>{t("sidebar.task.rename")}</MenuItem>
           {/* D966: 放下 / Put down from any state it still runs or waits in; the toast undoes it. */}
           {!finished(it.task) && !["dropped", "superseded", "done"].includes(attention(it.task)) && (
             <>
@@ -765,11 +766,11 @@ function Row({ it, on, nth }: { it: SbItem; on: boolean; /** Its place among the
     return (
       <SbInline
         label={t("sidebar.task.rename")}
-        placeholder={shortTitle(title(x))}
+        placeholder={shortTitle(nameOf(x))}
         value={SB.taskNameDraft}
         maxLength={120}
         onInput={(v) => (SB.taskNameDraft = v)}
-        keep={(s) => s !== title(x) && A.send({ t: "past_mark", taskId: x.id, patch: { name: s } })}
+        keep={(s) => s !== nameOf(x) && A.send({ t: "past_mark", taskId: x.id, patch: { name: s } })}
         close={() => ((SB.taskName = ""), (SB.taskNameDraft = ""))}
       />
     );
@@ -779,16 +780,17 @@ function Row({ it, on, nth }: { it: SbItem; on: boolean; /** Its place among the
   const drop = d?.on && s && !s.head && s.key === key && d.key !== key ? (s.it?.keep || d.it.keep ? "no" : onto(d, s) && (it.task || it.group) && d.it.task ? "ring" : "") : "";
   const faded = it.done || (!!it.keep && it.keep.life !== "on");
   const href = it.task ? routeHash({ name: "task", id: it.task.id, full: true }) : it.keep ? `#keep=${encodeURIComponent(it.keep.id)}` : undefined;
-  const label = [w.title, w.right, w.second].filter(Boolean).join(t("sidebar.join"));
+  const label = [w.title, w.role, w.right, w.second].filter(Boolean).join(t("sidebar.join"));
   const style = d?.on && !d.over && d.key === key ? { transform: `translateY(${d.dy}px)` } : undefined;
   const nthKeys = nth ? keyHint(`⌃${nth}`) : "";
   return (
-    <div class={`sb-slot${it.sub ? " sub" : ""}${it.group ? " group" : ""}`} data-part={it.part} style={style} onPointerEnter={it.keep ? () => prefetchKeep(it.keep!.id) : undefined}>
+    <div class={`sb-slot${it.sub ? " sub" : ""}${it.under ? " under" : ""}${it.group ? " group" : ""}`} data-part={it.part} style={style} onPointerEnter={it.keep ? () => prefetchKeep(it.keep!.id) : undefined}>
       <SidebarRow
         id={key}
         href={href}
         mark={<ItemMark it={it} />}
         title={w.title}
+        role={w.role}
         full={nthKeys ? `${w.full} (${nthKeys})` : w.full}
         right={it.group ? nthKeys : w.right}
         who={w.partner ? <PartnerMark persona={w.partner} /> : undefined}
@@ -849,7 +851,7 @@ function Filed({ g }: { g: TaskGroupView }) {
   const who = A.nameOf(g.persona);
   return (
     <p class="sb-filed">
-      <span>{t("sidebar.filed", who, shortTitle(title(x)))}</span>
+      <span>{t("sidebar.filed", who, shortTitle(nameWords(x)))}</span>
       <Btn kind="text" size="sm" label={t("sidebar.undo")} onClick={() => A.send({ t: "task_group", op: "remove", groupId: g.id, member: f.taskId })} />
     </p>
   );

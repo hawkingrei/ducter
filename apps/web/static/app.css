@@ -30515,7 +30515,8 @@ button.sb-name:hover {
   font-size: var(--sm);
 }
 /* Where no sidebar stands: what is pinned as one row, 全部 / All first, each a full touch tall. */
-.pin-tabs .ftab { flex: none; max-width: 148px; }
+/* Wide enough for a whole name (D-PENDING-NAME: 8 Han characters, 18 letters) after its mark. */
+.pin-tabs .ftab { flex: none; max-width: 172px; }
 /* What is under the row starts clear of its line. */
 .pin-tabs + main.scroll { padding-top: 10px; }
 .pin-tabs + main.task-page { padding-top: 16px; }
@@ -30526,8 +30527,8 @@ button.sb-name:hover {
 .pin-tabs .ftab.all:not(.on) { background: var(--bg); border-radius: 0; }
 .pin-tabs .ftab.on .ftab-b { padding-right: 12px; }
 @media (max-width: 999px), (pointer: coarse) {
-  .ftab { flex: none; height: 44px; min-height: 44px; max-width: 148px; }
-  .pin-tabs .ftab.on { max-width: 172px; }
+  .ftab { flex: none; height: 44px; min-height: 44px; max-width: 172px; }
+  .pin-tabs .ftab.on { max-width: 196px; }
   .pin-tabs { padding: 0 4px 0 12px; }
   /* D1132: a pinned group's tabs stand together in the one row of everything pinned. */
 }
@@ -30748,6 +30749,18 @@ button.sb-name:hover {
 .tr-1 .t:has(+ .partner-mark) { flex: 0 1 auto; }
 .tr-1 .partner-mark { flex: none; align-self: center; margin-left: calc(var(--s2) - var(--s4)); }
 .tr-1 .partner-mark + .tm { margin-left: auto; }
+/* D-PENDING-NAME: what a task is to the work it is named by (复审, 实测): beside the name, small, never cut. */
+.t-role { flex: none; font-size: var(--xs); font-weight: 500; line-height: var(--line-1); color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tr-1 .t:has(+ .t-role), .lrow .c-title .t:has(+ .t-role) { flex: 0 1 auto; }
+.tr-1 .t-role { margin-left: calc(var(--s2) - var(--s4)); }
+.tr-1 .t-role + .tm { margin-left: auto; }
+.sb-l1 .sb-t:has(+ .t-role) { flex: 0 1 auto; }
+.sb-l1 .t-role, .ftab-b .t-role { line-height: 1.45; }
+/* The ⋯ comes over the word, as over a time: a name and its word may need the whole line. */
+.sb-row:hover .t-role, .sb-row:has(.sb-more [aria-expanded="true"]) .t-role { visibility: hidden; }
+@media (hover: none) { .sb-row:hover .t-role { visibility: visible; } }
+/* It stands under that work, stepped in. */
+.sb-slot.under .sb-main { padding-left: 24px; }
 .tr-1 .tm {
   flex: none;
   font-size: var(--xs);

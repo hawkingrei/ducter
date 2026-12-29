@@ -451,6 +451,60 @@ same `sidebar.json`, words and order as the Mac; what is only the browser's:
 - *An ask's row* (`answersInRow`): every field of a decision is placed as "row" or "read" (`ASK_FIELDS` in `open-asks.ts`), and a new one does not typecheck until it is. 「n 个都按默认」 /
   Go on all n defaults counts and answers the same set, in the conversation too. A written reply's row opens on its draft.
 
+### A name for every task (D-PENDING-NAME)
+
+*Who:* the developer with fourteen tasks under way, half of them reviews of the other half; the consumer with a trip, a
+letter and a doctor's visit; the fresh user, who meets a short line and learns nothing. *Felt before (the author,
+2026-12-29):* every row starts the same and is cut before it says which one it is. *Felt after:* one glance.
+
+**Two texts, two jobs.** The **title** is one whole line that says the work; it stays where there is room: the opened
+task, its card, notifications, Past tasks. The **name** is what lists show: the thing first, nothing the other rows also
+say, 8 Han characters or 18 letters asked for and 20 columns at most, because that is what the narrowest row holds whole
+(measured: 124 to 133 points beside a time in the sidebar at 1000, 132 on a phone at 320). A list never shows both.
+
+| The task | Its name | Its word |
+|---|---|---|
+| the person renamed it | theirs; nothing ever replaces it | as below |
+| it reviews or tests another task's work (`task_open.checks`) | that work's, following every rename | **复审 / Review**, **实测 / Test**; from the second on **复审 2** |
+| one round of an Auto | the Auto's | **9:00 那轮 / 9:00 round**, another day by its date |
+| the partner opened it | `task_open`'s `name`, changed with `task_retitle` | |
+| any other door, or a task from before | one cheap call over all that have none (`task-names.ts`) | |
+| none yet, or none that can be kept | the title | |
+
+- **The word is a recorded fact.** Whoever opens a review says which task's work it is about; code checks that the task
+  exists. Nothing is read from a title, a branch or a pull request's comments, so a review opened before this has a name
+  of its own and no word. A review of a review is of the same work.
+- **A review stands right under its work**, stepped in, in the sidebar's 进行中, groups, projects and 最近, and next to it in
+  All tasks' 进行中, when both are there and the same Auto (or the person) carries both. Pinned rows stay in the person's order.
+- **In the sidebar the word takes the time's place:** two short words fit beside a name, not three.
+- **Code only guards** (`protocol/task-name.ts`): not empty, not cut, not too wide, no Han characters for a title that has
+  none, and never the same as another under way: such a name is dropped and core asks once more with every name in sight (only if
+  that answer repeats one too is it numbered). What
+  a name means is the model's.
+- **Core's call** looks when a task opens or is taken up again, at a start and at a pin, 1.5 s later so tasks opened together go
+  together; only for what is under way, pinned or still going, and for the work a review among them is about; once per
+  task while the home runs. If it fails the title stands.
+- **It is found by both.** ⌘K, Find and @ look in the name and the title; ⌘K's row says the title under the name.
+- `task_named` is an event of its own and does not count as the task moving. `TaskCard.title` is what it was, so an older app
+  shows the title.
+
+**Tested** (`packages/core/eval/names`, made-up tasks, haiku writes and haiku reads, a list cut at the width the sidebar has):
+the reader is told which task a person wants and says the row, and every row it could be.
+
+| The list | Right, of 54 | Rows that seemed possible | Of the 14 reviews and tests, right |
+|---|---|---|---|
+| titles, 26 columns (a row with no time) | 50 | 1.57 | 12 |
+| titles, 20 columns (beside a time) | 43 | 2.33 | 7 |
+| names from core's one call | 54 | 1.39 | 14 |
+| names from `task_open`'s wording, what code refuses named by core's call | 54 | 1.31 | 14 |
+| five other wordings, alone | 48 to 52 | 1.54 to 1.78 | 11 to 13 |
+
+Two things decided the wording. A model naming one task sees only the others' names, so "not the product they share" left it in up to
+10 names of 40; two examples of a title and its name took it out and kept every name inside the width. And it twice gave a
+task another's name, which is why such a name is dropped and not numbered. Readers are models, one read per row and
+condition: a few rows' difference between two wordings is noise, titles against names is not.
+
+
 ### One row, one budget (D1152)
 
 *Who:* the developer with ten to thirty tasks, glancing for "what moved, what needs me"; the consumer with
@@ -467,7 +521,7 @@ empty circle in the List, "20:19" at the left and "back at 20:34" on the right.
 | | Holds | Never |
 |---|---|---|
 | **Mark** | one state, from one set of glyphs, the same in the sidebar, the Overview, the List and Focus | a second sign of the same state elsewhere in the row |
-| **Line 1** | the title, with all the room there is; one time on the right edge | a face (unless the row belongs to a partner other than the one the person is with), a chip, a holder, a word like Merged floated after the title |
+| **Line 1** | the name (D-PENDING-NAME; the whole title in the tooltip), with all the room there is, and after it the one word that says what the task is to the work it is named by (复审, 实测); one time on the right edge | a face (unless the row belongs to a partner other than the one the person is with), a chip, a holder, a word like Merged floated after the title |
 | **Line 2** | one sentence: what it is on, what it waits for, why it stopped, what came of it. One line; two only for what needs the person or stopped | "Waiting for:" with a colon and quotation marks: the mark says it waits. zh 等 {what}, en Waiting for {what}, no quotation marks |
 | **Facts** | at most **three**, on line 2's end where they fit, else on one line under it, in this order: the PR (one chip that says its state too, **#15773 Merged**), a count (**0 of 12 done**), the project or the computer when it is not the usual one | the group's own name again under its heading; a hand-off, "Try 2", jobs in the background, +/− lines, "A round every 45 minutes", By {agent} on {computer}: all in the opened task and in the row's tooltip |
 

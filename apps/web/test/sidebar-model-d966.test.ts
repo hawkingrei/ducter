@@ -131,3 +131,12 @@ test("the open one is never folded away among the finished", () => {
   expect(sbShown(p, false).rows).not.toContain(last);
   expect(sbShown(p, false, (r) => r === last).rows).toContain(last);
 });
+
+// D-PENDING-NAME: a review stands right under the work it is about, in the order they were opened; alone, or carried by
+// another, it keeps its place.
+test("a review or a test stands under its work, stepped in", () => {
+  const rev = (id: string, of: string, ago: number, more = {}) => ({ ...task(id, "working", ago), card: { ...task(id, "working", ago).card, role: { as: "review", of }, ...more } }) as unknown as Task;
+  const i = input({ tasks: [task("w1", "working", 50), task("w2", "working", 30), rev("r2", "w1", 10), rev("r1", "w1", 20), rev("lone", "gone", 5), rev("other", "w2", 1)], keeps: [{ id: "k5", title: "Mem release", run: "perItem", taskIds: [], items: [{ taskId: "other" }] }] as unknown as KeepSheet[] }, { pins: [], todos: [] });
+  const way = sidebarParts(i).find((p) => p.key === "inprogress")!;
+  expect(way.rows.map((r) => `${r.under ? "> " : ""}${r.id}`)).toEqual(["lone", "w2", "w1", "> r1", "> r2", "other"]);
+});

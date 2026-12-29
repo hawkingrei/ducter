@@ -18,6 +18,7 @@ import { openPrOf, refusalLine } from "./refusal.tsx";
 import { rhythm } from "./past.tsx";
 import { isNewResult } from "./seen.ts";
 import { attention, finished, harnessOf, leftStopped, placeOf, projectNameOf, reportOf, title, type Task } from "./store.ts";
+import { nameOf, roleWord, wholeTitle } from "./task-name.tsx";
 import { computerName, manyComputers } from "./where.ts";
 import { stateLabel } from "./views.tsx";
 import { waitCaption } from "./work.tsx";
@@ -50,7 +51,12 @@ export type RowFact = { kind: "pr" | "count" | "where"; words: string; pr?: stri
 
 export type RowSays = {
   mark: RowSign;
+  /** What lists call it (D-PENDING-NAME). */
   title: string;
+  /** What it is to that work: 复审 / Review. */
+  role?: string;
+  /** The whole title, for the tooltip. */
+  whole: string;
   time: string;
   sentence: string;
   ink: "" | "needs" | "failed" | "muted";
@@ -110,11 +116,13 @@ export function signStill(x: Task, now = Date.now()): boolean {
 /** Decides a task's row. */
 export function rowSays(x: Task, ctx: RowCtx, now = Date.now()): RowSays {
   const mark = signOf(x);
-  const s: RowSays = { mark, title: title(x) || t("task.unknown"), time: rowWhen(x, mark, now), ...rowSentence(x, mark, ctx.room), facts: [], left: [] };
+  const s: RowSays = { mark, title: nameOf(x) || t("task.unknown"), role: roleWord(x, now), whole: wholeTitle(x), time: rowWhen(x, mark, now), ...rowSentence(x, mark, ctx.room), facts: [], left: [] };
   if (s.mark === "done" && !s.ink) s.ink = "muted"; // what you have seen recedes
   if (ctx.room === "sidebar" || ctx.room === "phone") {
     // The mark says it waits; the title gets the room.
     if (mark === "waiting" || mark === "rounds") s.time = "";
+    // D-PENDING-NAME: two short words fit beside a name in the sidebar, not three.
+    if (ctx.room === "sidebar" && s.role) s.time = "";
     // The sidebar is for finding: a second line only for what asks or why it stopped.
     if (ctx.room === "sidebar" && mark !== "needs" && mark !== "failed") (s.sentence = ""), (s.ink = "");
   }
@@ -147,8 +155,8 @@ export function rowSays(x: Task, ctx: RowCtx, now = Date.now()): RowSays {
   return s;
 }
 
-/** The row's tooltip: the title, then what the row left out, each on its own line. */
-export const rowTip = (s: RowSays) => [s.title, ...s.left].join("\n");
+/** The row's tooltip: the whole title, then what the row left out, each on its own line. */
+export const rowTip = (s: Pick<RowSays, "whole" | "title" | "left">) => [s.whole || s.title, ...s.left].join("\n");
 
 /** The row's sentence is its PR's own state. */
 function prSaidAlready(x: Task, mark: RowSign): boolean {

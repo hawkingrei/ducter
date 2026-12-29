@@ -17,6 +17,7 @@ import { storyOf, switchList } from "./onhand.tsx";
 import { dateOf, Glyph, Marked, openPast } from "./past.tsx";
 import { askSteps, forgetSteps, PV, startRedo } from "./past-preview.tsx";
 import { attention, placeOf, projectGroupOf, projectNameOf, projectOf, reportOf, title, type Task } from "./store.ts";
+import { nameOf, nameWords, wholeTitle } from "./task-name.tsx";
 import { shortTitle } from "./transcript.tsx";
 import { stateLabel } from "./views.tsx";
 import { computerName, manyComputers } from "./where.ts";
@@ -123,10 +124,11 @@ function liveRow(x: Task): TaskRow {
   return {
     k: "task",
     id: x.id,
-    title: shortTitle(title(x)),
+    title: shortTitle(nameWords(x)),
     harness: x.card?.harness ?? x.open?.harness ?? "",
     facts: [projectNameOf(x) || (p.kind === "repo" ? p.repoPath.split("/").pop() : ""), p.kind === "repo" && p.branch ? <span class="k-mono">{p.branch}</span> : undefined, manyComputers() && dev ? computerName(dev) : undefined],
     state: { word: stateLabel(a), ...(a === "needs_you" ? { tone: "needs" } : a === "failed" ? { tone: "failed" } : {}) },
+    ...(wholeTitle(x) !== nameOf(x) ? { line: shortTitle(wholeTitle(x)) } : {}),
     done: !ACTIVE.has(a),
     place: p,
     item: () => itemOfTask(x),

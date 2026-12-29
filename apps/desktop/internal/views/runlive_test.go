@@ -59,7 +59,7 @@ func TestAutoRoundLiveState(t *testing.T) {
 	app, tt := runLiveTasks(t, 1400, false, i18n.ZH, &protocol.KeepItemRun{State: "moving", Now: runLiveNow, At: runAt(4 * time.Minute)})
 	sbSettle(tt)
 	k := app.keepSheetByID("k5")
-	_, right, second, _ := app.sbRowWords(sbItem{keep: k})
+	_, _, right, second, _ := app.sbRowWords(sbItem{keep: k})
 	if right != "正在做" || second != runLiveNow {
 		t.Fatalf("the Auto's row says %q / %q", right, second)
 	}
@@ -69,7 +69,7 @@ func TestAutoRoundLiveState(t *testing.T) {
 
 	app, tt = runLiveTasks(t, 1400, false, i18n.ZH, &protocol.KeepItemRun{State: "away", Computer: "Macbook Pro M3", Now: runLiveNow, At: runAt(20 * time.Minute)})
 	sbSettle(tt)
-	_, right, _, _ = app.sbRowWords(sbItem{keep: app.keepSheetByID("k5")})
+	_, _, right, _, _ = app.sbRowWords(sbItem{keep: app.keepSheetByID("k5")})
 	if right != "这一轮没响应" {
 		t.Fatalf("an away computer reads %q", right)
 	}
@@ -85,7 +85,7 @@ func TestAutoRoundLiveState(t *testing.T) {
 	app, _ = runLiveTasks(t, 1400, false, i18n.ZH, &protocol.KeepItemRun{State: "moving", Now: runLiveNow})
 	k = app.keepSheetByID("k5")
 	k.Asks = 1
-	if _, _, second, _ := app.sbRowWords(sbItem{keep: k}); !strings.Contains(second, "1") {
+	if _, _, _, second, _ := app.sbRowWords(sbItem{keep: k}); !strings.Contains(second, "1") {
 		t.Fatalf("an ask is the row's line: %q", second)
 	}
 }

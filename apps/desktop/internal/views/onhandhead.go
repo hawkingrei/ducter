@@ -312,7 +312,7 @@ func (a *App) taskCard(c *ui.Context, task *store.Task, w float32) {
 	}
 	lineH := t.MD * 1.4
 	card := ui.Row(c).Width(w).Gap(rowGap).Padding(padY, rowPad, padY, rowPad).AlignItems(ui.Start).
-		Cursor(ui.CursorPointer).Role(ui.RoleLink).Label(task.Title()).Focusable().Tooltip(s.tip())
+		Cursor(ui.CursorPointer).Role(ui.RoleLink).Label(a.spokenName(task)).Focusable().Tooltip(s.tip())
 	if !a.oh.rowFirst {
 		card.BorderWidth(1, 0, 0, 0).BorderColor(t.LineSoft)
 	}
@@ -395,6 +395,7 @@ func (a *App) taskCard(c *ui.Context, task *store.Task, w float32) {
 					ink = t.InkSoft // what you have seen recedes, never greyed
 				}
 				uiText(c.Key("title"), keepWords(autospace(s.title))).FontSize(t.MD).FontWeight(600).LineHeight(1.4).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
+				a.roleText(c, s.role)
 				if s.partner != "" { // D312: only another partner's
 					a.partnerMark(c, "c-"+task.ID, s.partner)
 				}

@@ -1994,6 +1994,8 @@ export function SidebarRow(p: {
   href?: string;
   mark: ComponentChildren;
   title: string;
+  /** The small word beside a task's name (D-PENDING-NAME). */
+  role?: string;
   full?: string;
   right?: string;
   /** Whose task it is, once there is more than one partner (D312's stone, before the right-hand words). */
@@ -2027,6 +2029,7 @@ export function SidebarRow(p: {
           <span class="sb-t" title={p.full ?? p.title}>
             {p.title}
           </span>
+          {p.role && <span class="t-role">{p.role}</span>}
           {p.who}
           {p.right && <span class="sb-r">{p.right}</span>}
         </span>

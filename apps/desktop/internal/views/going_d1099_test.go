@@ -340,7 +340,7 @@ func TestPinnedLongFinishedStaysOffTheBoard(t *testing.T) {
 	parts := app.sidebarParts(b)
 	var pinned []string
 	for _, r := range parts[0].rows {
-		title, _, _, _ := app.sbRowWords(r)
+		title, _, _, _, _ := app.sbRowWords(r)
 		pinned = append(pinned, title)
 		if r.task != nil && r.task.ID == "o1" && !r.done {
 			t.Error("the pinned finished task lost its state")

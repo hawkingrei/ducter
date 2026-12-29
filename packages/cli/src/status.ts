@@ -80,12 +80,12 @@ export function toMerge(c: TaskCard): boolean {
   return Boolean(r?.evidence?.some((e) => e.kind === "diff"));
 }
 
-/** The tasks a name picks: its id, else a case-insensitive part of its title. */
+/** The tasks a name picks: its id, else a case-insensitive part of its name or its title. */
 export function pickTask(cards: TaskCard[], name: string): TaskCard[] {
   const n = name.trim().toLowerCase();
   if (!n) return [];
   const byId = cards.filter((c) => c.taskId.toLowerCase() === n);
-  return byId.length ? byId : cards.filter((c) => c.title.toLowerCase().includes(n));
+  return byId.length ? byId : cards.filter((c) => `${c.name ?? ""}\n${c.title}`.toLowerCase().includes(n));
 }
 
 type ActionResult = { ok: boolean; message?: string; ref?: string; confirm?: { count: number; files: string[] } };

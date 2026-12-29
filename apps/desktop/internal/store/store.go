@@ -296,6 +296,22 @@ func (t *Task) Title() string {
 	return ""
 }
 
+// Name is what lists call it (D-PENDING-NAME): the person's own name, else the one it was given, else its title.
+func (t *Task) Name() string {
+	if t = t.known(); t.Card != nil && (t.Card.Mark == nil || t.Card.Mark.Name == "") && t.Card.Name != "" {
+		return t.Card.Name
+	}
+	return t.Title()
+}
+
+// WholeTitle is the whole line that says the work: under a name of the person's, the title it had.
+func (t *Task) WholeTitle() string {
+	if t = t.known(); t.Card != nil && t.Card.Original != "" {
+		return t.Card.Original
+	}
+	return t.Title()
+}
+
 // Attention is the task's live attention state. D661 (private research, 2026-11-27 §3.3): when the card
 // carries core's one derived state, that is the answer, unless a newer live task_state has
 // already moved past the card; the old lookup is the fallback for a home without it.

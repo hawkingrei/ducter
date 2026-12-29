@@ -93,6 +93,7 @@ type sbItem struct {
 	part  string              // the part it stands in
 	done  bool                // finished: it recedes after the open rows
 	sub   bool                // a pinned group's own task or to-do, under its row, one step in (D1154)
+	under bool                // it reviews or tests the work in the row above, one step in (D-PENDING-NAME)
 	in    *protocol.TaskGroup // and that group
 	nth   int                 // its place among the pinned, from 1: ⌃1…⌃9 (0 none)
 	at    time.Time
@@ -342,10 +343,10 @@ func (a *App) sidebarParts(b store.Board) []sbPart {
 		switch k {
 		case "pinned":
 		case "inprogress":
-			p.rows = a.wayRows(p.rows)
+			p.rows = a.standUnder(a.wayRows(p.rows))
 			p.n = len(p.rows)
 		default:
-			p.rows = sbOrder(p.rows, sv.Order[k])
+			p.rows = a.standUnder(sbOrder(p.rows, sv.Order[k]))
 		}
 		mine := p.group != nil && p.group.By == "you" && !used[k] // pinned, its one row is in 置顶
 		if len(p.rows) == 0 && !mine {
@@ -1068,12 +1069,13 @@ func (a *App) groupBoard(b store.Board, id string) store.Board {
 }
 
 // sbRowWords is a row's title, its right-hand words, its second line and that line's ink.
-func (a *App) sbRowWords(it sbItem) (title, right, second string, ink ui.Color) {
+func (a *App) sbRowWords(it sbItem) (title, role, right, second string, ink ui.Color) {
 	t := a.T
 	ink = t.InkMuted
 	switch {
 	case it.task != nil:
 		s := a.rowSays(it.task, rowCtx{room: roomSidebar, partner: a.shownPartnerID()})
+		role = s.role
 		title, right, second = keepWords(autospace(shortTitle(s.title))), s.time, s.sentence
 		if s.tone == "needs" {
 			ink = t.NeedsYou.Ink
@@ -1125,7 +1127,7 @@ func (a *App) sidebarRow(c *ui.Context, it sbItem) {
 	if a.groupNaming(c, it.group) {
 		return
 	}
-	title, right, second, ink := a.sbRowWords(it)
+	title, says, right, second, ink := a.sbRowWords(it)
 	opened := a.oh.sb.raised == key
 	if it.todo != nil && a.oh.sb.todoEdit == it.todo.ID {
 		td := it.todo
@@ -1138,8 +1140,8 @@ func (a *App) sidebarRow(c *ui.Context, it sbItem) {
 	}
 	if it.task != nil && a.oh.sb.rename == it.task.ID {
 		x := it.task
-		a.sbInline(c, "task-name:"+x.ID, a.L.T("sidebar.task.rename"), &a.oh.sb.nameDraft, shortTitle(x.Title()), func(text string) {
-			if text != x.Title() {
+		a.sbInline(c, "task-name:"+x.ID, a.L.T("sidebar.task.rename"), &a.oh.sb.nameDraft, shortTitle(x.Name()), func(text string) {
+			if text != x.Name() {
 				n := text
 				a.send(protocol.PastMarkReq{T: "past_mark", TaskID: x.ID, Patch: protocol.PastMarkPatch{Name: &n}})
 			}
@@ -1148,8 +1150,8 @@ func (a *App) sidebarRow(c *ui.Context, it sbItem) {
 	}
 	role := ui.RoleLink
 	row := ui.Row(c.Key("row:"+key)).Gap(t.S2+2).Padding(t.S2-1, t.S3, t.S2-1, t.S2+2).Radius(t.RadiusMD).AlignItems(ui.Start).
-		Cursor(ui.CursorPointer).Role(role).Label(strings.ReplaceAll(spoken(a.L, title, right, second), "\u2060", "")).Focusable()
-	if it.sub {
+		Cursor(ui.CursorPointer).Role(role).Label(strings.ReplaceAll(spoken(a.L, title, says, right, second), "\u2060", "")).Focusable()
+	if it.sub || it.under {
 		row.Padding(t.S2-1, t.S3, t.S2-1, t.S5)
 	}
 	d := &a.oh.sb.drag
@@ -1188,7 +1190,10 @@ func (a *App) sidebarRow(c *ui.Context, it sbItem) {
 		})
 		ui.Column(c.Key("tx")).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Row(c.Key("l1")).Gap(t.S2).AlignItems(ui.Center).MinWidth(0).Children(func() {
-				ti := uiText(c.Key("t"), title).FontSize(t.SM).FontWeight(500).LineHeight(1.45).TextColor(t.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				ti := uiText(c.Key("t"), title).FontSize(t.SM).FontWeight(500).LineHeight(1.45).TextColor(t.Ink).SingleLine().Shrink(1).MinWidth(0)
+				if says == "" {
+					ti.Grow(1)
+				}
 				if it.task != nil {
 					ti.Tooltip(a.rowSays(it.task, rowCtx{room: roomSidebar, partner: a.shownPartnerID()}).tip())
 				} else {
@@ -1203,12 +1208,22 @@ func (a *App) sidebarRow(c *ui.Context, it sbItem) {
 				if it.todo != nil && it.done {
 					ti.TextColor(t.InkMuted)
 				}
+				word := a.roleText(c, says)
 				// The right end is one slot (D1122): at rest the time on the row's text edge; under the
 				// pointer or the keyboard, or on the row that is open, the ⋯ (D1023) takes its place, as
 				// the web's row does. The slot keeps its width, so nothing comes, goes or moves (D529).
 				// A clicked row that is not open keeps the focus, not the ⋯.
 				more := row.Hovered() || opened || row.FocusVisible() || (row.FocusWithin() && !row.Focused()) || a.sbMenuOpen("r:"+key)
-				ui.Row(c.Key("re")).MinWidth(20).Height(lineH).AlignItems(ui.Center).Justify(ui.End).Shrink(0).Children(func() {
+				re := ui.Row(c.Key("re")).MinWidth(20).Height(lineH).AlignItems(ui.Center).Justify(ui.End).Shrink(0)
+				if says != "" && opened {
+					re.Grow(1) // the name takes its own width, its word right after it
+				} else if says != "" {
+					re.Absolute().Right(0).Top(0) // a name and its word may need the whole line: the ⋯ comes over the word, as over a time
+					if more {
+						word.Opacity(0)
+					}
+				}
+				re.Children(func() {
 					if right != "" {
 						r := uiText(c.Key("r"), right).FontSize(t.XS).TextColor(t.InkMuted).FontFeatures("tnum").SingleLine().Shrink(0)
 						if more {
@@ -1306,7 +1321,7 @@ func (a *App) rowMenu(c *ui.Context, m *ui.Menu, it sbItem) {
 		in := a.groupOfTask(x.ID)
 		m.Submenu(a.L.T("sidebar.group.put"), func(sm *ui.Menu) {
 			if sm.Item(a.L.T("sidebar.group.new")).Shortcut(ui.Shift, ui.KeyG).Chosen() {
-				a.newGroup([]string{x.ID}, shortTitle(x.Title()))
+				a.newGroup([]string{x.ID}, shortTitle(x.Name()))
 			}
 			if a.S.OnHand != nil {
 				for _, g := range a.S.OnHand.Groups {
@@ -1323,7 +1338,7 @@ func (a *App) rowMenu(c *ui.Context, m *ui.Menu, it sbItem) {
 			a.groupSend(protocol.TaskGroupFrame{Op: "remove", GroupID: in, Member: x.ID})
 		}
 		if m.Item(a.L.T("sidebar.task.rename")).Chosen() {
-			a.oh.sb.rename, a.oh.sb.nameDraft = x.ID, x.Title()
+			a.oh.sb.rename, a.oh.sb.nameDraft = x.ID, x.Name()
 		}
 		// D1023: a task still at work can be cancelled from its row; 撤销 comes with it (issue #293).
 		if !finished(x) && x.Attention() != protocol.Dropped && m.Item(a.L.T("task.action.drop")).Danger().Chosen() {
@@ -1671,7 +1686,7 @@ func (a *App) sbDropAt(c *ui.Context, s sbSlot) {
 			}
 			return
 		}
-		a.newGroup([]string{s.item.task.ID, it.task.ID}, shortTitle(s.item.task.Title()))
+		a.newGroup([]string{s.item.task.ID, it.task.ID}, shortTitle(s.item.task.Name()))
 	case s.part == "inprogress":
 		// its order is when each was opened: a row or a to-do let go here springs back
 	case s.part == it.part && s.part != "":
@@ -1746,7 +1761,7 @@ func (a *App) sidebarKeys(c *ui.Context, parts []sbPart) {
 		a.pin(c, cur.ref, !a.sidebarView().Pinned(cur.ref.Kind, cur.ref.ID))
 	case ok && cur.task != nil && c.Shortcut(ui.Shift, ui.KeyG):
 		if a.groupOfTask(cur.task.ID) == "" {
-			a.newGroup([]string{cur.task.ID}, shortTitle(cur.task.Title()))
+			a.newGroup([]string{cur.task.ID}, shortTitle(cur.task.Name()))
 		}
 	case ok && c.Shortcut(ui.Alt, ui.KeyUp):
 		a.sbStep(parts, cur, -1)

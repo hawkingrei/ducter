@@ -61,7 +61,9 @@ type rowFact struct {
 // rowSays is all a row says.
 type rowSays struct {
 	mark     rowSign
-	title    string
+	title    string // what lists call it (D-PENDING-NAME)
+	role     string // what it is to that work: 复审 / Review
+	whole    string // the whole title, for the tooltip
 	time     string
 	sentence string
 	tone     string // "needs", "failed", "muted" (seen, or the report's own words) or ""
@@ -121,7 +123,7 @@ func (a *App) signOf(task *store.Task) rowSign {
 
 // rowSays decides a task's row.
 func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
-	s := rowSays{mark: a.signOf(task), title: task.Title()}
+	s := rowSays{mark: a.signOf(task), title: task.Name(), role: a.roleWord(task), whole: task.WholeTitle()}
 	s.sentence, s.tone = a.rowSentence(task, s.mark, in.room)
 	if s.mark == signDone && s.tone == "" {
 		s.tone = "muted" // what you have seen recedes
@@ -133,7 +135,7 @@ func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
 		if s.mark != signNeeds && s.mark != signFailed {
 			s.sentence, s.tone = "", ""
 		}
-		if s.mark == signWaiting || s.mark == signRounds {
+		if s.mark == signWaiting || s.mark == signRounds || s.role != "" { // two short words fit beside a name, not three
 			s.time = ""
 		}
 	}
@@ -179,12 +181,12 @@ func (a *App) rowSays(task *store.Task, in rowCtx) rowSays {
 	return s
 }
 
-// tip is the row's tooltip: the title, then what the row left out, each on its own line.
+// tip is the row's tooltip: the whole title, then what the row left out, each on its own line.
 func (s rowSays) tip() string {
-	if len(s.left) == 0 {
+	if len(s.left) == 0 && s.whole == s.title {
 		return longTitleTip(s.title) // a short title alone would only repeat itself
 	}
-	return strings.Join(append([]string{s.title}, s.left...), "\n")
+	return strings.Join(append([]string{s.whole}, s.left...), "\n")
 }
 
 // peekWords are all its facts but the PR (the peek draws that chip by itself).

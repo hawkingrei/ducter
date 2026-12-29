@@ -147,3 +147,30 @@ describe("D1152: the List", () => {
     expect(listShape(tasks, 640)).toMatchObject({ line: false, header: false });
   });
 });
+
+// D-PENDING-NAME: the name in the title's place, one small word after it, the whole title in the tooltip.
+describe("what lists call a task", () => {
+  const put = (over: Over) => {
+    A.receive({ t: "on_hand", onHand: { ...A.S.onHand!, tasks: [card("w", { title: "Fix the draft another device overwrites", name: "Draft overwrite", ...over })] } } as never);
+    return row("w", { room: "sidebar" });
+  };
+  test("its name, with the whole title one hover away", () => {
+    const s = put({});
+    expect([s.title, s.role]).toEqual(["Draft overwrite", ""]);
+    expect(rowTip(s).split("\n")[0]).toBe("Fix the draft another device overwrites");
+    expect(row("w").title).toBe("Draft overwrite");
+  });
+  test("a review: the word takes the time's place in the sidebar, and stands beside it elsewhere", () => {
+    expect(put({ role: { as: "review", of: "x" } })).toMatchObject({ title: "Draft overwrite", role: "Review", time: "" });
+    expect(row("w").time).not.toBe("");
+    expect(put({ role: { as: "review", of: "x", n: 2 } }).role).toBe("Review 2");
+    expect(put({ role: { as: "round", at: iso(-60 * MIN) } }).role).toBe("11:00 round");
+  });
+  test("the person's own name wins, and the title it had is still said", () => {
+    const s = put({ title: "Mine", original: "Fix the draft another device overwrites", mark: { name: "Mine" } });
+    expect([s.title, s.whole]).toEqual(["Mine", "Fix the draft another device overwrites"]);
+  });
+  test("an older home sends no name: the title", () => {
+    expect(put({ name: undefined }).title).toBe("Fix the draft another device overwrites");
+  });
+});

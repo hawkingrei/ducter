@@ -11,6 +11,7 @@
 import type { PartnerInfo, PastItem, TaskCard } from "@ducter/protocol";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
+import { nameSaid } from "@ducter/protocol/src/task-name.ts";
 import { HARNESS_FACTS } from "@ducter/protocol/src/harness-facts.ts";
 import type { HarnessId } from "@ducter/protocol/src/harnesses.ts";
 import type { NativeEntry } from "@ducter/protocol/src/internal.ts";
@@ -20,6 +21,8 @@ import { carrySkills, labelOf, MENTION_ROWS, rank, type HeldRef, type MentionIte
 /** What the @ list and the resolver read. Every source optional: a home without one just lists less. */
 export interface MentionSources {
   persona: () => string;
+  /** The person's language, for the word beside a name. */
+  lang?: () => string;
   /** The live cards (every partner's: the list keeps this persona's). */
   tasks: () => TaskCard[];
   task: (id: string) => TaskCard | undefined;
@@ -383,8 +386,11 @@ export function createMentions(src: MentionSources): Mentions {
 
   const mine = (c: { persona?: string }) => !c.persona || c.persona === src.persona();
 
+  /** D-PENDING-NAME: what the lists call it, with what it is to that work: no two rows are the same words. */
+  const calledWhat = (c: TaskCard) => nameSaid(c, src.lang?.() ?? "en");
+
   function taskItem(c: TaskCard): MentionItem {
-    return { kind: "task", id: c.taskId, label: labelOf(c.title), sub: c.project || undefined, attention: c.attention };
+    return { kind: "task", id: c.taskId, label: labelOf(calledWhat(c)), sub: c.project || undefined, attention: c.attention };
   }
 
   return {
@@ -393,7 +399,7 @@ export function createMentions(src: MentionSources): Mentions {
         .tasks()
         .filter((c) => mine(c) && c.taskId !== taskId && c.attention !== "dropped")
         .sort((a, b) => Number(ACTIVE.has(b.attention)) - Number(ACTIVE.has(a.attention)) || b.updatedAt.localeCompare(a.updatedAt));
-      const tasks = rank(live, q, (c) => c.title, (c) => `${c.project} ${c.place.kind === "repo" ? (c.place.branch ?? "") : ""}`).map(taskItem);
+      const tasks = rank(live, q, (c) => calledWhat(c), (c) => `${c.title} ${c.project} ${c.place.kind === "repo" ? (c.place.branch ?? "") : ""}`).map(taskItem);
       // Earlier ones from the Past index, by what anyone said (only with words: the list starts with what's on hand).
       if (q.trim() && src.past)
         for (const p of src.past(q, MENTION_ROWS)) {
@@ -405,7 +411,7 @@ export function createMentions(src: MentionSources): Mentions {
       // PRs and issues Ducter knows: the ones its tasks opened or work on.
       const code: MentionItem[] = [];
       for (const c of src.tasks().filter(mine)) {
-        for (const pr of c.prs ?? []) if (!code.some((x) => x.id === pr.url)) code.push({ kind: "pr", id: pr.url, label: prLabel(pr.pr), sub: clip(c.title, 40), attention: pr.state });
+        for (const pr of c.prs ?? []) if (!code.some((x) => x.id === pr.url)) code.push({ kind: "pr", id: pr.url, label: prLabel(pr.pr), sub: clip(calledWhat(c), 40), attention: pr.state });
         if (c.source?.kind === "github" && c.source.url && !code.some((x) => x.id === c.source!.url))
           code.push({ kind: c.source.pr ? "pr" : "issue", id: c.source.url, label: labelOf(`${c.source.label} ${c.source.title}`), sub: c.source.where, ...(c.source.state ? { attention: c.source.state } : {}) });
       }

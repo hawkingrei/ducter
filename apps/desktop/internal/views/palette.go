@@ -566,12 +566,14 @@ func (a *App) palRowView(c *ui.Context, r palRow, q string, on bool, pick func()
 	switch r.kind {
 	case palTask:
 		x := r.task
-		title = x.Title()
+		title = a.nameWords(x)
 		att = x.Attention()
 		pl := x.Place()
 		parts = nonEmpty(x.Project(), pl.Branch)
 		if rep := x.Report(); rep != nil {
 			line = palLine(rep.Summary)
+		} else if whole := x.WholeTitle(); whole != x.Name() {
+			line = whole // under its name, the line that says the work
 		}
 		stateWord = a.stateLabel(att)
 		if stillGoing(x) {
