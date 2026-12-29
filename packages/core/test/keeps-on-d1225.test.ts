@@ -63,9 +63,9 @@ function boot(o: O = {}) {
   const copy = { look: async (): Promise<{ unpushed: number; dirty: number; head?: string } | undefined> => undefined };
   // As the real runner does: what is sent is a line in the task, and starts its turn.
   core.setRunner({
-    async send(taskId: string, text: string, _mode?: string, from = "partner") {
+    async send(taskId: string, text: string, _mode?: string, from = "partner", _id?: string, _media?: unknown, opts?: { answer?: boolean }) {
       sent.push({ at: clock.now(), taskId, text });
-      say("task_event", taskId, { role: "user", from, text }, from === "user" ? "user" : "system");
+      say("task_event", taskId, { role: "user", from, text, ...(opts?.answer ? { raw: { answer: true } } : {}) }, from === "user" ? "user" : "system");
       core.tasks.setState(taskId, "working", "hot");
       return { delivered: "prompted" as const };
     },
@@ -571,6 +571,41 @@ test("held hand-overs: one that is over never gets it and the sender hears once;
   b.person("checker", "Go on.");
   await real(b, 1);
   expect(b.sent.filter((m) => m.taskId === "checker").map((m) => m.text).join()).toContain("build 13");
+});
+
+test("what another task hands over never lifts the person's Stop: words or files, again and again, over a restart; nor does one that slipped in", async () => {
+  let h = boot();
+  h.open("maker", "Fix it, checker tries it.");
+  h.open("checker", "Try it.");
+  const answered = () => h.core.log.read({ stream: "task:checker", kinds: ["task_event"], limit: 200 }).filter((e) => ((e.body as Bodies["task_event"]).raw as { answer?: true } | undefined)?.answer);
+  await passer(h)("maker", "checker", "build 0");
+  expect(h.sent.map((m) => m.taskId)).toEqual(["checker"]);
+  expect(answered()).toEqual([]); // it arrived as the other task's words, never as the person's answer
+  h.say("task_event", "checker", { role: "system", from: "user", text: "stopped", raw: { stands: true } }, "user");
+  h.core.tasks.setState("checker", "blocked", "warm");
+  // One already on its way as they stopped it is in the record after the Stop.
+  h.say("task_event", "checker", { role: "user", from: "ducter", text: h.sent[0]!.text }, "system");
+  h.sent.length = 0;
+  const p = join(h.dir, "build.txt");
+  for (let i = 1; i <= 4; i++) {
+    writeFileSync(p, `build ${"x".repeat(i)}`);
+    const said = await h.core.mcp.call({ role: "task", taskId: "maker" }, "pass_on", { to: "checker", note: `build ${i}`, ...(i % 2 ? { paths: [p] } : {}) });
+    expect(said).toContain("The person stopped");
+    await real(h, 31);
+    if (i === 2) {
+      expect(h.sent.filter((m) => m.taskId === "checker")).toEqual([]);
+      await h.stop();
+      h = boot({ dir: h.dir, at: "2026-12-28T22:00:00Z" });
+    }
+  }
+  expect(h.sent.filter((m) => m.taskId === "checker")).toEqual([]);
+  expect(h.core.tasks.get("checker")!.attention).toBe("blocked");
+  h.person("checker", "Go on.");
+  await real(h, 1);
+  await real(h, 1);
+  const heard = h.sent.filter((m) => m.taskId === "checker").map((m) => m.text).join("\n");
+  expect(heard.match(/build \d/g)).toEqual(["build 1", "build 2", "build 3", "build 4"]);
+  expect(answered()).toEqual([]);
 });
 
 test("a day ends at its end where the person is, or at the time they said; a day to be ready by begins there", async () => {
