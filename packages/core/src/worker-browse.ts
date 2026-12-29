@@ -3,6 +3,7 @@
 // on a server). This is the worker's side: what it says 上网 is (in its hello and after a change),
 // adding or removing 上网 from its card on the home, installing Ducter's browser here, and the
 // ops through which the home drives that browser (browser/remote.ts). Sign-ins stay here.
+import { keepUnfencedYes } from "./browser/unfenced-yes.ts";
 import { unfencedHere } from "./browser/run.ts";
 import { platform as osPlatform } from "node:os";
 import type { DeviceAbility, DeviceKind } from "@ducter/protocol";
@@ -163,10 +164,11 @@ export function createWorkerBrowse(o: {
         await tell();
         return on ? { ok: false, reason: "browser_unfenced" } : { ok: true };
       }
-      if (on && anyway && setup().state === "unfenced") writeAbilitySettings(o.dataDir, { web: true, unfenced: true });
+      if (on && anyway && setup().state === "unfenced") keepUnfencedYes(o.dataDir, true);
       const now = (await abilities())[0]!;
       if (now.state === "unavailable" && !(on && now.where === "ducter" && (now.reason === "browser_deps" || now.reason === "browser_sandbox" || now.reason === "browser_image" || now.reason === "browser_failed"))) return { ok: false, reason: now.reason ?? "failed", ...(now.detail ? { detail: now.detail } : {}) };
-      writeAbilitySettings(o.dataDir, { web: on, ...(on ? {} : { unfenced: false }) });
+      writeAbilitySettings(o.dataDir, { web: on });
+      if (!on) keepUnfencedYes(o.dataDir, false);
       // Ducter's own browser isn't here yet: install it (the card says 正在准备 meanwhile).
       if (on && now.where === "ducter" && setup().state !== "ready" && !installing) {
         installing = (o.install ?? (() => installChrome({ dataDir: o.dataDir, root: process.getuid?.() === 0 })))()

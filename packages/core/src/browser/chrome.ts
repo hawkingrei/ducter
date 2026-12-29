@@ -10,13 +10,13 @@
 //      a normal user it says the one `sudo apt-get install` line to run. The container image
 //      carries them, so there the way to more is a newer image;
 //   4. one headless start that answers CDP, then installed.json records it.
+import { unfencedYes } from "./unfenced-yes.ts";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { IMAGE_UPDATE, inImage } from "@ducter/protocol/src/image.ts";
 import { whichNow } from "@ducter/protocol/src/which.ts";
 import { exitFlags, type ExitProxy } from "@ducter/protocol/src/browser-exit.ts";
-import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
 import { chromeRun, chromeWall, downloadsOf } from "./run.ts";
 
 type Env = Record<string, string | undefined>;
@@ -454,7 +454,7 @@ export async function checkChrome(chrome: string, dataDir: string, platform: str
   rmSync(profileDir, { recursive: true, force: true });
   let launched: Launched | undefined;
   try {
-    launched = await launchChrome({ chrome, profileDir, platform, root: process.getuid?.() === 0, bare: readAbilitySettings(dataDir).unfenced === true });
+    launched = await launchChrome({ chrome, profileDir, platform, root: process.getuid?.() === 0, bare: unfencedYes(dataDir) });
     const { connectCdp } = await import("./cdp.ts");
     const cdp = await connectCdp(launched.wsUrl);
     const v = await cdp?.send("Browser.getVersion").catch(() => undefined);

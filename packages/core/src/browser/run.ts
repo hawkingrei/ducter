@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
+import { unfencedYes } from "./unfenced-yes.ts";
 import { inImage } from "@ducter/protocol/src/image.ts";
 
 export const FENCE = "/usr/local/lib/ducter/fence.py";
@@ -61,7 +61,7 @@ export function chromeWall(o: { root?: boolean; sys?: RunSys } = {}): Wall {
 }
 
 /** 上网 waits for the person here: no wall but the container, and they haven't said to go on. */
-export const unfencedHere = (dataDir: string, sys?: RunSys): boolean => chromeWall({ ...(sys ? { sys } : {}) }) === "none" && readAbilitySettings(dataDir).unfenced !== true;
+export const unfencedHere = (dataDir: string, sys?: RunSys): boolean => chromeWall({ ...(sys ? { sys } : {}) }) === "none" && !unfencedYes(dataDir);
 
 const fenceWords = (read: string[], write: string[]) => [...read.flatMap((p) => ["--read", p]), ...write.flatMap((p) => ["--write", p])];
 

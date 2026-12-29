@@ -709,6 +709,9 @@ func (a *App) drainAbilityResults() {
 		case r.Ability == protocol.AbilityRemote && r.On && r.Reason == "no_address":
 			// D228: no tunnel made yet: on is the guided setup.
 			a.beginAnywhere()
+		case r.Reason == "browser_unfenced":
+			// Asked back, not refused: its card has the note and the second tap.
+			delete(d.refused, key)
 		default:
 			d.refused[key] = r
 		}

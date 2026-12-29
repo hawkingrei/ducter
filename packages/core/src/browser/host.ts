@@ -5,7 +5,7 @@
 //
 // The blind rule lives here: while a live view is open on a profile, `blind(profile)` is true and
 // every task tool on it refuses before touching the page (tools.ts).
-import { readAbilitySettings } from "@ducter/protocol/src/abilities.ts";
+import { unfencedYes } from "./unfenced-yes.ts";
 import { movedDownloads } from "./downloads.ts";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -214,7 +214,7 @@ export function createBrowserHost(o: HostOptions): BrowserHost {
     const launched = await launch({
       chrome: chrome.path,
       profileDir: dir,
-      bare: readAbilitySettings(o.dataDir).unfenced === true,
+      bare: unfencedYes(o.dataDir),
       ...(chrome.version ? { version: chrome.version } : {}),
       lang: o.lang?.() ?? "en-US",
       root: o.root ?? process.getuid?.() === 0,

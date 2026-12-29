@@ -11,8 +11,6 @@ export interface AbilitySettings {
   web?: boolean;
   /** D235: 用电脑 / Use the computer: tasks on this Mac may use its apps (cua-driver). Absent = never added (off). */
   computer?: boolean;
-  /** D-PENDING-BOX: 上网 in the container image on a system that can't fence Chrome in: the person said to go on. */
-  unfenced?: boolean;
 }
 
 export function readAbilitySettings(dataDir: string): AbilitySettings {
@@ -20,7 +18,7 @@ export function readAbilitySettings(dataDir: string): AbilitySettings {
   if (!existsSync(p)) return {};
   try {
     const j = JSON.parse(readFileSync(p, "utf8"));
-    return j && typeof j === "object" ? { ...(typeof j.web === "boolean" ? { web: j.web } : {}), ...(typeof j.computer === "boolean" ? { computer: j.computer } : {}), ...(j.unfenced === true ? { unfenced: true } : {}) } : {};
+    return j && typeof j === "object" ? { ...(typeof j.web === "boolean" ? { web: j.web } : {}), ...(typeof j.computer === "boolean" ? { computer: j.computer } : {}) } : {};
   } catch {
     return {};
   }

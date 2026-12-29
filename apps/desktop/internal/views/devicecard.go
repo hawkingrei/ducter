@@ -1238,6 +1238,14 @@ func (a *App) abilitySpec(c *ui.Context, card string, dv *protocol.DeviceView, a
 	}
 	sp.info = func() { a.infoText(c, a.L.T(about)) }
 	switch {
+	case id == protocol.AbilityWeb && (ab.Reason == "browser_unfenced" || ab.Reason == "browser_image"):
+		// Off, and the note under the row says what it waits for: a second
+		// yes, or a newer image. Nothing failed.
+		sp.look = chipOff
+		if dv.State == protocol.DeviceAwake {
+			sp.look = chipAdd
+		}
+		sp.tap = func(ui.Rect) { toggleInfo() }
 	case id == protocol.AbilityWeb && ab.Where == protocol.WhereDucter && ab.State == protocol.AbilityUnavailable && ab.Reason != "env_off":
 		sp.look = chipFail // the trouble shows under the row
 		sp.tap = func(ui.Rect) { toggleInfo() }

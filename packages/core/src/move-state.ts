@@ -182,6 +182,9 @@ export function isNewHome(dataDir: string): boolean {
   }
 }
 
+/** The person's yes to a Chrome with no fence (browser/unfenced-yes.ts): for the computer it was given on. */
+export const UNFENCED_YES = "browser-unfenced.json";
+
 /** What a move never carries: it stays with this computer, or is made again there (D504 §2). */
 export const NOT_CARRIED = new Set([
   "accounts",
@@ -189,6 +192,7 @@ export const NOT_CARRIED = new Set([
   "alive.json",
   "bin",
   "browser",
+  UNFENCED_YES,
   "checks",
   "doctor-data",
   FOLDER_NAME, // the Ducter folder (projects, working copies) when it is in here: code stays where it is

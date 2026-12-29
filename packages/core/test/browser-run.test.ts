@@ -1,13 +1,14 @@
 // How Ducter starts a Chrome (D-PENDING-BOX): its own sandbox stays on an ordinary computer; in the container
 // image, where Docker allows none, a fence of files stands in. The real thing runs in scripts/ci/image-check.sh.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { quitStale, sandboxBlocked } from "../src/browser/chrome.ts";
 import { downloadName, movedDownloads } from "../src/browser/downloads.ts";
 import { chromeRun, chromeWall, downloadsOf, FENCE, keepFromChrome, unfencedHere, type RunSys } from "../src/browser/run.ts";
 import type { CdpConn, CdpEvent } from "../src/browser/cdp.ts";
-import { writeAbilitySettings } from "@ducter/protocol/src/abilities.ts";
+import { computerSeen, keepUnfencedYes, unfencedYes } from "../src/browser/unfenced-yes.ts";
+import { NOT_CARRIED, UNFENCED_YES } from "../src/move-state.ts";
 import { tempDir } from "./helpers.ts";
 
 let td: ReturnType<typeof tempDir>;
@@ -57,11 +58,30 @@ describe("the container image", () => {
     expect(r.argv).toEqual(["/c/chrome", "--no-sandbox", "--disable-dev-shm-usage", ...args]);
     expect(r.env).not.toHaveProperty("SOME_API_KEY");
     expect(unfencedHere(td.dir, none)).toBe(true);
-    writeAbilitySettings(td.dir, { web: true, unfenced: true });
+    keepUnfencedYes(td.dir, true);
     expect(unfencedHere(td.dir, none)).toBe(false);
-    writeAbilitySettings(td.dir, { web: false, unfenced: false });
+    keepUnfencedYes(td.dir, false);
     expect(unfencedHere(td.dir, none)).toBe(true);
     expect(unfencedHere(td.dir, sys({ image: false }))).toBe(false);
+  });
+
+  test("the yes is this computer's: another one, a copied folder or a file put back asks again; a rename here doesn't", () => {
+    keepUnfencedYes(td.dir, true, "nas-a");
+    expect(unfencedYes(td.dir, "nas-a")).toBe(true);
+    expect(unfencedYes(td.dir, "nas-b")).toBe(false);
+    const copy = join(td.dir, "copy");
+    cpSync(join(td.dir, UNFENCED_YES), join(copy, UNFENCED_YES)); // the same model of NAS, the folder copied over
+    expect(unfencedYes(copy, "nas-a")).toBe(false);
+    const moved = join(td.dir, "moved");
+    mkdirSync(moved);
+    renameSync(join(td.dir, UNFENCED_YES), join(moved, UNFENCED_YES));
+    expect(unfencedYes(moved, "nas-a")).toBe(true);
+    writeFileSync(join(copy, UNFENCED_YES), "true");
+    expect(unfencedYes(copy, "nas-a")).toBe(false);
+    expect(NOT_CARRIED.has(UNFENCED_YES)).toBe(true); // moves and backups leave it
+    const board = (name: string) => computerSeen((p) => (p.endsWith("product_name") ? name : ""));
+    expect(board("DS920+")).toBe(board("DS920+"));
+    expect(board("DS920+")).not.toBe(board("DS923+"));
   });
 
   test("never the line for Ubuntu's AppArmor: there is no sudo", () => {

@@ -1,6 +1,7 @@
 // D151 without a Chrome: the live-view protocol over a fake CDP (blind first, one frame in flight,
 // rate limit, input mapping, only the opener drives it, done = Go), the installer's choices, the
 // Sites grouping, and 上网 on a Linux server in Devices.
+import { unfencedYes } from "../src/browser/unfenced-yes.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -356,7 +357,7 @@ describe("上网 on a Linux server (D151)", () => {
 
   test("where Chrome can't be fenced in: off, then what it would mean, then only the second tap; off forgets the yes", async () => {
     let yes = false;
-    const s = view(() => (yes || readAbilitySettings(s.td.dir).unfenced ? { state: "missing" } : { state: "unfenced" }));
+    const s = view(() => (yes || unfencedYes(s.td.dir) ? { state: "missing" } : { state: "unfenced" }));
     expect(await web(s.v)).toEqual({ id: "web", state: "off", where: "ducter" });
     expect(await s.v.setAbility("local", "web", true)).toMatchObject({ ok: false, reason: "browser_unfenced" });
     expect(s.installs()).toBe(0);
@@ -365,10 +366,12 @@ describe("上网 on a Linux server (D151)", () => {
     expect(await web(s.v)).toMatchObject({ state: "off" });
     expect((await s.v.setAbility("local", "web", true, undefined, true)).ok).toBe(true);
     expect(s.installs()).toBe(1);
-    expect(readAbilitySettings(s.td.dir)).toEqual({ web: true, unfenced: true });
+    expect(readAbilitySettings(s.td.dir)).toEqual({ web: true });
+    expect(unfencedYes(s.td.dir)).toBe(true);
     yes = true;
     expect((await s.v.setAbility("local", "web", false)).ok).toBe(true);
     expect(readAbilitySettings(s.td.dir)).toEqual({ web: false });
+    expect(unfencedYes(s.td.dir)).toBe(false);
     s.v.stop();
     s.td.cleanup();
   });

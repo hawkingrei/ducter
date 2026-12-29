@@ -2,6 +2,7 @@
 // device is, whether it is awake, which AI accounts are signed in on it, and which abilities it
 // has. Only what the server knows: probes on this machine (cua-driver, harness logins, a
 // battery = a laptop), and what workers said in their hello. No allowance is ever estimated.
+import { keepUnfencedYes } from "./browser/unfenced-yes.ts";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { platform as osPlatform } from "node:os";
 import { saidHow } from "./update.ts";
@@ -635,7 +636,8 @@ export function createDevicesView(o: DevicesOptions): DevicesView {
         changed();
         return on ? res(false, "browser_unfenced", UNFENCED) : res(true);
       }
-      writeAbilitySettings(o.dataDir, { web: true, unfenced: true });
+      writeAbilitySettings(o.dataDir, { web: true });
+      keepUnfencedYes(o.dataDir, true);
       if (o.browser.setup().state !== "ready") void o.browser.install();
       changed();
       return res(true);
@@ -654,7 +656,8 @@ export function createDevicesView(o: DevicesOptions): DevicesView {
     switch (ability) {
       case "web":
         if (envPinned()) return res(false, "env_off");
-        writeAbilitySettings(o.dataDir, { web: on, ...(on ? {} : { unfenced: false }) }); // off, and the next on asks again
+        writeAbilitySettings(o.dataDir, { web: on });
+        if (!on) keepUnfencedYes(o.dataDir, false); // the next on asks again
         changed();
         return res(true);
       case "call":

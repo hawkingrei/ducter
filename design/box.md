@@ -200,6 +200,8 @@ services:
   the only wall. 上网 then stays off; asked for, its card says a harmful page could reach what Ducter keeps in the
   container, with 仍然打开 / Turn it on anyway and 先不打开 / Leave it off (`browser_unfenced`; `ducter ability add
   browser --anyway`). Turned off, it forgets the yes.
+  The yes is that computer's (`browser-unfenced.json`: the computer, and the file's own place on its disk): a folder
+  copied to another machine asks again, and moves and backups leave it out.
 - **What is given up**, even with the fence. A page that breaks out of Chrome's own code is held by the fence and
   the container, not by Chrome. It has what that Chrome has: the sites signed in to there. It can reach the home
   network and the internet, as any program in the container can. On the container's own loopback it can reach the
